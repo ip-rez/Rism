@@ -295,7 +295,7 @@ Planned, not in the app yet:
 If Rism saves you time, a star helps other people find it. It takes one click and tells GitHub's search and topic pages that the project is worth a look.
 
 <p align="center">
-  <a href="https://github.com/ip-rez/Rism/stargazers"><img alt="Star Rism on GitHub" src="https://img.shields.io/github/stars/ip-rez/Rism?style=social" /></a>
+  <a href="https://github.com/ip-rez/Rism/stargazers"><img alt="Star Rism on GitHub" src="https://img.shields.io/github/stars/ip-rez/Rism?style=flat-square&logo=github&logoColor=white&label=Stars&labelColor=151822&color=7c6cff" /></a>
 </p>
 
 Found a bug or want a translation? Read [CONTRIBUTING.md](CONTRIBUTING.md) and open an issue. Security reports go to [SECURITY.md](SECURITY.md); please don't open them publicly.
