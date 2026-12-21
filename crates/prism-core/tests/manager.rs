@@ -2182,3 +2182,185 @@ async fn upgrade_over_run52_state_with_trashed_and_existing_items_boots_cleanly(
     assert_eq!(boot.settings.downloads.default_connections, 32);
     core.shutdown().await;
 }
+
+/// Rez's Sintel torrent: the engine wrote `Rism/<torrent>/Sintel.mp4` and loose `.srt` files
+/// beside it, and the item sat under Other. Filing the output puts the film in Video with its
+/// subtitles inside, and the item is a Video in that folder — no torrent folder left.
+#[tokio::test]
+async fn a_finished_torrent_is_filed_by_its_files_with_subtitles_inside_the_film() {
+    let tmp = tempfile::tempdir().unwrap();
+    let core = core_in(tmp.path()).await;
+    core.update_settings(&serde_json::json!({"downloads": {"useCategoryFolders": true, "defaultDir": tmp.path().join("Rism")}}))
+        .unwrap();
+    // What the torrent engine leaves behind for a torrent named "Sintel".
+    let save_dir = tmp.path().join("Rism/Sintel");
+    std::fs::create_dir_all(&save_dir).unwrap();
+    let film = save_dir.join("Sintel.mp4");
+    let srt = save_dir.join("Sintel.en.srt");
+    std::fs::write(&film, progressive_mp4()).unwrap();
+    std::fs::write(&srt, "1\n00:00:01,000 --> 00:00:03,000\nHello from inside\n").unwrap();
+    let item = core
+        .add_items(
+            vec![NewItem {
+                url: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Sintel".into(),
+                kind: Some(ItemKind::Torrent),
+                file_name: Some("Sintel".into()),
+                save_dir: Some(save_dir.clone()),
+                ..Default::default()
+            }],
+            StartMode::Later,
+        )
+        .unwrap()
+        .remove(0);
+    assert_eq!(item.category, "other", "a torrent is filed as Other until its files are known");
+
+    let files = vec![film.clone(), srt.clone()];
+    let new_path = core.file_torrent_output(&item.id, &files).await.expect("filed");
+    let video_dir = tmp.path().join("Rism/Video");
+    assert_eq!(new_path, video_dir.join("Sintel.mp4"));
+    assert!(video_dir.join("Sintel.mp4").is_file());
+    // No loose subtitle, no Sintel folder.
+    assert!(!video_dir.join("Sintel.en.srt").exists(), "the subtitle went into the film");
+    assert!(!save_dir.exists(), "the torrent folder is gone: {}", save_dir.display());
+    // The film now carries its subtitle track.
+    let bytes = std::fs::read(&video_dir.join("Sintel.mp4")).unwrap();
+    assert!(bytes.windows(4).any(|w| w == b"stpp"), "an embedded subtitle track");
+    assert!(bytes.windows(b"Hello from inside".len()).any(|w| w == b"Hello from inside"));
+    // And the item is a Video, at its new place.
+    let item = core.item(&item.id).unwrap();
+    assert_eq!(item.category, "video");
+    assert_eq!(item.file_name, "Sintel.mp4");
+    assert_eq!(item.save_dir, video_dir);
+    core.shutdown().await;
+}
+
+/// A real, tiny progressive MP4 with a video and an audio track, from the test fixtures.
+fn progressive_mp4() -> Vec<u8> {
+    let dir = tempfile::tempdir().unwrap();
+    let (video, audio) = prism_testserver::media::fmp4_tracks();
+    std::fs::write(dir.path().join("a.m4s"), video).unwrap();
+    std::fs::write(dir.path().join("b.m4s"), audio).unwrap();
+    let out = dir.path().join("out.mp4");
+    prism_engine::mp4mux::mux(
+        &[dir.path().join("a.m4s"), dir.path().join("b.m4s")],
+        &[],
+        &out,
+    )
+    .unwrap();
+    std::fs::read(out).unwrap()
+}
+
+// ---- in-app updater: the download is verified before anything is installed -----------------
+
+use prism_core::updater::{self, Abi, Update};
+
+/// A local server standing in for GitHub's release storage: it serves `body` at `/apk`, and
+/// can be told to cut the answer short.
+async fn apk_server(body: Vec<u8>, truncate_to: Option<usize>) -> String {
+    use axum::{body::Body, http::HeaderMap, response::Response, routing::get};
+    let app = axum::Router::new().route(
+        "/apk",
+        get(move |_h: HeaderMap| async move {
+            let b: Vec<u8> = match truncate_to {
+                Some(n) => body[..n].to_vec(),
+                None => body.clone(),
+            };
+            Response::builder()
+                .header("content-type", "application/vnd.android.package-archive")
+                .body(Body::from(b))
+                .unwrap()
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    format!("http://{addr}")
+}
+
+fn update_for(url: String, size: u64, digest: Option<String>) -> Update {
+    Update {
+        version: "1.3.4-android.88".into(),
+        notes: String::new(),
+        published_at: None,
+        asset: prism_core::updater::Asset {
+            name: "Rism-v1.3.4-android.88-arm64-release.apk".into(),
+            size,
+            browser_download_url: url,
+            digest,
+        },
+    }
+}
+
+/// The download's progress is honest, and the file that lands is byte for byte the release's.
+#[tokio::test]
+async fn an_update_downloads_with_progress_and_is_kept_when_whole() {
+    let body: Vec<u8> = (0..300_000u32).map(|i| (i * 7 % 251) as u8).collect();
+    let base = apk_server(body.clone(), None).await;
+    // The address must be one of the project's: the test points the allow-list at localhost.
+    let u = update_for(format!("{base}/apk"), body.len() as u64, Some(format!("sha256:{}", sha256_hex(&body))));
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("update.apk");
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen2 = seen.clone();
+    let got = updater::download_for_test(
+        &reqwest::Client::new(),
+        &u,
+        &dest,
+        Box::new(move |d, t| seen2.lock().unwrap().push((d, t))),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(got, dest);
+    assert_eq!(std::fs::read(&dest).unwrap(), body, "byte for byte");
+    let progress = seen.lock().unwrap();
+    assert!(progress.len() >= 2, "progress was reported: {}", progress.len());
+    assert!(progress.windows(2).all(|w| w[0].0 <= w[1].0), "never goes backwards");
+    assert_eq!(progress.last().unwrap().0, body.len() as u64, "ends at the whole size");
+    assert!(!dir.path().join("update.apk.part").exists(), "no partial file is left");
+}
+
+/// A download that is cut short, or whose bytes are not what the release promised, is refused
+/// and nothing is left to install.
+#[tokio::test]
+async fn a_truncated_or_tampered_update_is_refused_with_nothing_left_to_install() {
+    let body: Vec<u8> = (0..200_000u32).map(|i| (i * 13 % 251) as u8).collect();
+    // Cut short: the server closes after half, with no length to check against.
+    let base = apk_server(body.clone(), Some(body.len() / 2)).await;
+    let u = update_for(format!("{base}/apk"), body.len() as u64, None);
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("update.apk");
+    let err = updater::download_for_test(&reqwest::Client::new(), &u, &dest, Box::new(|_, _| {}))
+        .await
+        .unwrap_err();
+    assert!(err.contains("incomplete") || err.contains("checksum") || err.contains("unexpected"), "{err}");
+    assert!(!dest.exists(), "nothing to install");
+
+    // Tampered: the whole length arrives, but it is not the release's bytes.
+    let base = apk_server(body.clone(), None).await;
+    let wrong = sha256_hex(&vec![0u8; 16]);
+    let u = update_for(format!("{base}/apk"), body.len() as u64, Some(format!("sha256:{wrong}")));
+    let dest = dir.path().join("update2.apk");
+    let err = updater::download_for_test(&reqwest::Client::new(), &u, &dest, Box::new(|_, _| {}))
+        .await
+        .unwrap_err();
+    assert!(err.contains("checksum"), "{err}");
+    assert!(!dest.exists(), "a tampered update is never left to install");
+    assert!(!dir.path().join("update2.apk.part").exists());
+}
+
+/// An update whose address is not the project's release storage is refused before a byte moves.
+#[tokio::test]
+async fn an_update_from_another_address_is_refused_before_downloading() {
+    let base = apk_server(b"x".to_vec(), None).await;
+    let u = update_for(format!("{base}/apk"), 1, None);
+    let dir = tempfile::tempdir().unwrap();
+    // With the real allow-list, localhost is not GitHub: refused, nothing downloaded.
+    let err = updater::download(&reqwest::Client::new(), &u, &dir.path().join("x.apk"), Box::new(|_, _| {}))
+        .await
+        .unwrap_err();
+    assert!(err.contains("not one Rism downloads from"), "{err}");
+    assert!(!dir.path().join("x.apk").exists());
+}
+
+#[allow(dead_code)]
+fn _abi_in_tests(_: Abi) {}

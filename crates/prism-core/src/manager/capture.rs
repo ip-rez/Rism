@@ -311,23 +311,33 @@ impl Core {
     pub(crate) fn resolve_save_dir(&self, settings: &Settings, category: &str) -> PathBuf {
         let st = self.0.state.lock();
         let cat = st.categories.iter().find(|c| c.id == category);
-        categories::save_dir_for(
-            cat,
-            &settings.downloads.default_dir,
-            settings.downloads.use_category_folders,
-        )
+            categories::save_dir_for(
+                cat,
+                &settings.downloads.default_dir,
+                settings.downloads.use_category_folders,
+            )
+    }
+
+    /// An HLS/DASH download becomes one video file: named for its manifest (`.../master.m3u8`
+    /// → `master.mp4`, `.../angel-one-hls/hls.m3u8` → `angel-one-hls.mp4`), never for the
+    /// playlist's address.
+    fn stream_file_name(url: &str) -> String {
+        prism_engine::Url::parse(url)
+            .map(|u| format!("{}.mp4", prism_engine::name_from_manifest(&u)))
+            .map(|n| super::sanitize_name(&n))
+            .unwrap_or_else(|_| "video.mp4".into())
     }
 
     fn build_item(&self, n: NewItem, settings: &Settings) -> DownloadItem {
         let kind = n.kind.unwrap_or_else(|| ItemKind::from_url(&n.url));
-        let file_name = n
-            .file_name
-            .clone()
-            .map(|f| super::sanitize_name(&f))
-            .unwrap_or_else(|| name_from_url(&n.url));
+        let file_name = match (&n.file_name, kind) {
+            (Some(f), _) if !f.trim().is_empty() => super::sanitize_name(f),
+            (_, ItemKind::Hls | ItemKind::Dash) => Self::stream_file_name(&n.url),
+            _ => name_from_url(&n.url),
+        };
         let category = n.category.clone().unwrap_or_else(|| {
             let st = self.0.state.lock();
-            categories::classify(&st.categories, &file_name)
+            categories::classify_item(&st.categories, kind.as_str(), &file_name)
         });
         let save_dir = n
             .save_dir
@@ -347,14 +357,13 @@ impl Core {
             }
             _ => file_name,
         };
-        let mut request = n.request.clone().or_else(|| {
-            let mut req = jobs::request_json(&n, settings);
-            // Read back by `jobs::spawn_engine` for HLS/DASH items.
-            if let (Some(v), Some(obj)) = (n.variant, req.as_object_mut()) {
-                obj.insert("variant".into(), serde_json::json!(v));
-            }
-            Some(req)
-        });
+        let mut request = n.request.clone().or_else(|| Some(jobs::request_json(&n, settings)));
+        // The quality picked in the page menu, stored next to the request, whichever way the
+        // request was built: read back by `jobs::spawn_engine` for HLS/DASH items. (A stream
+        // that came with a request of its own lost the pick, and downloaded the best variant.)
+        if let (Some(v), Some(obj)) = (n.variant, request.as_mut().and_then(|r| r.as_object_mut())) {
+            obj.insert("variant".into(), serde_json::json!(v));
+        }
         // A torrent link added without its torrent (a batch, quiet copied links): the torrent
         // engine reads it from the link itself (#20).
         if kind == ItemKind::Torrent
@@ -507,12 +516,16 @@ impl Core {
         let file_name = n
             .file_name
             .clone()
+            .filter(|f| !f.trim().is_empty())
             .map(|f| super::sanitize_name(&f))
             .or_else(|| fallback_name.clone())
+            .or_else(|| {
+                matches!(kind, ItemKind::Hls | ItemKind::Dash).then(|| Self::stream_file_name(&n.url))
+            })
             .unwrap_or_else(|| name_from_url(&n.url));
         let category = {
             let st = self.0.state.lock();
-            categories::classify(&st.categories, &file_name)
+            categories::classify_item(&st.categories, kind.as_str(), &file_name)
         };
         let save_dir = self.resolve_save_dir(&settings, &category);
         let info = CaptureInfo {
@@ -793,7 +806,9 @@ impl Core {
             n.password = d.password;
         }
         n.conflict = d.conflict.or(Some(ConflictAction::Rename));
-        n.variant = d.variant;
+        if d.variant.is_some() {
+            n.variant = d.variant;
+        }
         let mut items = self.add_items(vec![n], d.mode)?;
         let item = items.pop().ok_or_else(|| anyhow!("nothing added"))?;
         if let Some(final_url) = info.final_url {
@@ -3631,6 +3646,50 @@ mod file_name_tests {
         assert_eq!(core.settings().downloads.default_connections, 32);
         assert_eq!(core.settings().downloads.max_connections, 32);
 
+        core.shutdown().await;
+    }
+
+    /// A stream link filed under Other (`hls.m3u8` matched no category), saved as `hls.m3u8`
+    /// on Rez's phone. A stream is a video, named for what it becomes.
+    #[tokio::test]
+    async fn a_stream_is_a_video_named_for_what_it_becomes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = Core::start(CoreOptions {
+            data_dir: tmp.path().join("data"),
+            ipc: false,
+            clipboard: false,
+        })
+        .await
+        .unwrap();
+        let settings = core.settings();
+        let video_dir = categories::save_dir_for(
+            Some(&core.0.state.lock().categories.iter().find(|c| c.id == "video").cloned().unwrap()),
+            &settings.downloads.default_dir,
+            settings.downloads.use_category_folders,
+        );
+        let angel = "https://storage.googleapis.com/shaka-demo-assets/angel-one-hls/hls.m3u8";
+        let info = core.capture(
+            NewItem {
+                url: angel.into(),
+                ..Default::default()
+            },
+            CaptureSource::Manual,
+        );
+        assert_eq!(info.kind, ItemKind::Hls);
+        assert_eq!(info.category, "video", "an HLS stream is a video, not Other");
+        assert_eq!(info.file_name, "angel-one-hls.mp4", "not hls.m3u8");
+        assert_eq!(info.save_dir, video_dir);
+
+        let item = core
+            .confirm_capture(CaptureDecision {
+                id: info.id.clone(),
+                mode: StartMode::Later,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(item.category, "video");
+        assert_eq!(item.file_name, "angel-one-hls.mp4");
+        assert_eq!(item.save_dir, video_dir);
         core.shutdown().await;
     }
 

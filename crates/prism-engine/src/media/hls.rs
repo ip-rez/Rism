@@ -199,6 +199,7 @@ fn extension_for(url: &Url, fmp4: bool, kind: TrackKind) -> &'static str {
         }
         _ if path.ends_with(".aac") => "aac",
         _ if path.ends_with(".mp3") => "mp3",
+        _ if kind == TrackKind::Subtitle => "vtt",
         _ => "ts",
     }
 }
@@ -215,6 +216,7 @@ pub(crate) fn build_track(
     text: &str,
     media: &MediaPlaylist,
     base: &Url,
+    language: &str,
 ) -> Result<Track, EngineError> {
     if !media.end_list {
         return Err(EngineError::Unsupported {
@@ -336,6 +338,8 @@ pub(crate) fn build_track(
         id,
         ext: extension_for(&first, map.is_some(), kind),
         segments,
+        kind,
+        language: language.into(),
     })
 }
 
@@ -361,13 +365,7 @@ pub(crate) async fn plan(
 ) -> Result<MediaPlan, EngineError> {
     let tracks = match parse(text)? {
         Playlist::MediaPlaylist(m) => {
-            vec![build_track(
-                url.to_string(),
-                TrackKind::Main,
-                text,
-                &m,
-                url,
-            )?]
+            vec![build_track(url.to_string(), TrackKind::Main, text, &m, url, "und")?]
         }
         Playlist::MasterPlaylist(master) => {
             let variants: Vec<&VariantStream> =
@@ -383,6 +381,7 @@ pub(crate) async fn plan(
                 &vtext,
                 &media_of(&vtext)?,
                 &vfinal,
+                "und",
             )?];
             if let Some(alt) = v
                 .audio
@@ -399,7 +398,29 @@ pub(crate) async fn plan(
                     &atext,
                     &media_of(&atext)?,
                     &afinal,
+                    alt.language.as_deref().unwrap_or("und"),
                 )?);
+            }
+            // Every subtitle rendition of the variant's group, each with its language.
+            if let Some(group) = v.subtitles.as_deref() {
+                for sub in master.alternatives.iter().filter(|a| {
+                    a.media_type == AlternativeMediaType::Subtitles && a.group_id == group
+                }) {
+                    let Some(uri) = sub.uri.as_deref() else { continue };
+                    let suri = url
+                        .join(uri)
+                        .map_err(|e| hls_err(format!("bad subtitle URI: {e}")))?;
+                    let (stext, sfinal) =
+                        fetch_text(client, &headers.for_url(&suri), &suri).await?;
+                    tracks.push(build_track(
+                        suri.to_string(),
+                        TrackKind::Subtitle,
+                        &stext,
+                        &media_of(&stext)?,
+                        &sfinal,
+                        sub.language.as_deref().unwrap_or("und"),
+                    )?);
+                }
             }
             tracks
         }
@@ -436,7 +457,7 @@ mod tests {
 
     fn track(text: &str) -> Result<Track, EngineError> {
         let base = Url::parse("http://h/v/media.m3u8").unwrap();
-        build_track("id".into(), TrackKind::Main, text, &media_of(text)?, &base)
+        build_track("id".into(), TrackKind::Main, text, &media_of(text)?, &base, "und")
     }
 
     const HEAD: &str = "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:2\n";
@@ -714,6 +735,7 @@ mod tests {
             &text,
             &media_of(&text).unwrap(),
             &base,
+            "und",
         );
         assert!(matches!(r, Err(EngineError::Unsupported { .. })), "{r:?}");
         // The same playlist on a normal URL is fine.

@@ -1683,6 +1683,103 @@ pub(crate) fn on_complete_action(seed_after_complete: bool) -> PostComplete {
     }
 }
 
+/// Files a finished torrent where each of its files belongs (see [`super::torrent_sort`]),
+/// with the videos' subtitles embedded into them. Returns the item's new path. The work
+/// runs off the async runtime's threads: a film is GBs, and embedding rewrites it.
+pub(crate) async fn sort_torrent_files(core: &Core, id: &str, files: &[PathBuf]) -> Option<PathBuf> {
+    let settings = core.settings();
+    let categories = core.0.state.lock().categories.clone();
+    let plan = super::torrent_sort::plan(
+        files,
+        &categories,
+        &settings.downloads.default_dir,
+        settings.downloads.use_category_folders,
+    );
+    let files: Vec<PathBuf> = files.to_vec();
+    let outcome = tokio::task::spawn_blocking(move || {
+        super::torrent_sort::apply(&plan, &|video, subs| {
+            let tracks: Vec<prism_engine::mp4mux::SubtitleTrack> = subs
+                .iter()
+                .filter_map(|s| {
+                    let bytes = std::fs::read(s).ok()?;
+                    let cues = prism_engine::mp4mux::parse_srt_vtt(&bytes).ok()?;
+                    Some(prism_engine::mp4mux::SubtitleTrack {
+                        language: super::torrent_sort::subtitle_language(s),
+                        cues,
+                    })
+                })
+                .filter(|t| !t.cues.is_empty())
+                .collect();
+            if tracks.is_empty() {
+                return Err("no readable subtitles".into());
+            }
+            // Styling tags (`<i>`, `{n8}`) are dropped when the text goes into the MP4: the
+            // words and their timing are kept. Said once, when there was any to drop.
+            if subs.iter().any(|f| {
+                std::fs::read_to_string(f)
+                    .map(|t| t.contains('<') || t.contains("{\"))
+                    .unwrap_or(false)
+            }) {
+                tracing::info!("subtitle styling tags were dropped while embedding");
+            }
+            let tmp = video.with_extension("rism-embed.mp4");
+            let r = prism_engine::mp4mux::embed_subtitles(video, &tracks, &tmp);
+            match r {
+                Ok(()) => {
+                    if std::fs::rename(&tmp, video).is_err() {
+                        let _ = std::fs::remove_file(&tmp);
+                        return Err("could not replace the video".into());
+                    }
+                    Ok(())
+                }
+                Err(e) => {
+                    let _ = std::fs::remove_file(&tmp);
+                    Err(e.to_string())
+                }
+            }
+        })
+    })
+    .await;
+    let outcome = match outcome {
+        Ok(o) => o,
+        Err(e) => {
+            tracing::warn!(id, "filing the torrent's files panicked: {e}");
+            return None;
+        }
+    };
+    let main = outcome.path.clone();
+    let categories = core.0.state.lock().categories.clone();
+    core.with_item(id, |i| {
+        if let Some(p) = &outcome.path {
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            // The item is filed as what its main file is: a torrent of songs is Music.
+            i.category = crate::categories::classify(&categories, &name);
+            i.file_name = name;
+            i.save_dir = p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+        }
+        // Every file with its category, for the platform to publish each one where it goes;
+        // and what could not be done as asked, as information (the download did complete).
+        let filed: Vec<serde_json::Value> = outcome
+            .files
+            .iter()
+            .map(|(category, path)| serde_json::json!({ "category": category, "path": path }))
+            .collect();
+        if let Some(obj) = i.request.as_mut().and_then(|r| r.as_object_mut()) {
+            obj.insert("filed".into(), serde_json::Value::Array(filed));
+            if !outcome.notes.is_empty() {
+                obj.insert("filedNotes".into(), serde_json::json!(outcome.notes));
+            }
+        }
+    });
+    for note in &outcome.notes {
+        tracing::info!(id, "torrent filed: {note}");
+    }
+    if let Some(updated) = core.item(id) {
+        core.emit(CoreEvent::ItemUpdated(updated));
+    }
+    main
+}
+
 pub(crate) struct TorrentJob {
     hash: Mutex<Option<String>>,
     stop: CancellationToken,
@@ -1904,7 +2001,7 @@ impl TorrentJob {
                     core.with_item(&item.id, |i| i.file_name = name.clone());
                 }
                 if p.finished {
-                    let path = match engine.meta(&hash) {
+                    let mut path = match engine.meta(&hash) {
                         Some(meta) => prism_torrent::content_path(&item.save_dir, &meta),
                         None => item.save_dir.join(super::sanitize_name(
                             p.name.as_deref().unwrap_or(&item.file_name),
@@ -1915,7 +2012,23 @@ impl TorrentJob {
                         // session (its files stay): only pausing it kept the files open, and the
                         // session loaded it again at the next start and brought deleted files
                         // back (#82).
-                        if engine.remove(&hash, false).await.is_err() {
+                        // The torrent is out of the session and its files are free: file them
+                        // where they belong (a song under Music, a film under Video with its
+                        // subtitles inside). A torrent still seeding keeps them in place: the
+                        // session holds them open.
+                        let meta = engine.meta(&hash);
+                        if engine.remove(&hash, false).await.is_ok()
+                            && let Some(meta) = meta
+                        {
+                            let content = prism_torrent::content_path(&item.save_dir, &meta);
+                            let files: Vec<PathBuf> = match meta.files.as_slice() {
+                                [_single] => vec![content.clone()],
+                                _ => meta.files.iter().map(|f| content.join(&f.path)).collect(),
+                            };
+                            if let Some(sorted) = sort_torrent_files(core, &item.id, &files).await {
+                                path = sorted;
+                            }
+                        } else if engine.is_managed(&hash) {
                             let _ = engine.pause(&hash).await;
                         }
                     } else {

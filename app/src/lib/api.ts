@@ -287,6 +287,11 @@ export const api = {
   checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
   /** Downloads, installs and restarts into the update (progress: `update-progress` events). */
   installUpdate: () => invoke<void>("install_update"),
+  /** Android: downloads the update the last check found (progress: `update-progress`), and
+   * verifies it is this app signed alike. Returns the APK's path once it is ready. */
+  downloadUpdate: () => invoke<string>("download_update"),
+  /** Android: forgets the downloaded update and deletes its file. */
+  discardUpdate: () => invoke<void>("discard_update"),
   /** The folder to pick in the browser's "Load unpacked" dialog. */
   extensionFolder: (firefox: boolean) => invoke<string | null>("extension_folder", { firefox }),
   /** Starts (or focuses) the browser. It can't be sent to `chrome://extensions` directly. */
@@ -420,6 +425,9 @@ export interface UpdateInfo {
   notes?: string | null;
   /** false for deb/rpm/portable installs: point to the website instead. */
   canInstall: boolean;
+  /** Android: the APK's size in bytes, and when the release was published. */
+  size?: number;
+  publishedAt?: string | null;
 }
 
 export interface IntegrationStatus {

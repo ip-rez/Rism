@@ -7,6 +7,7 @@
 //! (250 ms), resume checkpoints (2 s) and queue/schedule evaluation (1 s).
 
 mod capture;
+mod torrent_sort;
 mod control;
 mod grab;
 mod jobs;
@@ -433,6 +434,12 @@ impl Core {
     pub fn has_pending_work(&self) -> bool {
         let st = self.0.state.lock();
         !st.jobs.is_empty() || st.items.values().any(|i| !i.trashed && i.status == Status::Queued)
+    }
+
+    /// Files a finished torrent's `files` (where the torrent engine wrote them) into their
+    /// categories, embedding the videos' subtitles. Returns the item's new path.
+    pub async fn file_torrent_output(&self, id: &str, files: &[PathBuf]) -> Option<PathBuf> {
+        jobs::sort_torrent_files(self, id, files).await
     }
 
     pub fn item(&self, id: &str) -> Option<DownloadItem> {

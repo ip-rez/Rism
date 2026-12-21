@@ -10,6 +10,7 @@
 pub(crate) mod dash;
 pub(crate) mod hls;
 pub(crate) mod limits;
+pub mod mp4mux;
 mod remux;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -68,6 +69,8 @@ pub(crate) enum TrackKind {
     Main,
     /// Separate audio rendition.
     Audio,
+    /// Subtitle rendition (WebVTT segments), embedded into the output when it is muxed.
+    Subtitle,
 }
 
 /// One output stream before muxing.
@@ -78,6 +81,10 @@ pub(crate) struct Track {
     /// File extension of the concatenated raw track.
     pub ext: &'static str,
     pub segments: Vec<MediaSegment>,
+    /// What the track carries.
+    pub kind: TrackKind,
+    /// ISO 639 code of the rendition's language (`und` when it says none).
+    pub language: String,
 }
 
 /// A resolved manifest.
@@ -745,6 +752,19 @@ async fn run_inner(
     }
     let ffmpeg = remux::ffmpeg_path(cfg.ffmpeg_path.as_deref());
     let can_remux = req.remux && remux::available(&ffmpeg).await;
+    // Subtitle renditions are only carried when the in-engine muxer will embed them. With
+    // ffmpeg (desktop) they are not downloaded at all: its MP4 muxer does not take the
+    // WebVTT renditions as they are, so they would be bytes fetched and thrown away.
+    if can_remux {
+        plan.tracks.retain(|t| t.kind != TrackKind::Subtitle);
+    }
+    // Whether the media tracks are fragmented MP4 (what the in-engine muxer reads); the
+    // subtitle renditions are text and don't count.
+    let is_fmp4 = plan
+        .tracks
+        .iter()
+        .filter(|t| t.kind != TrackKind::Subtitle)
+        .all(|t| matches!(t.ext, "mp4" | "m4a"));
 
     // Destination and work directory.
     let (final_path, work_dir, done) = match resume.filter(|r| r.kind == ResumeKind::Media) {
@@ -777,6 +797,7 @@ async fn run_inner(
         None => {
             let ext = match (can_remux, kind) {
                 (true, _) | (false, MediaKind::Dash) => "mp4",
+                (false, MediaKind::Hls) if is_fmp4 && req.remux => "mp4",
                 _ => "ts",
             };
             let name = match &req.destination.file_name {
@@ -902,15 +923,55 @@ async fn run_inner(
         .await
         .map_err(|e| Box::new((EngineError::internal(e), state.clone())))?
         .map_err(|e| Box::new((EngineError::from_io(&e, 0), state.clone())))?;
+    // A subtitle rendition is text to embed, not a file of its own.
+    let (media_tracks, sub_tracks): (Vec<_>, Vec<_>) = tracks
+        .into_iter()
+        .zip(plan.tracks.iter())
+        .partition(|(_, t)| t.kind != TrackKind::Subtitle);
+    let media: Vec<PathBuf> = media_tracks.into_iter().map(|(path, _)| path).collect();
+    let sub_files: Vec<(String, PathBuf)> = sub_tracks
+        .into_iter()
+        .map(|(path, t)| (t.language.clone(), path))
+        .collect();
+    let subs = tokio::task::spawn_blocking(move || {
+        sub_files
+            .into_iter()
+            .filter_map(|(language, path)| {
+                let cues = mp4mux::parse_srt_vtt(&std::fs::read(&path).ok()?).ok()?;
+                Some(mp4mux::SubtitleTrack { language, cues })
+            })
+            .filter(|s| !s.cues.is_empty())
+            .collect::<Vec<_>>()
+    })
+    .await
+    .map_err(|e| Box::new((EngineError::internal(e), state.clone())))?;
     let mut warning = None;
     let mut extra_files = Vec::new();
     let output = if can_remux {
         let tmp = part_path_for(&final_path, ".remux.mp4");
         tokio::select! {
-            r = remux::mux(&ffmpeg, &tracks, &tmp) => r.map_err(|e| Box::new((e, state.clone())))?,
+            r = remux::mux(&ffmpeg, &media, &tmp) => r.map_err(|e| Box::new((e, state.clone())))?,
             _ = job.stop.cancelled() => return Err(Box::new((stopped(job), state))),
         }
         place(&tmp, &final_path, req.destination.conflict)
+            .map_err(|e| Box::new((e, state.clone())))?
+    } else if is_fmp4 && req.remux {
+        // No ffmpeg on the device (Android): mux the fMP4 tracks in-engine into one MP4,
+        // with the subtitle renditions embedded.
+        let tmp = part_path_for(&final_path, ".mux.mp4");
+        let tmp2 = tmp.clone();
+        let mux_res = tokio::select! {
+            r = tokio::task::spawn_blocking(move || mp4mux::mux(&media, &subs, &tmp)) => {
+                r.map_err(|e| EngineError::internal(format!("mux task failed: {e}")))
+                    .and_then(|r| r.map_err(EngineError::from))
+            }
+            _ = job.stop.cancelled() => return Err(Box::new((stopped(job), state))),
+        };
+        if let Err(e) = mux_res {
+            let _ = std::fs::remove_file(&tmp2);
+            return Err(Box::new((e, state)));
+        }
+        place(&tmp2, &final_path, req.destination.conflict)
             .map_err(|e| Box::new((e, state.clone())))?
     } else {
         warning = Some(if req.remux {
@@ -918,9 +979,21 @@ async fn run_inner(
         } else {
             "remuxing disabled; the stream was saved as downloaded".to_string()
         });
-        let main = place(&tracks[0], &final_path, req.destination.conflict)
+        // The user asked to merge, there is no muxer, and the audio came separately: there is
+        // no honest single file. That is an error with its resume state kept, never a silent
+        // video beside a loose audio file shown as completed. (`remux` off means "save as
+        // downloaded", which keeps the loose files below, with its warning.)
+        if media.len() > 1 && req.remux {
+            return Err(Box::new((
+                EngineError::Remux {
+                    message: "this stream needs ffmpeg to merge its separate audio; the video was not saved as two files".into(),
+                },
+                state,
+            )));
+        }
+        let main = place(&media[0], &final_path, req.destination.conflict)
             .map_err(|e| Box::new((e, state.clone())))?;
-        for (t, path) in tracks.iter().enumerate().skip(1) {
+        for (t, path) in media.iter().enumerate().skip(1) {
             let stem = main
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
@@ -1034,8 +1107,16 @@ fn place(from: &Path, to: &Path, conflict: ConflictPolicy) -> Result<PathBuf, En
     }
 }
 
-/// Base name for a manifest URL (`.../master.m3u8` → `master`).
-pub(crate) fn name_from_manifest(url: &Url) -> String {
+/// Names a stream's manifest carries that say nothing about the content (`hls.m3u8`,
+/// `master.m3u8`, `index.m3u8`, ...).
+const GENERIC_MANIFEST_NAMES: &[&str] = &[
+    "hls", "m3u8", "master", "index", "playlist", "manifest", "stream", "video", "play", "main",
+];
+
+/// Base name for a manifest URL (`.../master.m3u8` → `master`). A manifest with a generic name
+/// takes the name of its folder when that says more (`.../angel-one-hls/hls.m3u8` →
+/// `angel-one-hls`): `hls.mp4` tells nothing about the film.
+pub fn name_from_manifest(url: &Url) -> String {
     let name = filename::name_from_url(url).unwrap_or_else(|| "video".into());
     let stem = match name.rsplit_once('.') {
         Some((s, ext)) if ["m3u8", "m3u", "mpd"].contains(&ext.to_ascii_lowercase().as_str()) => {
@@ -1043,11 +1124,21 @@ pub(crate) fn name_from_manifest(url: &Url) -> String {
         }
         _ => name,
     };
-    if stem.is_empty() {
-        "video".into()
+    let stem = if stem.is_empty() {
+        "video".to_string()
+    } else if GENERIC_MANIFEST_NAMES.contains(&stem.to_ascii_lowercase().as_str()) {
+        // The folder's name, when it is a real name (longer than the generic one).
+        let folder = url
+            .path_segments()
+            .and_then(|mut segments| segments.nth_back(1))
+            .map(filename::sanitize)
+            .filter(|f| f.len() > stem.len())
+            .unwrap_or(stem);
+        folder
     } else {
         stem
-    }
+    };
+    stem
 }
 
 #[cfg(test)]
@@ -1079,6 +1170,22 @@ mod tests {
         assert_eq!(
             name_from_manifest(&Url::parse("http://h/").unwrap()),
             "video"
+        );
+        // A generic name takes its folder's, when that says more (Rez's `hls.m3u8`).
+        assert_eq!(
+            name_from_manifest(&Url::parse("https://cdn.example.com/angel-one-hls/hls.m3u8").unwrap()),
+            "angel-one-hls"
+        );
+        assert_eq!(
+            name_from_manifest(&Url::parse("https://cdn.example.com/movies/index.m3u8").unwrap()),
+            "movies"
+        );
+        // A folder that says nothing more than the generic name is not used.
+        assert_eq!(name_from_manifest(&Url::parse("http://h/v/master.m3u8").unwrap()), "master");
+        // A real name is kept.
+        assert_eq!(
+            name_from_manifest(&Url::parse("https://cdn.example.com/x/lesson-01.m3u8").unwrap()),
+            "lesson-01"
         );
     }
 

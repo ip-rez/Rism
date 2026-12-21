@@ -1,0 +1,217 @@
+//! The in-app updater on Android: check GitHub's latest release, download the APK for this
+//! device, verify it, and hand it to the installer. Which version, which APK, which address
+//! and the download's verification are `prism_core::updater`; this is the glue to the device:
+//! its ABI and version, the events the UI shows, the cache between checks, and the installer.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+
+use prism_core::updater::{self, Abi, Cache, Check, Update};
+use prism_core::Core;
+
+use crate::mobile::commands::CmdResult;
+
+/// What the UI shows for the latest check: the shape the desktop updater's `UpdateInfo` has,
+/// plus what Android shows before downloading.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    pub version: String,
+    pub current: String,
+    pub notes: Option<String>,
+    pub size: u64,
+    pub published_at: Option<String>,
+    /// Android always installs through the system installer.
+    pub can_install: bool,
+}
+
+#[derive(Default)]
+pub struct UpdaterState {
+    /// The update the last check found, waiting to be downloaded.
+    pending: Mutex<Option<Update>>,
+    /// The APK that was downloaded and verified, waiting to be installed.
+    ready: Mutex<Option<PathBuf>>,
+    /// Bumped by every cancel/discard: a download started before it is not "ready" after.
+    generation: Mutex<u64>,
+}
+
+impl UpdaterState {
+    fn state(app: &AppHandle) -> &'static Self {
+        app.try_state::<UpdaterState>()
+            .map(|s| s.inner())
+            .expect("UpdaterState is managed at startup")
+    }
+}
+
+/// The device's ABI and this install's version, as the Kotlin side reports them.
+fn device(app: &AppHandle) -> Option<(Abi, String)> {
+    let info = crate::mobile::commands::android_updater_info()?;
+    let abi = Abi::from_android(info.abi.as_str())?;
+    // The tag of the release a build came from (`1.3.4-android.87`): the version name, and
+    // the build number when the name is the plain version.
+    let current = if info.version_name.contains("-android.") {
+        info.version_name
+    } else {
+        format!("{}-android.{}", info.version_name, info.version_code)
+    };
+    Some((abi, current))
+}
+
+/// Where the last check's answer is kept, so a day's automatic checks cost one API request.
+fn cache_path(app: &AppHandle) -> PathBuf {
+    app.path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("update-check.json")
+}
+
+fn load_cache(app: &AppHandle) -> Cache {
+    std::fs::read_to_string(cache_path(app))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_cache(app: &AppHandle, cache: &Cache) {
+    let path = cache_path(app);
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Ok(json) = serde_json::to_string(&cache) {
+        let _ = std::fs::write(path, json);
+    }
+}
+
+/// Asks GitHub for the latest release: the device's ABI against the release's assets, with
+/// the ETag of the last check so an unchanged release costs no API request.
+pub async fn check(app: AppHandle) -> CmdResult<Option<UpdateInfo>> {
+    let Some((abi, current)) = device(&app) else {
+        return Err("unknown_device".into());
+    };
+    let Ok(client) = prism_engine::app_http_client() else {
+        return Err("check_failed:no client".into());
+    };
+    let cache = load_cache(&app);
+    let (found, fresh) = updater::check(&client, &cache, &current, abi).await;
+    if fresh != cache {
+        save_cache(&app, &fresh);
+    }
+    match found {
+        Check::UpToDate => Ok(None),
+        // Offline, filtered or rate-limited: said as what it is, so an automatic check can
+        // stay quiet and a manual one can say why.
+        Check::Unavailable(reason) => Err(format!("check_failed:{reason}")),
+        Check::Update(u) => {
+            let info = UpdateInfo {
+                version: u.version.clone(),
+                current,
+                notes: Some(u.notes.clone()),
+                size: u.asset.size,
+                published_at: u.published_at.clone(),
+                can_install: true,
+            };
+            *UpdaterState::state(&app).pending.lock().unwrap() = Some(*u);
+            Ok(Some(info))
+        }
+    }
+}
+
+/// Downloads the update the last check found, reporting `update-progress`
+/// `(received, total)` as it goes, then verifies that the APK is this app signed with this
+/// app's key. A refused APK is deleted and said so; a verified one waits for [`install`].
+pub async fn download(app: AppHandle) -> CmdResult<String> {
+    let pending = UpdaterState::state(&app).pending.lock().unwrap().take();
+    let Some(update) = pending else {
+        return Err("nothing_to_download".into());
+    };
+    let dir = update_dir(&app);
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        return Err(format!("download_failed:could not write the update: {e}"));
+    }
+    // The previous download, if any, starts over: a `.part` is never trusted.
+    let dest = dir.join(format!("rism-{}.apk", update.version));
+    let _ = std::fs::remove_file(&dest);
+    // A cancel while this runs must not have its result turned into a "ready" APK.
+    let generation = {
+        let mut g = UpdaterState::state(&app).generation.lock().unwrap();
+        *g += 1;
+        *g
+    };
+    let Ok(client) = prism_engine::app_http_client() else {
+        return Err("download_failed:no client".into());
+    };
+    let emitter = app.clone();
+    let progress: updater::Progress = Box::new(move |received, total| {
+        let _ = emitter.emit("update-progress", (received, total));
+    });
+    let path = updater::download(&client, &update, &dest, progress)
+        .await
+        .map_err(|e| format!("download_failed:{e}"))?;
+    match crate::mobile::commands::android_verify_apk(&path.to_string_lossy()) {
+        Ok(status) if status == "ok" => {}
+        Ok(status) => {
+            let _ = std::fs::remove_file(&path);
+            return Err(format!("apk_refused:{status}"));
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(&path);
+            return Err(format!("apk_refused:{e}"));
+        }
+    }
+    // Cancelled while the bytes were coming in: the APK is deleted, nothing becomes ready.
+    if *UpdaterState::state(&app).generation.lock().unwrap() != generation {
+        let _ = std::fs::remove_file(&path);
+        return Err("cancelled".into());
+    }
+    *UpdaterState::state(&app).ready.lock().unwrap() = Some(path.clone());
+    Ok(path.to_string_lossy().into_owned())
+}
+
+fn update_dir(app: &AppHandle) -> PathBuf {
+    app.path()
+        .app_cache_dir()
+        .or_else(|_| app.path().app_data_dir())
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("updates")
+}
+
+/// Hands the verified APK to the system installer, asking for the "install unknown apps"
+/// permission first when needed (the bugfix8 path). The APK is kept for a retry.
+pub async fn install(app: AppHandle) -> CmdResult<()> {
+    let ready = UpdaterState::state(&app).ready.lock().unwrap().take();
+    let Some(path) = ready else {
+        return Err("nothing_to_install".into());
+    };
+    let status = crate::mobile::commands::android_open_file(
+        &path,
+        "application/vnd.android.package-archive",
+    );
+    if status == "needs_install_permission" {
+        *UpdaterState::state(&app).ready.lock().unwrap() = Some(path);
+        return Err("needs_install_permission".into());
+    }
+    if status == "ok" {
+        return Ok(());
+    }
+    *UpdaterState::state(&app).ready.lock().unwrap() = Some(path);
+    Err(status)
+}
+
+/// The verified APK waiting to be installed, if one is.
+pub fn ready_apk(app: &AppHandle) -> Option<PathBuf> {
+    UpdaterState::state(app).ready.lock().unwrap().clone()
+}
+
+/// Drops what was downloaded: a cancelled or finished update leaves nothing behind.
+pub fn discard(app: &AppHandle) {
+    if let Some(path) = UpdaterState::state(app).ready.lock().unwrap().take() {
+        let _ = std::fs::remove_file(path);
+    }
+    let _ = std::fs::remove_dir_all(update_dir(app));
+    *UpdaterState::state(app).pending.lock().unwrap() = None;
+    // A download still running gets its result thrown away when it lands.
+    *UpdaterState::state(app).generation.lock().unwrap() += 1;
+}

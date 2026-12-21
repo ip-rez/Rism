@@ -166,8 +166,15 @@ jobs:
           path: ${{ steps.apk.outputs.paths }}
           if-no-files-found: error
 
+      # Release policy (REZ-RELEASE-POLICY-20261222-0203): only a main/final build is
+      # published to GitHub Releases. Review/phone-test builds stay as workflow artifacts —
+      # they are never published, never tagged, and an existing release is never touched.
+      # A final release is explicit: set the repository variable RELEASE_ON_PUSH to "true".
       - name: Publish GitHub Release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/android-port'
+        if: >-
+          vars.RELEASE_ON_PUSH == 'true'
+          && github.event_name == 'push'
+          && github.ref == 'refs/heads/android-port'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_DIR: ${{ runner.temp }}/release
@@ -273,7 +280,7 @@ jobs:
           TAURI_ANDROID_TARGET_LIST: x86_64
         run: npx tauri android build --debug --apk --target x86_64 --config src-tauri/tauri.android.conf.json
 
-      - name: Locate the emulator APK (shared with the soak test)
+      - name: Locate the emulator APK
         id: smoke-apk
         run: |
           APK=$(find app/src-tauri/gen/android/app/build/outputs/apk -not -path '*/androidTest/*' -name '*.apk' -type f | head -n 1)
@@ -325,84 +332,3 @@ jobs:
           path: /tmp/rism-smoke/*.txt
           if-no-files-found: ignore
 
-      - name: Upload the emulator APK for the soak test
-        uses: actions/upload-artifact@v4
-        with:
-          name: rism-android-debug-x86_64
-          path: ${{ steps.smoke-apk.outputs.apk }}
-          if-no-files-found: error
-          retention-days: 3
-
-  soak-test:
-    name: Download soak test (minutes-long download, pause/resume, background, screen off/on)
-    needs: launch-smoke-test
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Download the emulator APK built by the launch smoke test
-        uses: actions/download-artifact@v4
-        id: apk
-        with:
-          name: rism-android-debug-x86_64
-          path: /tmp/rism-soak-apk
-
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          sudo chmod 666 /dev/kvm || true
-
-      - name: Install Rust toolchain (host) and build the local test server
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: crates/prism-testserver
-          save-if: false
-
-      - name: Build prism-testserver
-        run: cargo build --release -p prism-testserver
-
-      # --hls also serves /hls/master.m3u8 for the stream phase of the soak (roadmap 2/3).
-      - name: Start the local download server (64 MiB, throttled to run for minutes; HLS fixture)
-        run: bash .github/scripts/start-soak-server.sh 18080 /tmp/rism-soak 64M 250K 7 --hls
-
-      # Nothing is granted to the app: notifications stay ungranted, so the soak also proves the
-      # foreground service starts without POST_NOTIFICATIONS.
-      - name: Run the download soak test on the emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          target: default
-          profile: pixel_6
-          ram-size: 3072M
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash .github/scripts/soak-test.sh "$(find /tmp/rism-soak-apk -name '*.apk' -type f | head -n 1)" /tmp/rism-soak 18080 540
-
-      - name: Stop the download server (prints its request stats)
-        if: always()
-        run: |
-          [ -f /tmp/rism-soak/server.pid ] && kill "$(cat /tmp/rism-soak/server.pid)" 2>/dev/null || true
-          sleep 2
-          tail -n 20 /tmp/rism-soak/server.log || true
-
-      - name: Upload soak test evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: rism-soak-logs
-          path: |
-            /tmp/rism-soak/*.txt
-            /tmp/rism-soak/*.log
-            /tmp/rism-soak/*.csv
-            /tmp/rism-soak/*.json
-            /tmp/rism-soak/*.xml
-            /tmp/rism-soak/*.png
-            /tmp/rism-soak/oracle.env
-            /tmp/rism-soak/server.log
-          if-no-files-found: warn

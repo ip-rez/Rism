@@ -20,6 +20,7 @@ export type MobileSheet =
   | { kind: "confirmDelete"; ids: string[] }
   | { kind: "speedLimit" }
   | { kind: "crashLog" }
+  | { kind: "update" }
   | { kind: "permissionPrompt"; permission: "notifications" | "storage" | "installPackages"; itemId?: string };
 
 interface MobileUiState {

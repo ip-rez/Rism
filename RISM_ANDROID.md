@@ -583,3 +583,41 @@ Phone symptom (POCO X6 Pro, Android 16 / HyperOS 3, run 62): Rism dies after a f
 - Release: **CI run #72** (all three jobs green: release APK, launch smoke, download soak) → [`v1.3.4-android.72`](https://github.com/ip-rez/Rism-archive-2026-12-21/releases/tag/v1.3.4-android.72), `Rism-v1.3.4-android.72-arm64-release.apk`, **26,404,115 bytes (25.18 MB, under the 50 MB target)**, SHA-256 `5602e92fd793dfa50e2b42d35f60c03db18791ecbaabe501587c9a942d9f8ef8`, built from `cc0446e`. Tests at release: vitest 181/181, prism-core 151 passed (1 pre-existing environment flake, unrelated), Android `cargo check` clean. Regression checklist 20/20 (source-verified + on-emulator).
 - **Honest limits**: A is reproduced on a host JVM, not on Android; the on-device proof is the soak plus the owner's phone test. There was no negative-control CI run of the soak against the pre-fix build. The soak's file completes in minutes, so a multi-GB publish while backgrounded and a true low-memory kill are not exercised end to end.
 - **If it still crashes on the phone**: open *Settings › Connection › Crash log* and share it. The `[exit]` line names why the previous process died, even when nothing in-process could.
+
+
+### Phase 11 — HLS one-file mux (in-engine), torrent auto-filing with embedded subtitles, in-app updater (review build)
+
+Owner's phone report (Poco X6 Pro, Android 16, `v1.3.4-android.87`): an HLS link saved TWO files (`hls.m3u8` + `hls.audio.m4a`)
+under **Other**; a torrent left a folder named after the torrent with loose `.srt` files beside the video. Ordered fixes plus an
+in-app updater, all in one review build (no GitHub Release: policy `REZ-RELEASE-POLICY-20261222-0203`).
+
+**Root causes.**
+- *HLS split*: muxing was gated on an external `ffmpeg` binary (`media/mod.rs`), which does not exist on Android; the fallback
+  dropped the audio track as a loose `*.audio.m4a`. The item's name came from the manifest address and `classify()` had no rule
+  for streams, so `hls.m3u8` → **Other**.
+- *Torrent*: completion returned `content_path` (the torrent-named folder) and the Android publisher refuses non-files, so nothing
+  was ever filed; subtitles were never considered.
+- *Updater*: `check_update`/`install_update` were stubs on mobile.
+
+**Fixes.**
+- **In-engine ISO-BMFF muxer** (`crates/prism-engine/src/media/mp4mux.rs`, no new deps, no ffmpeg): fMP4 init+`moof/trun` reader →
+  progressive MP4 (`stts/ctts/stss/stsc/stsz/stco`, edit list for B-frames + AAC priming, `stpp` TTML subtitle tracks with language
+  tags, `embed_subtitles` for progressive MP4s, encrypted input refused, `.part` never left). Verified against the real Angel One
+  segments (opt-in `RISM_ANGEL_DIR`). Wired in when ffmpeg is absent; split audio without a muxer is now an honest **error**, never
+  two loose files. Generic manifest names take the folder's name (`angel-one-hls/hls.m3u8` → `angel-one-hls.mp4`).
+- **HLS SUBTITLES renditions** downloaded and embedded; with ffmpeg (desktop) they are skipped before download (no wasted bytes).
+- **Categories**: `classify_item` files streams as `video`; finished torrents are filed by their real types
+  (`manager/torrent_sort.rs`, plan/apply, tests) with subtitles embedded into MP4 videos, no torrent folder left, MKV keeps subs
+  beside it with a note; Android publishes every filed file into its category folder.
+- **Updater** (`prism_core::updater` + `mobile/updater.rs` + Kotlin `updaterInfo`/`verifyApk` + UI): ETag-cached GitHub check
+  (≤ 1/day auto + manual Settings row), Android-build-number version compare (no same/older), ABI-exact asset pick, download only
+  from `github.com/ip-rez/Rism` release assets (host + post-redirect + path pin), size + sha256 verified, package name + signing
+  cert verified against the installed app **before** install, JIT install permission via the bugfix8 path, cancel-safe generation
+  counter, found updates survive restarts (`Cache.last_found`), banner + sheet with all states, 32 strings × 16 locales.
+- **Also fixed** (pre-existing): `confirm_capture` dropped the picked HLS quality (`a_quality_picked…` was red on the base commit);
+  stale `abapqlcm` URLs (404) → `ip-rez`.
+- **CI**: soak job removed (owner's order, 2026-12-21 09:48); release publish gated behind `vars.RELEASE_ON_PUSH == "true"`
+  (review builds are artifacts only).
+
+**Honest limits**: the in-app update to the *next* release can only be proven when that release exists; muxed-file playback needs
+the owner's phone (Media3/VLC). CI compiles the three ABIs — the local server cannot (owner's order).

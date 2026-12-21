@@ -121,6 +121,15 @@ pub fn classify(categories: &[Category], file_name: &str) -> String {
         .unwrap_or_else(|| OTHER.into())
 }
 
+/// The category of a download by what it is. A stream (HLS, DASH) is a video whatever its
+/// manifest is called: `hls.m3u8` names a playlist, not what the download becomes.
+pub fn classify_item(categories: &[Category], kind: &str, file_name: &str) -> String {
+    if kind == "hls" || kind == "dash" {
+        return "video".into();
+    }
+    classify(categories, file_name)
+}
+
 /// Folder where a category's files are saved. Always resolves against an absolute base
 /// directory so subfolders are never created relative to the process working directory.
 pub fn save_dir_for(
@@ -208,5 +217,16 @@ mod tests {
         let resolved = save_dir_for(Some(programs), Path::new("."), true);
         assert!(resolved.is_absolute(), "expected absolute path, got {}", resolved.display());
         assert_eq!(resolved.file_name().and_then(|n| n.to_str()), Some("Programs"));
+    }
+
+    #[test]
+    fn a_stream_is_a_video_whatever_its_manifest_is_called() {
+        let cats = builtin_categories();
+        // Rez's download: `hls.m3u8` was filed under Other.
+        assert_eq!(classify_item(&cats, "hls", "hls.m3u8"), "video");
+        assert_eq!(classify_item(&cats, "dash", "manifest.mpd"), "video");
+        // Anything else is classified by its name, as before.
+        assert_eq!(classify_item(&cats, "http", "song.mp3"), "music");
+        assert_eq!(classify_item(&cats, "http", "hls.m3u8"), "other");
     }
 }

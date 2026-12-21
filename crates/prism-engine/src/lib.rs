@@ -55,10 +55,12 @@ pub use config::EngineConfig;
 pub use engine::Engine;
 pub use error::EngineError;
 pub use hostlimits::HostLimit;
+pub use http::client::app_http_client;
 pub use http::remote::{RemoteFile, RemoteStream};
 pub use job::DownloadHandle;
 pub use limiter::{MAX_ACQUIRE, RateLimiter};
-pub use media::{VariantInfo, list_variants};
+pub use media::{VariantInfo, list_variants, name_from_manifest};
+pub use media::mp4mux;
 pub use progress::{
     Completed, DownloadEvent, DownloadState, ProbeInfo, ProgressSnapshot, SegmentStatus,
     SegmentView,

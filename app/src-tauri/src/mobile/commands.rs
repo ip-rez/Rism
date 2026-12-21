@@ -1083,13 +1083,28 @@ pub async fn set_ui_language(_language: String) -> CmdResult<()> {
 // ----- updates (signed desktop updater is desktop-only, A6) ----------------------------------
 
 #[tauri::command]
-pub async fn check_update() -> CmdResult<Option<serde_json::Value>> {
-    Ok(None)
+pub async fn check_update(app: AppHandle) -> CmdResult<Option<serde_json::Value>> {
+    let info = super::updater::check(app).await?;
+    Ok(info.map(serde_json::to_value).transpose().map_err(|e| e.to_string())?)
+}
+
+/// Downloads the update the last check found (progress on `update-progress`), and verifies
+/// that the APK is this app, signed alike. Returns its path once it is ready to install.
+#[tauri::command]
+pub async fn download_update(app: AppHandle) -> CmdResult<String> {
+    super::updater::download(app).await
 }
 
 #[tauri::command]
-pub async fn install_update() -> CmdResult<()> {
-    Err("updates ship as new APKs on Android".into())
+pub async fn install_update(app: AppHandle) -> CmdResult<()> {
+    super::updater::install(app).await
+}
+
+/// Forgets the downloaded update and deletes its file.
+#[tauri::command]
+pub async fn discard_update(app: AppHandle) -> CmdResult<()> {
+    super::updater::discard(&app);
+    Ok(())
 }
 
 // ----- misc ----------------------------------------------------------------------------------
@@ -1331,6 +1346,80 @@ fn format_eta_compact(secs: u64) -> String {
     } else {
         format!("{}h {:02}m", secs / 3600, (secs % 3600) / 60)
     }
+}
+
+/// The device's ABI and version (Android only; `None` elsewhere).
+///
+/// A direct call, like the other quick bridges (`read_clipboard_text`, `take_pending_share`):
+/// the JNI side is one static lookup, and `with_env` keeps its references local to its frame.
+pub(crate) fn android_updater_info() -> Option<AndroidUpdaterInfo> {
+    #[cfg(target_os = "android")]
+    {
+        android_jni::updater_info().and_then(|raw| serde_json::from_str(&raw).ok())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        None
+    }
+}
+
+/// `prism_engine`'s Android updater info as the bridge reports it.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AndroidUpdaterInfo {
+    pub abi: String,
+    #[serde(default)]
+    pub package_name: String,
+    pub version_name: String,
+    pub version_code: u64,
+}
+
+/// Whether the APK at `path` is this app, signed alike (`Ok("ok")`), or why not. A direct
+/// call: the archive parse reads the APK's directory, not its bytes, and is bounded.
+pub(crate) fn android_verify_apk(path: &str) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        Ok(android_jni::verify_apk(path))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = path;
+        Err("not_android".into())
+    }
+}
+
+/// Opens a file with the Android bridge; the status of `open_file`.
+pub(crate) fn android_open_file(path: &std::path::Path, mime: &str) -> String {
+    #[cfg(target_os = "android")]
+    {
+        let path = path.to_string_lossy().into_owned();
+        let mime = mime.to_string();
+        tauri::async_runtime::block_on(async move {
+            tauri::async_runtime::spawn_blocking(move || android_jni::open_file_with_mime(&path, &mime))
+                .await
+                .unwrap_or_else(|_| "error".to_string())
+        })
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (path, mime);
+        "open_failed".to_string()
+    }
+}
+
+/// The files a filed torrent left, each with its category (`item.request["filed"]`), when the
+/// core filed one: see `prism_core::manager::torrent_sort`.
+pub fn filed_files(item: &prism_core::model::DownloadItem) -> Option<Vec<(String, PathBuf)>> {
+    let list = item.request.as_ref()?.get("filed")?.as_array()?;
+    let files: Vec<(String, PathBuf)> = list
+        .iter()
+        .filter_map(|f| {
+            let category = f.get("category")?.as_str()?.to_string();
+            let path = PathBuf::from(f.get("path")?.as_str()?);
+            Some((category, path))
+        })
+        .collect();
+    (!files.is_empty()).then_some(files)
 }
 
 /// Publishes a staged completed file into public /storage/emulated/0/Download/Rism/<Category>/
@@ -2004,6 +2093,24 @@ mod android_jni {
         }
         let jstr = JString::from(obj);
         env.get_string(&jstr).ok().map(|s| s.to_string_lossy().to_string())
+    }
+
+    /// The device's ABI and this install's package and version, as JSON (see `updaterInfo`).
+    pub fn updater_info() -> Option<String> {
+        with_env(|env, ctx| call_static_string(env, ctx, "updaterInfo"))
+    }
+
+    /// `"ok"` when the APK at `path` is this app signed with this app's key, else the reason.
+    pub fn verify_apk(path: &str) -> String {
+        with_env(|env, ctx| {
+            call_static_string_with_str(env, ctx, "verifyApk", "(Ljava/lang/String;)Ljava/lang/String;", path)
+        })
+        .unwrap_or_else(|| "no_bridge".to_string())
+    }
+
+    /// Opens `path` with `mime`; see `open_file` for the statuses.
+    pub fn open_file_with_mime(path: &str, mime: &str) -> String {
+        open_file(path, mime)
     }
 
     pub fn is_direct_download_writable() -> bool {

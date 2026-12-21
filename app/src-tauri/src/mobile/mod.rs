@@ -8,6 +8,7 @@
 //! torrent session) are deliberately absent here.
 
 pub mod commands;
+pub mod updater;
 
 use prism_core::manager::{Core, CoreOptions};
 use tauri::{Emitter, Manager};
@@ -139,7 +140,9 @@ pub fn run_shell() {
             commands::set_ui_language,
             commands::remove_deleted_files,
             commands::check_update,
+            commands::download_update,
             commands::install_update,
+            commands::discard_update,
             commands::play_sound,
             commands::read_sound_file,
             commands::clipboard_read,
@@ -224,6 +227,7 @@ pub fn run_shell() {
         }
     };
     app.manage(core.clone());
+    app.manage(updater::UpdaterState::default());
     spawn_event_forwarder(app.handle().clone(), core);
 
     // Single fullscreen activity window; the UI renders after `bootstrap` answers.
@@ -314,6 +318,30 @@ fn spawn_event_forwarder(app: tauri::AppHandle, core: Core) {
                                 && app.state::<Core>().settings().downloads.seed_after_complete;
                             let published = if seeding {
                                 None
+                            } else if let Some(filed) = commands::filed_files(&item) {
+                                // A torrent that was filed: every file goes to its own
+                                // category's folder. The item follows its main file.
+                                let mut main = None;
+                                let item_path = item.path();
+                                for (category, path) in filed {
+                                    let name = path
+                                        .file_name()
+                                        .map(|n| n.to_string_lossy().into_owned())
+                                        .unwrap_or_default();
+                                    let pub_path = commands::publish_completed_file(
+                                        app.state::<Core>(),
+                                        path.clone(),
+                                        name,
+                                        category,
+                                    )
+                                    .await
+                                    .ok()
+                                    .flatten();
+                                    if path == item_path {
+                                        main = pub_path.or(Some(path));
+                                    }
+                                }
+                                main
                             } else {
                                 commands::publish_completed_file(
                                     app.state::<Core>(),

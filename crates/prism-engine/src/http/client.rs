@@ -94,6 +94,20 @@ fn proxy_url(
 /// Builds a dedicated client. HTTP/1.1-only clients open exactly one connection per
 /// concurrent request, which — with one client per worker — means one socket per worker,
 /// reused across that worker's sequential range requests.
+/// An HTTP client for the app's own requests (the updater's): the platform's TLS roots, the
+/// system proxy, and plain timeouts. Downloads go through the engine; this is for the rest.
+pub fn app_http_client() -> Result<reqwest::Client, EngineError> {
+    build_client(&ClientSpec {
+        proxy: ProxyConfig::System,
+        http: HttpPreference::Auto,
+        connect_timeout: Duration::from_secs(15),
+        read_timeout: Duration::from_secs(20),
+        user_agent: concat!("Rism/", env!("CARGO_PKG_VERSION")).into(),
+        tls: base_tls_config().map_err(|message| EngineError::internal(message))?,
+        pool_max_idle: 2,
+    })
+}
+
 pub(crate) fn build_client(spec: &ClientSpec) -> Result<reqwest::Client, EngineError> {
     let mut tls = spec.tls.clone();
     tls.alpn_protocols = match spec.http {
@@ -244,7 +258,7 @@ mod tests {
             .build()
             .unwrap();
         let resp = client
-            .get("https://raw.githubusercontent.com/abapqlcm/Rism/android-port/LICENSE")
+            .get("https://raw.githubusercontent.com/ip-rez/Rism/android-port/LICENSE")
             .send()
             .await
             .expect("real HTTPS request with Android WebPKI TLS config must succeed");

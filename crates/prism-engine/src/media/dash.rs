@@ -379,6 +379,8 @@ pub(crate) fn plan_from_mpd(
             id: r.id.clone().unwrap_or_else(|| "video".into()),
             ext: "mp4",
             segments: representation_segments(period, a, r, &base, period_secs)?,
+            kind: super::TrackKind::Main,
+            language: "und".into(),
         });
     }
     // Best audio: highest bandwidth (first adaptation set wins ties).
@@ -394,6 +396,8 @@ pub(crate) fn plan_from_mpd(
             id: r.id.clone().unwrap_or_else(|| "audio".into()),
             ext: "m4a",
             segments: representation_segments(period, a, r, &base, period_secs)?,
+            kind: super::TrackKind::Audio,
+            language: "und".into(),
         });
     }
     if tracks.is_empty() {

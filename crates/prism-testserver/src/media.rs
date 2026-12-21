@@ -33,6 +33,12 @@ pub struct HlsFixture {
     pub variants: Vec<HlsVariant>,
     /// Optional separate audio rendition (plaintext segments), referenced as `AUDIO="aud"`.
     pub audio: Option<Vec<Bytes>>,
+    /// `EXT-X-MAP` init section of the audio rendition: with it the audio is fragmented MP4
+    /// (`seg{n}.m4a`), as a stream with separate audio renditions usually is.
+    pub audio_init: Option<Bytes>,
+    /// WebVTT subtitle renditions by `LANGUAGE` code (`(code, segments)`), each referenced from
+    /// a `SUBTITLES` group `sub`; served as `/hls/s-{code}/seg{n}.vtt`.
+    pub subtitles: Vec<(String, Vec<Bytes>)>,
     /// `EXTINF` duration of each segment.
     pub segment_duration: f32,
     /// `EXT-X-MEDIA-SEQUENCE`.
@@ -65,6 +71,8 @@ impl HlsFixture {
         Self {
             variants,
             audio: None,
+            audio_init: None,
+            subtitles: Vec::new(),
             segment_duration: 2.0,
             media_sequence: 0,
             key: None,
@@ -131,6 +139,12 @@ impl HlsFixture {
                 "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"English\",LANGUAGE=\"en\",DEFAULT=YES,AUTOSELECT=YES,URI=\"audio/media.m3u8\"\n",
             );
         }
+        for (code, _) in &self.subtitles {
+            let default = if code == "en" { ",DEFAULT=YES,AUTOSELECT=YES" } else { ",AUTOSELECT=YES" };
+            s.push_str(&format!(
+                "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"sub\",NAME=\"{code}\",LANGUAGE=\"{code}\"{default},URI=\"s-{code}/media.m3u8\"\n"
+            ));
+        }
         for (i, v) in self.variants.iter().enumerate() {
             s.push_str(&format!("#EXT-X-STREAM-INF:BANDWIDTH={}", v.bandwidth));
             if let Some((w, h)) = v.resolution {
@@ -138,6 +152,9 @@ impl HlsFixture {
             }
             if self.audio.is_some() {
                 s.push_str(",AUDIO=\"aud\"");
+            }
+            if !self.subtitles.is_empty() {
+                s.push_str(",SUBTITLES=\"sub\"");
             }
             s.push_str(&format!("\nv{i}/media.m3u8\n"));
         }
@@ -205,6 +222,153 @@ pub struct DashRepresentation {
     pub init: Bytes,
     /// Media segment payloads.
     pub segments: Vec<Bytes>,
+}
+
+// ---- synthetic fragmented-MP4 tracks (real ISO-BMFF boxes) ---------------------------------
+
+/// A box: `[size u32][type][payload]`.
+fn bx(kind: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+    let mut b = Vec::with_capacity(8 + payload.len());
+    b.extend_from_slice(&((8 + payload.len()) as u32).to_be_bytes());
+    b.extend_from_slice(kind);
+    b.extend_from_slice(payload);
+    b
+}
+
+fn full(version: u8, flags: u32) -> Vec<u8> {
+    let mut v = vec![version];
+    v.extend_from_slice(&flags.to_be_bytes()[1..]);
+    v
+}
+
+const MATRIX: [u8; 36] = [
+    0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //
+    0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, //
+    0, 0, 0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0,
+];
+
+/// The init segment (`ftyp` + `moov` with `mvex`/`trex`) of a one-track fMP4 stream.
+fn fmp4_init(track_id: u32, timescale: u32, handler: &[u8; 4], entry: &[u8], trex_size: u32) -> Vec<u8> {
+    let mut out = bx(b"ftyp", &[b"isom".to_vec(), 0u32.to_be_bytes().to_vec(), b"isomiso2".to_vec()].concat());
+    let mvhd = bx(b"mvhd", &[
+        full(0, 0),
+        [0u8; 8].to_vec(),
+        1000u32.to_be_bytes().to_vec(),
+        0u32.to_be_bytes().to_vec(),
+        0x0001_0000u32.to_be_bytes().to_vec(),
+        0x0100u16.to_be_bytes().to_vec(),
+        0u16.to_be_bytes().to_vec(),
+        MATRIX.to_vec(),
+        [0u8; 24].to_vec(),
+        (track_id + 1).to_be_bytes().to_vec(),
+    ].concat());
+    let tkhd = bx(b"tkhd", &[
+        full(0, 7),
+        [0u8; 8].to_vec(),
+        track_id.to_be_bytes().to_vec(),
+        [0u8; 8].to_vec(),
+        [0u8; 8].to_vec(),
+        [0u8; 8].to_vec(),
+        MATRIX.to_vec(),
+        (320u32 << 16).to_be_bytes().to_vec(),
+        (240u32 << 16).to_be_bytes().to_vec(),
+    ].concat());
+    let mdhd = bx(b"mdhd", &[
+        full(0, 0),
+        [0u8; 8].to_vec(),
+        timescale.to_be_bytes().to_vec(),
+        0u32.to_be_bytes().to_vec(),
+        0u16.to_be_bytes().to_vec(),
+        0u16.to_be_bytes().to_vec(),
+    ].concat());
+    let hdlr = bx(b"hdlr", &[full(0, 0), 0u32.to_be_bytes().to_vec(), handler.to_vec(), [0u8; 12].to_vec(), b"h\0".to_vec()].concat());
+    let media_hdr = if handler == b"vide" {
+        bx(b"vmhd", &[full(0, 1), [0u8; 8].to_vec()].concat())
+    } else {
+        bx(b"smhd", &[full(0, 0), 0u32.to_be_bytes().to_vec()].concat())
+    };
+    let stsd = bx(b"stsd", &[full(0, 0), 1u32.to_be_bytes().to_vec(), entry.to_vec()].concat());
+    let empty = |kind: &[u8; 4]| bx(kind, &[full(0, 0), 0u32.to_be_bytes().to_vec()].concat());
+    let stbl = bx(b"stbl", &[stsd, empty(b"stts"), empty(b"stsc"), empty(b"stsz"), empty(b"stco")].concat());
+    let dref = bx(b"dref", &[full(0, 0), 1u32.to_be_bytes().to_vec(), bx(b"url ", &full(0, 1))].concat());
+    let minf = bx(b"minf", &[media_hdr, bx(b"dinf", &dref), stbl].concat());
+    let mdia = bx(b"mdia", &[mdhd, hdlr, minf].concat());
+    let trak = bx(b"trak", &[tkhd, mdia].concat());
+    let trex = bx(b"trex", &[
+        full(0, 0),
+        track_id.to_be_bytes().to_vec(),
+        1u32.to_be_bytes().to_vec(),
+        1024u32.to_be_bytes().to_vec(),
+        trex_size.to_be_bytes().to_vec(),
+        0u32.to_be_bytes().to_vec(),
+    ].concat());
+    out.extend_from_slice(&bx(b"moov", &[mvhd, trak, bx(b"mvex", &trex)].concat()));
+    out
+}
+
+/// One `moof` + `mdat` pair: `default-base-is-moof`, every per-sample field present.
+fn fmp4_fragment(track_id: u32, sizes: &[u32], durations: &[u32], cts: &[i32], sync: &[bool], fill: u8) -> Vec<u8> {
+    let n = sizes.len();
+    let mut trun_body = vec![1u8, 0x00, 0x0f, 0x01];
+    trun_body.extend_from_slice(&(n as u32).to_be_bytes());
+    trun_body.extend_from_slice(&0i32.to_be_bytes());
+    for i in 0..n {
+        trun_body.extend_from_slice(&durations[i].to_be_bytes());
+        trun_body.extend_from_slice(&sizes[i].to_be_bytes());
+        trun_body.extend_from_slice(&(if sync[i] { 0x0200_0000u32 } else { 0x0001_0000u32 }).to_be_bytes());
+        trun_body.extend_from_slice(&cts[i].to_be_bytes());
+    }
+    let tfhd = bx(b"tfhd", &[full(0, 0x020_000), track_id.to_be_bytes().to_vec()].concat());
+    let tfdt = bx(b"tfdt", &[full(1, 0), 0u64.to_be_bytes().to_vec()].concat());
+    let mfhd = bx(b"mfhd", &[full(0, 0), 1u32.to_be_bytes().to_vec()].concat());
+    let probe = bx(b"moof", &[mfhd.clone(), bx(b"traf", &[tfhd.clone(), tfdt.clone(), bx(b"trun", &trun_body)].concat())].concat());
+    // version+flags (4), sample_count (4), then data_offset: right past this moof and the mdat header.
+    let data_offset = probe.len() as i32 + 8;
+    trun_body[8..12].copy_from_slice(&data_offset.to_be_bytes());
+    let moof = bx(b"moof", &[mfhd, bx(b"traf", &[tfhd, tfdt, bx(b"trun", &trun_body)].concat())].concat());
+    let mut mdat = Vec::new();
+    for &s in sizes {
+        mdat.extend(std::iter::repeat_n(fill, s as usize));
+    }
+    let mut out = moof;
+    out.extend_from_slice(&bx(b"mdat", &mdat));
+    out
+}
+
+/// A tiny `avc1`/`mp4a` sample entry (copied verbatim by a muxer; never decoded here).
+fn sample_entry(kind: &[u8; 4]) -> Vec<u8> {
+    let mut body = vec![0u8; 6];
+    body.extend_from_slice(&1u16.to_be_bytes());
+    if kind == b"avc1" {
+        body.extend_from_slice(&[0u8; 16]);
+        body.extend_from_slice(&320u16.to_be_bytes());
+        body.extend_from_slice(&240u16.to_be_bytes());
+        body.extend_from_slice(&[0u8; 14]);
+        body.extend_from_slice(&bx(b"avcC", &[1u8, 0x4D, 0x40, 0x1F, 0xFF, 0xE1, 0x00, 0x08, 0x67, 0x4D, 0x40, 0x1F]));
+    } else {
+        body.extend_from_slice(&[0u8; 8]);
+        body.extend_from_slice(&2u16.to_be_bytes());
+        body.extend_from_slice(&16u16.to_be_bytes());
+        body.extend_from_slice(&[0u8; 4]);
+        body.extend_from_slice(&(48000u32 << 16).to_be_bytes());
+        let mut esds = full(0, 0);
+        esds.extend_from_slice(&[0x03, 0x19, 0x00, 0x00, 0x00, 0x04, 0x11, 0x40, 0x15, 0x00, 0x00, 0x00, 0x01, 0xF4, 0x00, 0x00, 0x01, 0xF4, 0x00, 0x05, 0x02, 0x12, 0x10, 0x06, 0x01, 0x02]);
+        body.extend_from_slice(&bx(b"esds", &esds));
+    }
+    bx(kind, &body)
+}
+
+/// Two fMP4 tracks as a downloader concatenates them (`init` + fragments): an H.264 video
+/// with B-frames (5 samples, 2 fragments) and an AAC-LC audio (8 samples, durations from
+/// `trex`). Real ISO-BMFF, a few hundred bytes each.
+pub fn fmp4_tracks() -> (Vec<u8>, Vec<u8>) {
+    let mut video = fmp4_init(1, 30000, b"vide", &sample_entry(b"avc1"), 0);
+    video.extend_from_slice(&fmp4_fragment(1, &[100, 40, 40], &[3003, 3003, 3003], &[3003, 6006, 0], &[true, false, false], 0xAA));
+    video.extend_from_slice(&fmp4_fragment(1, &[90, 30], &[3004, 3003], &[3003, 3003], &[true, false], 0xAB));
+    let mut audio = fmp4_init(2, 48000, b"soun", &sample_entry(b"mp4a"), 8);
+    audio.extend_from_slice(&fmp4_fragment(2, &[8, 8, 8, 8], &[1024; 4], &[0; 4], &[true; 4], 0x55));
+    audio.extend_from_slice(&fmp4_fragment(2, &[8, 8, 8, 8], &[1024; 4], &[0; 4], &[true; 4], 0x56));
+    (video, audio)
 }
 
 /// A static (VOD) DASH fixture served under `/dash/`:

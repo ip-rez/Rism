@@ -1,0 +1,236 @@
+// The in-app updater on Android: one state machine from "checking" to "installed". Pure
+// (`reduceUpdater`) so every step is tested; `useUpdater` is what the UI reads.
+import { t } from "../lib/i18n";
+import { create } from "zustand";
+import type { UpdateInfo } from "../lib/api";
+
+/** `a` is a later Android release than `b`: `1.3.4-android.100` > `1.3.4-android.99`, and
+ * `1.4.0` > `1.3.9-android.200` (the version outranks the build). The same rule as the
+ * core's, so the UI and the device never disagree about what is newer. */
+export function androidVersionNewer(a: string, b: string): boolean {
+  const parse = (v: string) => {
+    const [core = "", build = ""] = v.trim().replace(/^v/, "").split("-android.");
+    return {
+      numbers: core.split(".").map((n) => Number.parseInt(n, 10) || 0),
+      build: build.split(".").map((n) => Number.parseInt(n, 10) || 0),
+    };
+  };
+  const cmp = (x: number[], y: number[]) => {
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      const d = (x[i] ?? 0) - (y[i] ?? 0);
+      if (d) return Math.sign(d);
+    }
+    return 0;
+  };
+  const p = parse(a);
+  const q = parse(b);
+  return cmp(p.numbers, q.numbers) > 0 || (cmp(p.numbers, q.numbers) === 0 && cmp(p.build, q.build) > 0);
+}
+
+export type UpdaterStep =
+  | "idle"
+  | "checking"
+  | "up_to_date"
+  | "available"
+  | "downloading"
+  | "verifying"
+  | "ready"
+  | "installing"
+  | "error";
+
+export interface UpdaterState {
+  step: UpdaterStep;
+  /** The update that was found, while there is one to get. */
+  info: UpdateInfo | null;
+  /** The sheet is open. */
+  open: boolean;
+  /** The unobtrusive banner on the home screen: an update is waiting, or downloading. */
+  banner: boolean;
+  /** 0..1, or null when the size is unknown (indeterminate). */
+  progress: number | null;
+  received: number;
+  total: number;
+  /** Why the last step failed, in words (the download's, the APK check's). */
+  error: string | null;
+  /** The verified APK waiting for the installer. */
+  readyPath: string | null;
+  /** The version the user said "Later" to. */
+  later: string | null;
+  /** The last check was asked for by the user (says why it failed; opens the sheet). */
+  manual: boolean;
+}
+
+export type UpdaterAction =
+  | { type: "check"; manual: boolean }
+  | { type: "check_failed"; reason: string }
+  | { type: "up_to_date" }
+  | { type: "update_available"; info: UpdateInfo; current?: string }
+  | { type: "download" }
+  | { type: "progress"; received: number; total: number }
+  | { type: "downloaded"; path: string }
+  | { type: "download_failed"; reason: string }
+  | { type: "install" }
+  | { type: "needs_permission" }
+  | { type: "installed" }
+  | { type: "retry" }
+  | { type: "later" }
+  | { type: "open_sheet" }
+  | { type: "close" };
+
+/** "Later" lasts per version, across restarts. */
+export const LATER_KEY = "rism.updateLater.v1";
+
+export function initialUpdater(): UpdaterState {
+  return {
+    step: "idle",
+    info: null,
+    open: false,
+    banner: false,
+    progress: null,
+    received: 0,
+    total: 0,
+    error: null,
+    readyPath: null,
+    later: readLater(),
+    manual: false,
+  };
+}
+
+function readLater(): string | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(LATER_KEY) ?? "null") as { version?: string } | null;
+    return v?.version ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
+  switch (a.type) {
+    case "check":
+      return { ...s, step: "checking", error: null, manual: a.manual, open: a.manual || s.open };
+    case "check_failed":
+      // Quiet for an automatic check (offline is normal); said, with a way forward, for a
+      // manual one.
+      return s.manual
+        ? { ...s, step: "error", error: a.reason, open: s.open }
+        : { ...s, step: "idle", manual: false };
+    case "up_to_date":
+      return { ...s, step: "up_to_date", info: null, banner: false, manual: false };
+    case "update_available": {
+      // Never the same version, never a downgrade, whatever the server says.
+      const current = a.current ?? a.info.current;
+      // Not newer, or newer in the other direction (a downgrade): no update.
+      if (!androidVersionNewer(a.info.version, current)) {
+        return { ...s, step: s.manual ? "up_to_date" : "idle", manual: false };
+      }
+      if (s.later === a.info.version) {
+        return { ...s, step: "idle", banner: false, manual: false };
+      }
+      return {
+        ...s,
+        step: "available",
+        info: a.info,
+        error: null,
+        open: s.manual,
+        banner: !s.manual,
+        manual: false,
+      };
+    }
+    case "download":
+      return { ...s, step: "downloading", progress: null, received: 0, total: s.info?.size ?? 0, error: null };
+    case "progress": {
+      if (s.step !== "downloading" && s.step !== "verifying") return s;
+      const progress = a.total > 0 ? Math.min(1, a.received / a.total) : null;
+      const next = {
+        ...s,
+        received: Math.max(s.received, a.received),
+        total: a.total || s.total,
+        progress: progress === null ? null : Math.max(s.progress ?? 0, progress),
+      };
+      // All the bytes are in: the APK is being checked while the command is still running.
+      return progress === 1 ? { ...next, step: "verifying" } : next;
+    }
+    case "downloaded":
+      // The core verified the APK (this app, signed alike) before saying so: it is ready.
+      return { ...s, step: "ready", progress: 1, received: s.total, readyPath: a.path };
+    case "download_failed":
+      return { ...s, step: "error", error: a.reason, readyPath: null, progress: null, open: true, banner: false };
+    case "install":
+      return s.readyPath ? { ...s, step: "installing" } : s;
+    case "needs_permission":
+      // The APK stays ready for after the settings screen.
+      return { ...s, step: "ready" };
+    case "installed":
+      return { ...initialUpdater(), later: s.later };
+    case "retry":
+      return s.info ? { ...reduceUpdater({ ...s, step: "idle" }, { type: "download" }), open: true } : { ...s, step: "idle", error: null };
+    case "later":
+      saveLater(s.info?.version ?? null);
+      return { ...s, step: "idle", open: false, banner: false, later: s.info?.version ?? null };
+    case "open_sheet":
+      return s.step === "idle" || s.step === "up_to_date" ? s : { ...s, open: true, banner: false };
+    case "close":
+      // A download in flight goes on; the banner shows it.
+      return s.step === "downloading" || s.step === "verifying" || s.step === "installing"
+        ? { ...s, open: false, banner: true }
+        : { ...s, open: false };
+    default:
+      return s;
+  }
+}
+
+function saveLater(version: string | null) {
+  try {
+    if (version) localStorage.setItem(LATER_KEY, JSON.stringify({ version }));
+    else localStorage.removeItem(LATER_KEY);
+  } catch {
+    // Storage full or forbidden: "Later" lasts for this run, then.
+  }
+}
+
+/** The store the UI reads. Actions go through the reducer. */
+export const useUpdater = create<UpdaterState>(() => initialUpdater());
+
+export function dispatch(a: UpdaterAction) {
+  useUpdater.setState(reduceUpdater(useUpdater.getState(), a));
+}
+
+/** The next state (for the tests and for the store): `reduceUpdater`. */
+export function nextUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
+  return reduceUpdater(s, a);
+}
+
+/** What the sheet's title says in a step. */
+export function updaterStepLabel(step: UpdaterStep): string {
+  switch (step) {
+    case "checking":
+      return t("Checking for updates…");
+    case "up_to_date":
+      return t("You're on the latest version");
+    case "available":
+      return t("Update available");
+    case "downloading":
+      return t("Downloading update");
+    case "verifying":
+      return t("Verifying…");
+    case "ready":
+      return t("Ready to install");
+    case "installing":
+      return t("Installing…");
+    case "error":
+      return t("Couldn't update");
+    default:
+      return t("Rism is up to date");
+  }
+}
+
+/** Whether an automatic check is due now: at most one a day, and never while an update is
+ * in flight (a download, a ready APK or the installer would be disturbed). */
+export function shouldAutoCheck(
+  env: { lastCheckAt: number; now: number },
+  idle: boolean,
+  everyMs = 24 * 60 * 60 * 1000,
+): boolean {
+  return idle && env.now - env.lastCheckAt >= everyMs;
+}
