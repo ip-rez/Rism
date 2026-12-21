@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#05060B"
+                android:endColor="#090A0F"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item android:left="0dp" android:top="0dp" android:right="120dp" android:bottom="460dp">
+        <shape android:shape="oval">
+            <gradient
+                android:type="radial"
+                android:gradientRadius="220dp"
+                android:startColor="#292FCBE6"
+                android:endColor="#002FCBE6" />
+        </shape>
+    </item>
+    <item android:left="140dp" android:top="140dp" android:right="0dp" android:bottom="260dp">
+        <shape android:shape="oval">
+            <gradient
+                android:type="radial"
+                android:gradientRadius="240dp"
+                android:startColor="#267C6CFF"
+                android:endColor="#007C6CFF" />
+        </shape>
+    </item>
+    <!-- Direct drawable item (no bitmap wrapper): inflates VectorDrawable and PNG safely on all API levels -->
+    <item
+        android:gravity="center"
+        android:bottom="28dp"
+        android:drawable="@drawable/splash_logo" />
+</layer-list>

@@ -1,0 +1,78 @@
+[package]
+name = "prism-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Prism Download Manager"
+default-run = "prism"
+
+[[bin]]
+name = "prism"
+path = "src/main.rs"
+
+[lib]
+name = "prism_app"
+crate-type = ["staticlib", "cdylib", "rlib"]
+path = "src/lib.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.7", features = [] }
+
+[dependencies]
+prism-core = { workspace = true }
+# The mobile shell names the engine's stream types (`VariantInfo`, `MediaKind`) for the HLS/DASH
+# quality picker. Already in the graph through prism-core; this adds no crate.
+prism-engine = { workspace = true }
+# BitTorrent (roadmap 3/3). librqbit hashes with aws-lc-rs on every platform now (its `rust-tls`
+# feature), so the crate builds for Android too (obstacle B7 is gone) and this is unconditional.
+prism-torrent = { path = "../../crates/prism-torrent" }
+tauri = { version = "2.12", features = ["macos-private-api", "image-png"] }
+tauri-plugin-notification = "2.6"
+tauri-plugin-autostart = "2.7"
+tauri-plugin-dialog = "2.8"
+tauri-plugin-opener = "2.7"
+tauri-plugin-process = "2"
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+tracing-appender = "0.2"
+url = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+# Desktop-only shell dependencies (obstacles A1-A7, A9-A11 in ANDROID_PORT.md):
+# native host/torrent/video glue, tray, autostart, window state, global shortcuts,
+# signed updater, vibrancy, clipboard backend. The Android build compiles without them.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+prism-native-host = { path = "../../crates/prism-native-host" }
+tauri = { version = "2.12", features = ["tray-icon", "macos-private-api"] }
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-autostart = "2.7"
+tauri-plugin-window-state = "2.5"
+tauri-plugin-updater = "2"
+arboard = { version = "3.6", default-features = false }
+
+[features]
+default = []
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+drag = "2"
+window-vibrancy = "0.8"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Storage_Packaging_Appx", "Win32_System_Registry", "Win32_UI_Input_KeyboardAndMouse"] }
+# Microsoft Store (MSIX) installs: the startup task and the activation kind (packaged.rs).
+windows = { version = "0.62", features = ["ApplicationModel", "ApplicationModel_Activation", "Foundation"] }

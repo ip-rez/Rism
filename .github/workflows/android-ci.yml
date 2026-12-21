@@ -1,0 +1,408 @@
+name: Android CI
+
+# Release Android APKs (arm64-v8a, armeabi-v7a, x86_64) for Rism Download Manager.
+# Runs frontend tests, real end-to-end download path verification, builds the
+# stripped LTO + R8 signed release APK, uploads the artifact, and automatically
+# publishes a GitHub Release with the APK attached.
+
+on:
+  push:
+    branches: [android-port]
+  workflow_dispatch:
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Release APKs (arm64-v8a, armeabi-v7a, x86_64)
+    runs-on: ubuntu-latest
+    # Three Rust targets compile in this one job; the single-target job took ~16 min.
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Install Rust toolchain (stable + Android target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('app/src-tauri/gen/android/**/*.gradle*', 'app/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Configure Maven Central mirror (avoid 429 on shared runners)
+        # Rewrites every Maven Central / plugin-portal repository to Google's hosted copy, wherever
+        # Gradle declares it (settings, buildSrc, every project and buildscript). Verified locally
+        # against this repo's Gradle 8.9 wrapper: repo.maven.apache.org is gone, dl.google.com is
+        # untouched, kotlin-stdlib:1.9.23 and buildSrc resolve. See the script's header.
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp "$GITHUB_WORKSPACE/.github/scripts/gradle-mirror.init.gradle" ~/.gradle/init.d/maven-mirror.gradle
+
+      - name: Set up Android SDK environment
+        run: |
+          ANDROID_HOME=/usr/local/lib/android/sdk
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
+          ls "$ANDROID_HOME/platforms" | head -5
+          ls "$ANDROID_HOME/ndk" | head -5
+
+      - name: Prepare release signing keystore
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          KS_PATH="${{ runner.temp }}/rism-release.keystore"
+          if [ -n "$KS_B64" ]; then
+            printf "%s" "$KS_B64" | base64 -d > "$KS_PATH"
+            KS_PASS="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
+            KS_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
+            KEY_PASS="${{ secrets.ANDROID_KEY_PASSWORD }}"
+          else
+            KS_PASS="rism-ci-ephemeral"
+            KS_ALIAS="rism"
+            KEY_PASS="rism-ci-ephemeral"
+            keytool -genkeypair -v -keystore "$KS_PATH" -storepass "$KS_PASS" -keypass "$KEY_PASS" -alias "$KS_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Rism Android CI, O=Rism"
+          fi
+          echo "ANDROID_KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=$KS_ALIAS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Typecheck, test & build Android mobile frontend
+        run: npm run typecheck && npm test && npx vite build --config vite.android.config.ts
+
+      - name: Verify Rism/<Category> real download & path tests (Rust)
+        working-directory: .
+        run: |
+          cargo test --manifest-path Cargo.toml -p prism-engine --lib http::client::tests:: -- --nocapture
+          cargo test --manifest-path Cargo.toml -p prism-engine --test http parallel_32_connections_aggregate_faster_than_single_stream -- --nocapture
+          cargo test --manifest-path Cargo.toml -p prism-core --lib categories::tests:: -- --nocapture
+          cargo test --manifest-path Cargo.toml -p prism-core --test manager stress_10x_start_and_complete_including_redownload_over_existing_file -- --nocapture
+          cargo test --manifest-path Cargo.toml -p prism-core --test manager upgrade_over_run52_state_with_trashed_and_existing_items_boots_cleanly -- --nocapture
+          cargo test --manifest-path Cargo.toml -p prism-core --lib db::tests::open_safe_quarantines_corrupt_database_and_rebuilds_cleanly -- --nocapture
+          cargo test --manifest-path Cargo.toml -p prism-core --lib rism_download_dir_sorts_apk_and_programs_and_completes -- --nocapture
+
+      - name: Verify the workflow and APK verifier locally (multi-ABI contract)
+        working-directory: .
+        run: |
+          python3 .github/scripts/check-workflow.py
+          python3 .github/scripts/test_verify_apks.py
+          python3 .github/scripts/test_fatal_in_app.py
+          python3 .github/scripts/test_find_node.py
+
+      - name: Build release APKs (arm64-v8a, armeabi-v7a, x86_64)
+        env:
+          CARGO_INCREMENTAL: 0
+          TAURI_ANDROID_PROJECT_NAME: prism
+          # RustPlugin.kt creates one Gradle product flavor per entry (default: arm64 only).
+          # Tauri passes the same lists as -P properties; set them too so the flavors exist
+          # whichever way the plugin looks first (the smoke job's proven pattern).
+          TAURI_ANDROID_ABI_LIST: arm64-v8a,armeabi-v7a,x86_64
+          TAURI_ANDROID_ARCH_LIST: arm64,arm,x86_64
+          TAURI_ANDROID_TARGET_LIST: aarch64,armv7,x86_64
+        run: npx tauri android build --target aarch64 armv7 x86_64 --split-per-abi --apk --config src-tauri/tauri.android.conf.json
+
+      # The APK's own lib/<abi>/ entries are the truth, not the Gradle flavor name: each APK
+      # must carry exactly one ABI with libprism_app.so in it, the right package id, and be
+      # under 50 MB. Writes `<abi>\t<bytes>\t<path>` per APK to app/apks.tsv.
+      - name: Verify APKs (one ABI each, native lib, package id, under 50 MB)
+        id: apk
+        run: |
+          OUT=src-tauri/gen/android/app/build/outputs/apk
+          # This step runs in app/ (the APK paths and apks.tsv are relative to it); the scripts
+          # live in the repo root (run #81: `app/.github/scripts/...` does not exist).
+          python3 ../.github/scripts/verify-apks.py "$OUT" libprism_app app.rism.manager 52428800 | tee apk-list.txt
+          # Keep only the `<abi>\t<bytes>\t<path>` lines (drop the size-breakdown groups).
+          grep -P '^[a-z0-9_-]+\t[0-9]+\t' apk-list.txt > apks.tsv
+          test -s apks.tsv
+          # One APK path per line, for the artifact upload (multi-line `paths` output).
+          # upload-artifact resolves from the workspace root; this step runs in app/, so the
+          # `app/` prefix goes on the path field only (run #82: prefixing the whole line was
+          # discarded by `cut`, and the upload found no files).
+          {
+            echo "paths<<EOF"
+            awk -F'\t' '{ print "app/" $3 }' apks.tsv
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "=== APK SIZE SUMMARY ==="
+          awk -F'\t' '{ printf "  %-12s %8.2f MB  %s\n", $1, $2/1048576, $3 }' apks.tsv
+
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rism-android-release
+          path: ${{ steps.apk.outputs.paths }}
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/android-port'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_DIR: ${{ runner.temp }}/release
+          TAG: v1.3.4-android.${{ github.run_number }}
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_NUM: ${{ github.run_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mkdir -p "$RELEASE_DIR"
+          # Each verified APK is copied under a name that carries its ABI; sizes go into
+          # the release notes (`abi<TAB>MB` per line). apks.tsv is written in app/.
+          : > "$RELEASE_DIR/sizes.tsv"
+          while IFS=$'\t' read -r abi bytes path; do
+            cp "$path" "$RELEASE_DIR/Rism-${TAG}-${abi}-release.apk"
+            awk -v a="$abi" -v b="$bytes" 'BEGIN { printf "%s\t%.2f\n", a, b/1048576 }' >> "$RELEASE_DIR/sizes.tsv"
+          done < apks.tsv
+          ls -lh "$RELEASE_DIR"/*.apk
+          python3 - << 'PY'
+          import os, pathlib, subprocess
+          tag = os.environ["TAG"]
+          short = os.environ["COMMIT_SHA"][:7]
+          msg = subprocess.check_output(["git", "log", "-1", "--pretty=%s"], text=True).strip()
+          run_num = os.environ["RUN_NUM"]
+          run_url = os.environ["RUN_URL"]
+          bt = chr(96)
+          sizes = [l.split("\t") for l in pathlib.Path(os.environ["RELEASE_DIR"], "sizes.tsv").read_text().splitlines() if l]
+          size_lines = "\n".join(f"- **{abi}**: **{mb} MB**" for abi, mb in sizes)
+          notes = (
+              f"## Rism for Android ({tag})\n\n"
+              f"Automated signed release APKs built from {bt}{short}{bt} on {bt}android-port{bt}.\n\n"
+              f"- **Commit**: {msg} ({bt}{short}{bt})\n"
+              f"- **Package ID**: {bt}app.rism.manager{bt}\n"
+              f"- **APKs** (one per ABI, stripped Thin LTO + R8 minified, each under the 50 MB target):\n\n"
+              f"{size_lines}\n"
+              f"- **Download folder**: auto-creates writable {bt}Rism/{bt} with auto-categorization ({bt}APK{bt}, {bt}Video{bt}, {bt}Music{bt}, {bt}Images{bt}, {bt}Compressed{bt}, {bt}Documents{bt}, {bt}Programs{bt}, {bt}Other{bt})\n"
+              f"- **Workflow run**: [#{run_num}]({run_url})\n\n"
+              f"{bt}arm64-v8a{bt} is the build for modern phones; {bt}armeabi-v7a{bt} for older 32-bit devices; {bt}x86_64{bt} for emulators and Chromebooks.\n"
+          )
+          pathlib.Path(os.environ["RELEASE_DIR"], "notes.md").write_text(notes, encoding="utf-8")
+          PY
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$RELEASE_DIR"/*.apk --clobber --repo "${{ github.repository }}"
+            gh release edit "$TAG" --notes-file "$RELEASE_DIR/notes.md" --repo "${{ github.repository }}"
+          else
+            gh release create "$TAG" "$RELEASE_DIR"/*.apk \
+              --repo "${{ github.repository }}" \
+              --target "${{ github.sha }}" \
+              --title "Rism ${TAG}" \
+              --notes-file "$RELEASE_DIR/notes.md"
+          fi
+  launch-smoke-test:
+    name: Launch smoke test (Android emulator, fresh + upgrade + corrupt DB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (stable + x86_64 Android target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Configure Maven Central mirror (avoid 429 on shared runners)
+        # Run 73: this job's buildSrc classpath got "429 Too Many Requests" from Maven Central —
+        # it had no mirror at all (only the build job did). Same verified script as the build job.
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp "$GITHUB_WORKSPACE/.github/scripts/gradle-mirror.init.gradle" ~/.gradle/init.d/maven-mirror.gradle
+
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm || true
+          ls -la /dev/kvm || true
+
+      - name: Install frontend dependencies & build Android bundle
+        working-directory: app
+        run: |
+          npm ci
+          npx vite build --config vite.android.config.ts
+
+      - name: Build x86_64 debug APK for emulator smoke test
+        working-directory: app
+        env:
+          CARGO_INCREMENTAL: 0
+          TAURI_ANDROID_PROJECT_NAME: prism
+          TAURI_ANDROID_ABI_LIST: x86_64
+          TAURI_ANDROID_ARCH_LIST: x86_64
+          TAURI_ANDROID_TARGET_LIST: x86_64
+        run: npx tauri android build --debug --apk --target x86_64 --config src-tauri/tauri.android.conf.json
+
+      - name: Locate the emulator APK (shared with the soak test)
+        id: smoke-apk
+        run: |
+          APK=$(find app/src-tauri/gen/android/app/build/outputs/apk -not -path '*/androidTest/*' -name '*.apk' -type f | head -n 1)
+          [ -n "$APK" ] || { echo "::error::no debug APK built"; exit 1; }
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          ls -lh "$APK"
+
+      - name: Build instrumentation test APK (bugfix8 OpenFileTest)
+        working-directory: app/src-tauri/gen/android
+        # The Rust task must be skipped (not just built): it shells out to `tauri android
+        # android-studio-script`, which needs the `tauri android build` options server, and that
+        # has exited by now (run 75). The native lib is already in src/main/jniLibs from the
+        # previous step, and the test APK is installed beside the app, so it needs no Rust build.
+        #
+        # buildSrc/src/main/kotlin/RustPlugin.kt decides WHICH rustBuild task exists from env:
+        #   TAURI_ANDROID_ARCH_LIST=x86_64  ->  rustBuildX86_64Debug
+        #   (unset)                         ->  rustBuildArm64Debug (the default)
+        # and adds an `abi` flavour dimension, so the task must be named by flavour. Without this
+        # env the -x name does not exist (run 77); the aggregate name is ambiguous (run 76).
+        env:
+          TAURI_ANDROID_PROJECT_NAME: prism
+          TAURI_ANDROID_ABI_LIST: x86_64
+          TAURI_ANDROID_ARCH_LIST: x86_64
+          TAURI_ANDROID_TARGET_LIST: x86_64
+        run: |
+          # Fail loudly if the env ever drifts, instead of discovering it in a 20-minute run.
+          ./gradlew :app:tasks --all --console=plain > /tmp/gradle-tasks.txt
+          grep -q "rustBuildX86_64Debug" /tmp/gradle-tasks.txt || {
+            echo "::error::rustBuildX86_64Debug is not registered; TAURI_ANDROID_ARCH_LIST is wrong"; exit 1; }
+          ./gradlew :app:assembleUniversalDebugAndroidTest -x :app:rustBuildX86_64Debug --console=plain
+          find app/build/outputs/apk/androidTest -name '*.apk' -type f -exec ls -lh {} \;
+
+      - name: Run Android 14 emulator launch smoke tests (fresh 10x, run-52 upgrade, corrupt DB)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          ram-size: 3072M
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash .github/scripts/launch-smoke-test.sh "${{ steps.smoke-apk.outputs.apk }}" /tmp/rism-smoke "$(find app/src-tauri/gen/android/app/build/outputs/apk/androidTest -name '*.apk' -type f | head -n 1)"
+
+      - name: Upload smoke test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rism-launch-smoke-logs
+          path: /tmp/rism-smoke/*.txt
+          if-no-files-found: ignore
+
+      - name: Upload the emulator APK for the soak test
+        uses: actions/upload-artifact@v4
+        with:
+          name: rism-android-debug-x86_64
+          path: ${{ steps.smoke-apk.outputs.apk }}
+          if-no-files-found: error
+          retention-days: 3
+
+  soak-test:
+    name: Download soak test (minutes-long download, pause/resume, background, screen off/on)
+    needs: launch-smoke-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the emulator APK built by the launch smoke test
+        uses: actions/download-artifact@v4
+        id: apk
+        with:
+          name: rism-android-debug-x86_64
+          path: /tmp/rism-soak-apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm || true
+
+      - name: Install Rust toolchain (host) and build the local test server
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: crates/prism-testserver
+          save-if: false
+
+      - name: Build prism-testserver
+        run: cargo build --release -p prism-testserver
+
+      # --hls also serves /hls/master.m3u8 for the stream phase of the soak (roadmap 2/3).
+      - name: Start the local download server (64 MiB, throttled to run for minutes; HLS fixture)
+        run: bash .github/scripts/start-soak-server.sh 18080 /tmp/rism-soak 64M 250K 7 --hls
+
+      # Nothing is granted to the app: notifications stay ungranted, so the soak also proves the
+      # foreground service starts without POST_NOTIFICATIONS.
+      - name: Run the download soak test on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          ram-size: 3072M
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash .github/scripts/soak-test.sh "$(find /tmp/rism-soak-apk -name '*.apk' -type f | head -n 1)" /tmp/rism-soak 18080 540
+
+      - name: Stop the download server (prints its request stats)
+        if: always()
+        run: |
+          [ -f /tmp/rism-soak/server.pid ] && kill "$(cat /tmp/rism-soak/server.pid)" 2>/dev/null || true
+          sleep 2
+          tail -n 20 /tmp/rism-soak/server.log || true
+
+      - name: Upload soak test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rism-soak-logs
+          path: |
+            /tmp/rism-soak/*.txt
+            /tmp/rism-soak/*.log
+            /tmp/rism-soak/*.csv
+            /tmp/rism-soak/*.json
+            /tmp/rism-soak/*.xml
+            /tmp/rism-soak/*.png
+            /tmp/rism-soak/oracle.env
+            /tmp/rism-soak/server.log
+          if-no-files-found: warn

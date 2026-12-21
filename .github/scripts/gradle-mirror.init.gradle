@@ -1,0 +1,35 @@
+// CI-only Gradle init script: route Maven Central (and the plugin portal, which proxies it) to
+// Google's hosted copy, wherever Gradle resolves repositories.
+//
+// Why: run 73 of the Android workflow failed with "429 Too Many Requests" from
+// repo.maven.apache.org while resolving :buildSrc:classpath (kotlin-stdlib / kotlin-gradle-plugin).
+// The previous mirror covered only `allprojects` and ADDED the mirror instead of replacing Maven
+// Central, so Gradle still went to the rate-limited host first.
+//
+// This REWRITES Central-pointing repositories in place (it never adds a repository, so Google's
+// own android artifacts keep going to dl.google.com) and does so for every place repositories are
+// declared: plugin management, settings buildscript, each project's buildscript, and the projects
+// themselves — buildSrc and included builds are projects too.
+def central = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+def centralHosts = [
+    "https://repo.maven.apache.org/maven2/",
+    "https://repo1.maven.org/maven2/",
+    "https://plugins.gradle.org/m2/",
+    "https://jcenter.bintray.com/",
+]
+
+def rewrite = { repos ->
+    repos.withType(MavenArtifactRepository).configureEach { repo ->
+        def url = repo.url.toString()
+        if (centralHosts.any { url.startsWith(it) }) {
+            repo.setUrl(central)
+        }
+    }
+}
+
+beforeSettings { settings -> rewrite(settings.pluginManagement.repositories) }
+settingsEvaluated { settings -> rewrite(settings.buildscript.repositories) }
+allprojects { project ->
+    rewrite(project.buildscript.repositories)
+    rewrite(project.repositories)
+}

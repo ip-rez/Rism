@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Rism Releases (Download APK)
+    url: https://github.com/abapqlcm/Rism/releases
+    about: Download the latest signed Rism Android APK.
+  - name: Development & Build Log
+    url: https://github.com/abapqlcm/Rism/blob/android-port/RISM_ANDROID.md
+    about: Architecture notes, roadmap, and Android build history.

@@ -1,0 +1,36 @@
+/target
+**/node_modules
+**/dist
+/app/dist-android
+/app/src-tauri/gen/android/.gradle
+/app/src-tauri/gen/android/build
+/app/src-tauri/gen/android/buildSrc/build
+/app/src-tauri/gen/android/local.properties
+/app/src-tauri/gen/android/.idea
+# tauri-build generates these on every compile; capabilities reference them only by schema URL
+/app/src-tauri/gen/schemas/
+/app/src-tauri/target
+*.prismpart
+.DS_Store
+Thumbs.db
+/.vite
+*.log
+/dist-release
+/app/src-tauri/binaries
+
+# session-local files (never commit)
+/audit-report.md
+/.local/
+/.local-py/
+
+# port session tooling (never commit)
+/.port-tools/
+/.local-py/
+/.npm-cache/
+
+# superpowers plan workspaces (session-local, never commit)
+/.superpowers/
+
+# Python bytecode from the CI helper scripts (.github/scripts/*.py)
+__pycache__/
+*.pyc

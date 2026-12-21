@@ -1,0 +1,30 @@
+12-21 04:12:04.018  3813  3813 D AndroidRuntime: Shutting down VM
+12-21 04:12:04.019  3813  3827 E IPCThreadState: Failed to get extended error: Bad file descriptor
+--------- beginning of crash
+21 04:12:04.019  3813  3827 E AndroidRuntime: FATAL EXCEPTION: UiAutomation
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: PID: 3813
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: java.lang.RuntimeException: Bad file descriptor
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.os.BinderProxy.transactNative(Native Method)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.accessibilityservice.IAccessibilityServiceConnection$Stub$Proxy.findAccessibilityNodeInfoByAccessibilityId(IAccessibilityServiceConnection.java:1161)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.view.accessibility.AccessibilityInteractionClient.findAccessibilityNodeInfoByAccessibilityId(AccessibilityInteractionClient.java:665)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.view.accessibility.AccessibilityNodeInfo.refresh(AccessibilityNodeInfo.java:1120)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.view.accessibility.AccessibilityCache$AccessibilityNodeRefresher.refreshNode(AccessibilityCache.java:888)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.view.accessibility.AccessibilityCache.onAccessibilityEvent(AccessibilityCache.java:294)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.view.accessibility.AccessibilityInteractionClient.onAccessibilityEvent(AccessibilityInteractionClient.java:1158)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.accessibilityservice.AccessibilityService$IAccessibilityServiceClientWrapper.lambda$onAccessibilityEvent$2(AccessibilityService.java:2925)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.accessibilityservice.AccessibilityService$IAccessibilityServiceClientWrapper.$r8$lambda$09cnCCQeC7txVafv5NeCrjYkmcY(Unknown Source:0)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.accessibilityservice.AccessibilityService$IAccessibilityServiceClientWrapper$$ExternalSyntheticLambda8.run(Unknown Source:6)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+12-21 04:12:04.019  3813  3827 E IPCThreadState: Failed to get extended error: Bad file descriptor
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: Error reporting crash
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: java.lang.RuntimeException: Bad file descriptor
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.os.BinderProxy.transactNative(Native Method)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+12-21 04:12:04.019  3813  3827 E AndroidRuntime: 	at android.os.IServiceManager$Stub$Proxy.checkService(IServiceManager.java:443)
+12-21 04:12:02.924  3813  3813 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-21 04:11:58.100  2367  2367 I rism     : Rism 1.3.4 starting (Android shell)

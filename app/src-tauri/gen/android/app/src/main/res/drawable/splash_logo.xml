@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- Rounded obsidian crystal tile with Rism violet-cyan prism mark -->
+    <path
+        android:fillColor="#171B2C"
+        android:strokeColor="#66FFFFFF"
+        android:strokeWidth="2"
+        android:pathData="M24,6 H72 A18,18 0 0 1 90,24 V72 A18,18 0 0 1 72,90 H24 A18,18 0 0 1 6,72 V24 A18,18 0 0 1 24,6 Z" />
+    <path
+        android:fillColor="#7C6CFF"
+        android:pathData="M48,18 L74,72 L48,60 L22,72 Z" />
+    <path
+        android:fillColor="#2FCBE6"
+        android:pathData="M48,18 L74,72 L48,60 Z" />
+    <path
+        android:fillColor="#B8F3FF"
+        android:fillAlpha="0.7"
+        android:pathData="M48,18 L58,63 L48,60 Z" />
+</vector>
