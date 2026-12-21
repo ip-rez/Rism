@@ -1,0 +1,39 @@
+name: Bug report
+description: Report a bug or crash in Rism for Android
+labels: [bug, android]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for testing Rism! Please include your Rism version, Android version, and steps to reproduce.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Steps to reproduce, what you expected, what you saw instead. Screenshots or a screen recording help a lot.
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build / APK
+      placeholder: "Rism v1.3.4-android (app.rism.manager)"
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device & Android version
+      options: ["Physical device — Android 15+", "Physical device — Android 12–14", "Physical device — Android 11 or older", "Emulator"]
+    validations:
+      required: true
+  - type: dropdown
+    id: abi
+    attributes:
+      label: Device ABI
+      options: [arm64-v8a, "other / not sure"]
+      description: The CI currently builds arm64-v8a only.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (optional)
+      description: "adb logcat output around the problem: adb logcat -d | grep -iE 'rism|tauri|chromium'"
