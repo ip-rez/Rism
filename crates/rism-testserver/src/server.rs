@@ -935,9 +935,15 @@ fn hls_route(state: &State, req: &Request<Incoming>, rest: &str) -> Response<Bod
     let Some((dir, file)) = rest.split_once('/') else {
         return status(StatusCode::NOT_FOUND, "not found");
     };
-    let (segments, init, ext): (&[Bytes], Option<&Bytes>, &str) = if dir == "audio" {
+    let subtitle = dir
+        .strip_prefix("s-")
+        .and_then(|code| hls.subtitles.iter().find(|(c, _)| c == code))
+        .map(|(_, segs)| segs);
+    let (segments, init, ext): (&[Bytes], Option<&Bytes>, &str) = if let Some(s) = subtitle {
+        (s, None, "vtt")
+    } else if dir == "audio" {
         match &hls.audio {
-            Some(a) => (a, None, "aac"),
+            Some(a) => (a, hls.audio_init.as_ref(), if hls.audio_init.is_some() { "m4a" } else { "aac" }),
             None => return status(StatusCode::NOT_FOUND, "no audio"),
         }
     } else {

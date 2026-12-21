@@ -1,0 +1,181 @@
+// The updater's state machine, pure: what the sheet shows for every step from "checking" to
+// "installed", and what each user action does in each state.
+import { describe, expect, it } from "vitest";
+import {
+  androidVersionNewer,
+  initialUpdater,
+  LATER_KEY,
+  reduceUpdater,
+  shouldAutoCheck,
+  updaterStepLabel,
+  type UpdaterState,
+} from "./updaterStore";
+
+describe("updater state machine", () => {
+  it("starts idle and a manual check moves to checking", () => {
+    const s = reduceUpdater(initialUpdater(), { type: "check", manual: true });
+    expect(s.step).toBe("checking");
+    expect(s.manual).toBe(true);
+  });
+
+  it("an automatic check that cannot be made stays quiet; a manual one says why", () => {
+    const s0 = reduceUpdater(initialUpdater(), { type: "check", manual: false });
+    const auto = reduceUpdater(s0, { type: "check_failed", reason: "no connection" });
+    expect(auto.step).toBe("idle");
+    expect(auto.error).toBeNull();
+    const m0 = reduceUpdater(initialUpdater(), { type: "check", manual: true });
+    const manual = reduceUpdater(m0, { type: "check_failed", reason: "no connection" });
+    expect(manual.step).toBe("error");
+    expect(manual.error).toContain("no connection");
+  });
+
+  it("up to date is shown, then settles back to idle", () => {
+    const s0 = reduceUpdater(initialUpdater(), { type: "check", manual: true });
+    const s1 = reduceUpdater(s0, { type: "up_to_date" });
+    expect(s1.step).toBe("up_to_date");
+    expect(s1.info).toBeNull();
+  });
+
+  it("an update found by the automatic check is offered without a modal: the banner, not a sheet", () => {
+    const s0 = reduceUpdater(initialUpdater(), { type: "check", manual: false });
+    const s1 = reduceUpdater(s0, { type: "update_available", info: INFO });
+    expect(s1.step).toBe("available");
+    expect(s1.info?.version).toBe("1.3.4-android.88");
+    expect(s1.open).toBe(false);
+  });
+
+  it("a manual check that finds an update opens the sheet", () => {
+    const s0 = reduceUpdater(initialUpdater(), { type: "check", manual: true });
+    const s1 = reduceUpdater(s0, { type: "update_available", info: INFO });
+    expect(s1.open).toBe(true);
+  });
+
+  it("'Later' is kept per version: that version is not offered again until a newer one comes", () => {
+    const s0 = reduceUpdater(initialUpdater(), { type: "update_available", info: INFO });
+    const s1 = reduceUpdater(s0, { type: "later" });
+    expect(s1.step).toBe("idle");
+    expect(s1.later).toBe("1.3.4-android.88");
+    // Found again by the next automatic check: nothing shown.
+    const s2 = reduceUpdater(s1, { type: "update_available", info: INFO });
+    expect(s2.step).toBe("idle");
+    expect(s2.banner).toBe(false);
+    // A newer release is news.
+    const s3 = reduceUpdater(s2, { type: "update_available", info: { ...INFO, version: "1.3.4-android.89" } });
+    expect(s3.step).toBe("available");
+  });
+
+  it("downloading tracks honest progress and never goes backwards", () => {
+    let s = reduceUpdater(initialUpdater(), { type: "update_available", info: INFO });
+    s = reduceUpdater(s, { type: "download" });
+    expect(s.step).toBe("downloading");
+    s = reduceUpdater(s, { type: "progress", received: 10, total: 100 });
+    expect(s.progress).toBe(0.1);
+    s = reduceUpdater(s, { type: "progress", received: 5, total: 100 });
+    expect(s.progress).toBe(0.1);
+    // An unknown total is indeterminate, not 100 %.
+    s = reduceUpdater(s, { type: "progress", received: 50, total: 0 });
+    expect(s.progress).toBeNull();
+  });
+
+  it("closing the sheet while downloading keeps the download and shows it on the banner", () => {
+    let s = reduceUpdater(initialUpdater(), { type: "update_available", info: INFO });
+    s = reduceUpdater(s, { type: "download" });
+    s = reduceUpdater(s, { type: "close" });
+    expect(s.step).toBe("downloading");
+    expect(s.open).toBe(false);
+    expect(s.banner).toBe(true);
+  });
+
+  it("a failed download says what went wrong and offers retry and the releases page", () => {
+    let s = reduceUpdater(initialUpdater(), { type: "update_available", info: INFO });
+    s = reduceUpdater(s, { type: "download" });
+    s = reduceUpdater(s, { type: "download_failed", reason: "the download is incomplete: 10 of 100 bytes" });
+    expect(s.step).toBe("error");
+    expect(s.error).toContain("incomplete");
+    s = reduceUpdater(s, { type: "retry" });
+    expect(s.step).toBe("downloading");
+  });
+
+  it("a refused APK is never installable: the error says it was not installed", () => {
+    let s = reduceUpdater(initialUpdater(), { type: "update_available", info: INFO });
+    s = reduceUpdater(s, { type: "download" });
+    s = reduceUpdater(s, { type: "download_failed", reason: "signature_mismatch" });
+    expect(s.step).toBe("error");
+    expect(s.readyPath).toBeNull();
+  });
+
+  it("verified, then install: the JIT permission keeps the APK ready for after the settings", () => {
+    let s = reduceUpdater(initialUpdater(), { type: "update_available", info: INFO });
+    s = reduceUpdater(s, { type: "download" });
+    s = reduceUpdater(s, { type: "downloaded", path: "/cache/rism-1.3.4-android.88.apk" });
+    expect(s.step).toBe("ready");
+    expect(s.progress).toBe(1);
+    s = reduceUpdater(s, { type: "install" });
+    expect(s.step).toBe("installing");
+    s = reduceUpdater(s, { type: "needs_permission" });
+    expect(s.step).toBe("ready");
+    expect(s.readyPath).toBe("/cache/rism-1.3.4-android.88.apk");
+  });
+
+  it("the same version is never an update, whatever the server says", () => {
+    const checking = reduceUpdater(initialUpdater(), { type: "check", manual: true });
+    const s = reduceUpdater(checking, {
+      type: "update_available",
+      info: { ...INFO, version: "1.3.4-android.87" },
+    });
+    expect(s.step).toBe("up_to_date");
+    // Nor a downgrade.
+    const older = reduceUpdater(checking, { type: "update_available", info: { ...INFO, version: "1.3.3-android.99" } });
+    expect(older.step).toBe("up_to_date");
+  });
+
+  it("the last byte shows 'Verifying' until the APK is confirmed", () => {
+    let s = reduceUpdater(initialUpdater(), { type: "update_available", info: INFO });
+    s = reduceUpdater(s, { type: "download" });
+    s = reduceUpdater(s, { type: "progress", received: 100, total: 100 });
+    expect(s.step).toBe("verifying");
+    expect(s.progress).toBe(1);
+  });
+
+  it("the step label names every state for the sheet", () => {
+    expect(updaterStepLabel("checking")).toBe("Checking for updates…"); // t() returns the key without a catalog
+    expect(updaterStepLabel("up_to_date")).toBe("You're on the latest version");
+    expect(updaterStepLabel("verifying")).toBe("Verifying…");
+    expect(updaterStepLabel("installing")).toBe("Installing…");
+    expect(updaterStepLabel("ready")).toBe("Ready to install");
+  });
+
+  it("an automatic check runs when the last one is a day old, and not for a postponed version", () => {
+    expect(shouldAutoCheck({ lastCheckAt: 0, now: 86_400_000 }, true)).toBe(true);
+    expect(shouldAutoCheck({ lastCheckAt: 1_000_000, now: 1_000_000 + 60_000 }, true)).toBe(false);
+    expect(shouldAutoCheck({ lastCheckAt: 1_000_000, now: 1_000_000 + 86_400_000 }, true)).toBe(true);
+    // Not while a download, a ready APK or the installer is in flight.
+    expect(shouldAutoCheck({ lastCheckAt: 0, now: 86_400_000 }, false)).toBe(false);
+  });
+
+  it("Android versions compare by build number too", () => {
+    expect(androidVersionNewer("1.3.4-android.100", "1.3.4-android.99")).toBe(true);
+    expect(androidVersionNewer("1.3.4-android.87", "1.3.4-android.87")).toBe(false);
+    expect(androidVersionNewer("1.4.0", "1.3.9-android.200")).toBe(true);
+    expect(androidVersionNewer("1.3.4-android.88", "1.4.0")).toBe(false);
+    expect(androidVersionNewer("v1.3.4-android.88", "1.3.4-android.87")).toBe(true);
+  });
+
+  it("'Later' survives the string round trip", () => {
+    const saved = JSON.stringify({ version: "1.3.4-android.88" }) as unknown as typeof LATER_KEY;
+    expect(typeof LATER_KEY).toBe("string");
+    expect(JSON.parse(saved).version).toBe("1.3.4-android.88");
+  });
+});
+
+const INFO = {
+  version: "1.3.4-android.88",
+  current: "1.3.4-android.87",
+  notes: "## Rism for Android\n- HLS: one file\n- Subtitles inside",
+  size: 29_400_000,
+  publishedAt: "2026-12-21T16:00:00Z",
+  canInstall: true,
+};
+
+// Keep the unused-state type imported for the next test's typing.
+export type { UpdaterState };

@@ -15,6 +15,8 @@ import { TorrentSheet } from "./TorrentSheet";
 import { BatchSheet } from "./BatchSheet";
 import { CardActionsSheet } from "./CardActionsSheet";
 import { CrashLogSheet } from "./CrashLogSheet";
+import { UpdateSheet } from "./UpdateSheet";
+import { UpdateBanner, autoCheck } from "./UpdateBanner";
 import { CategoriesPage } from "./CategoriesPage";
 import { DownloadsPage } from "./DownloadsPage";
 import { CategoryFormSheet, QueueFormSheet } from "./EntityFormSheets";
@@ -72,6 +74,13 @@ export function MobileApp() {
   useEffect(() => {
     showOnboardingRef.current = showOnboarding;
   }, [showOnboarding]);
+
+  // Looks for a newer version by itself, once a day, quietly (a found update shows as a
+  // banner on the home screen, never a dialog).
+  useEffect(() => {
+    const id = window.setTimeout(autoCheck, 5_000);
+    return () => window.clearTimeout(id);
+  }, []);
 
   const refreshPermissions = useCallback(async () => {
     const st = await api.mobileGetPermissionStates().catch(() => null);
@@ -422,6 +431,7 @@ export function MobileApp() {
               hidden={tab !== "downloads"}
               aria-label={t("Downloads")}
             >
+              <UpdateBanner openSheet={openSheet} />
               {needsNotifBanner || needsStorageBanner ? (
                 <div className="m-perm-banner">
                   <span className="m-perm-banner__icon"><Icon name="bell" size={16} /></span>
@@ -676,6 +686,7 @@ export function MobileApp() {
         />
         <StatsSheet open={sheet?.kind === "stats"} onClose={closeSheet} />
         <CrashLogSheet open={sheet?.kind === "crashLog"} onClose={closeSheet} />
+        <UpdateSheet open={sheet?.kind === "update"} onClose={closeSheet} />
         <FolderSheet open={sheet?.kind === "folder"} onClose={closeSheet} />
         <ConfirmDeleteDialog />
 

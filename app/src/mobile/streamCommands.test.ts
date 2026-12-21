@@ -50,14 +50,20 @@ describe("The capture decision carries the picked quality", () => {
   });
 });
 
-describe("CI soak covers an HLS stream end to end (phase 2)", () => {
+describe("The HLS soak scripts (kept as a manual instrument; not run by CI)", () => {
   // From app/src/mobile/ the repo root is three levels up.
   const soak = read("../../../.github/scripts/soak-test.sh");
   const start = read("../../../.github/scripts/start-soak-server.sh");
   const workflow = read("../../../.github/workflows/android-ci.yml");
 
-  it("the CI server is started with the HLS fixture, and the start script forwards extra args", () => {
-    expect(workflow).toMatch(/start-soak-server\.sh 18080 \/tmp\/rism-soak 64M 250K 7 --hls/);
+  it("the soak is out of the CI workflow (owner's order 2026-12-21): release APKs and launch smoke stay", () => {
+    expect(workflow).not.toMatch(/soak-test:/);
+    expect(workflow).not.toMatch(/start-soak-server\.sh/);
+    expect(workflow).toMatch(/^  build:/m);
+    expect(workflow).toMatch(/^  launch-smoke-test:/m);
+  });
+
+  it("the start script still forwards extra args, for a manual soak run", () => {
     expect(start).toMatch(/--seed "\$SEED" "\$@"/);
   });
 

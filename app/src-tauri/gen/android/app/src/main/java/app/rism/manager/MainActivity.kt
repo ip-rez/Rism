@@ -9,6 +9,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.PackageInfo
+import android.content.pm.Signature
 import android.content.res.Configuration
 import android.graphics.Color
 import android.media.MediaScannerConnection
@@ -557,6 +559,86 @@ class MainActivity : TauriActivity() {
         put("storageMode", storageMode(act))
         put("downloadDir", dir)
       }.toString()
+    }
+
+    /** What the updater needs to know about this device and this install, as JSON. */
+    @JvmStatic
+    fun updaterInfo(): String {
+      val ctx = activityRef?.get()?.applicationContext ?: appContextRef?.get() ?: return "{}"
+      return try {
+        val abi = Build.SUPPORTED_ABIS?.firstOrNull() ?: "unknown"
+        val pkg = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+          pkg.longVersionCode
+        } else {
+          @Suppress("DEPRECATION")
+          pkg.versionCode.toLong()
+        }
+        org.json.JSONObject().apply {
+          put("abi", abi)
+          put("packageName", ctx.packageName)
+          put("versionName", pkg.versionName ?: "")
+          put("versionCode", versionCode)
+        }.toString()
+      } catch (t: Throwable) {
+        recordCrashLog(ctx, TAG_RISM, "updaterInfo failed safely", t)
+        "{}"
+      }
+    }
+
+    /**
+     * Whether the APK at `path` is this app, signed by the same key: the package name must be
+     * this app's and the signing certificate must be the one this install carries. Anything
+     * else (another app, a re-signed build, a corrupt file) is refused before the installer
+     * sees it. Returns "ok" or the reason it was refused.
+     */
+    @JvmStatic
+    fun verifyApk(path: String): String {
+      val ctx = activityRef?.get()?.applicationContext ?: appContextRef?.get() ?: return "no_context"
+      return try {
+        val file = File(path)
+        if (!file.isFile) return "not_found"
+        val pm = ctx.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+          PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+          @Suppress("DEPRECATION")
+          PackageManager.GET_SIGNATURES
+        }
+        val downloaded = pm.getPackageArchiveInfo(path, flags)
+          ?: return "not_an_apk"
+        if (downloaded.applicationInfo == null) return "not_an_apk"
+        downloaded.applicationInfo!!.sourceDir = path
+        if (downloaded.packageName != ctx.packageName) {
+          return "other_app:${downloaded.packageName}"
+        }
+        val mine = pm.getPackageInfo(ctx.packageName, flags)
+        val mineCerts = signingCertificates(mine)
+        val theirs = signingCertificates(downloaded)
+        if (mineCerts.isEmpty() || theirs.isEmpty()) return "no_signature"
+        if (!mineCerts.all { it in theirs } || !theirs.all { it in mineCerts }) {
+          return "signature_mismatch"
+        }
+        "ok"
+      } catch (t: Throwable) {
+        recordCrashLog(ctx, TAG_RISM, "verifyApk failed safely", t)
+        "error:${t.javaClass.simpleName}"
+      }
+    }
+
+    /** The SHA-256 of each signing certificate of `info`, as hex. */
+    private fun signingCertificates(info: PackageInfo): Set<String> {
+      val signatures: Array<Signature>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        info.signingInfo?.apkContentsSigners
+      } else {
+        @Suppress("DEPRECATION")
+        info.signatures
+      }
+      return signatures.orEmpty().map { sig ->
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        md.update(sig.toByteArray())
+        md.digest().joinToString("") { b -> String.format("%02x", b) }
+      }.toSet()
     }
 
     /**
