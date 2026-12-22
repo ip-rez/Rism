@@ -736,7 +736,7 @@ async fn run_inner(
         _ = job.stop.cancelled() => return Err(Box::new((stopped(job), None))),
     };
     let kind = detect_kind(req.kind, &manifest_url, &text).map_err(fail)?;
-    let plan = tokio::select! {
+    let mut plan = tokio::select! {
         r = async {
             match kind {
                 MediaKind::Dash => dash::plan(&client, &own_headers, &manifest_url, &text, req.variant).await,
