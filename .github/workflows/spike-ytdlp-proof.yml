@@ -1,0 +1,96 @@
+# PROOF SPIKE for phase 0.3-beta (owner-approved exception, throwaway). Lives ONLY on the
+# spike branch and is deleted after the proof. It does not build Rism and never touches
+# android-port. Question it answers: does the permissive stack (Termux CPython + official
+# yt-dlp zipimport + official QuickJS-ng) produce a REAL file from a public YouTube link and a
+# public Instagram link when spawned from inside an Android app process?
+name: spike-ytdlp-proof
+on:
+  push:
+    branches: [spike/ytdlp-android-proof]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: spike-ytdlp-proof, cancel-in-progress: false }
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      TERMUX_ARCH: x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+
+      - name: Pack the permissive runtime (x86_64)
+        run: |
+          set -euo pipefail
+          spike/pack.sh x86_64 spike/out
+          ls -la spike/out/jniLibs/x86_64
+          unzip -l spike/out/jniLibs/x86_64/librism_python.zip.so | tail -n 3
+          mkdir -p spike/app/src/main/jniLibs/x86_64
+          cp spike/out/jniLibs/x86_64/librism_python.zip.so spike/app/src/main/jniLibs/x86_64/
+          # useLegacyPackaging=true in Gradle keeps jniLibs stored (uncompressed) in the APK,
+          # so the installer extracts this archive as a plain file into nativeLibraryDir.
+
+      - name: Build the spike APK
+        working-directory: spike
+        run: |
+          set -euo pipefail
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          gradle --no-daemon -q assembleRelease 2>&1 | tail -n 40
+          ls -la app/build/outputs/apk/release/
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", [OPTIONS]' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm || true
+          ls -l /dev/kvm
+
+      - name: Run the proof on an Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          force-install: false
+          script: |
+            set -uo pipefail
+            adb shell getprop ro.build.version.release
+            adb shell getprop ro.product.cpu.abi
+            # The archive is stored uncompressed inside the APK; extractNativeLibs=true makes
+            # the installer put it in nativeLibraryDir as a plain file.
+            adb install -r spike/app/build/outputs/apk/release/app-release.apk
+            adb shell am start -W -n app.rism.spike/.MainActivity
+            # Wait for DONE (bounded), then read the report the app wrote.
+            for i in $(seq 1 150); do
+              if adb shell "cat /sdcard/Android/data/app.rism.spike/files/proof.log 2>/dev/null | grep -q '^DONE$'"; then break; fi
+              sleep 6
+            done
+            mkdir -p spike/proof
+            adb shell cat /sdcard/Android/data/app.rism.spike/files/proof.log > spike/proof/proof.log
+            adb shell ls -la /sdcard/Android/data/app.rism.spike/files/proof/ > spike/proof/files.txt 2>&1 || true
+            adb logcat -d -s RismSpike:I > spike/proof/logcat.txt 2>&1 || true
+            echo "===== proof.log ====="; cat spike/proof/proof.log
+            echo "===== files ====="; cat spike/proof/files.txt
+      - name: Verdict
+        if: always()
+        run: |
+          set -uo pipefail
+          test -s spike/proof/proof.log || { echo "NO REPORT: the app never wrote proof.log"; exit 1; }
+          grep -q "python exit=0" spike/proof/proof.log || { echo "FAIL: python did not start"; exit 1; }
+          grep -q "yt-dlp version exit=0" spike/proof/proof.log || { echo "FAIL: yt-dlp did not start"; exit 1; }
+          YT=$(grep -c "^FILE yt\." spike/proof/proof.log || true)
+          IG=$(grep -c "^FILE ig[0-9]*\." spike/proof/proof.log || true)
+          echo "youtube files=$YT instagram files=$IG"
+          [ "$YT" -ge 1 ] || { echo "FAIL: no real YouTube file"; exit 1; }
+          [ "$IG" -ge 1 ] || { echo "PARTIAL: no Instagram file (see stderr in proof.log)"; exit 2; }
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spike-ytdlp-proof-evidence
+          path: spike/proof/
+          if-no-files-found: warn
+          retention-days: 7
