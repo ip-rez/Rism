@@ -2238,18 +2238,45 @@ pub(crate) fn readable_probe_error(raw: &str) -> String {
 
 /// `a` is an older version than `b` (dotted numbers; anything unparsable compares as 0).
 pub(crate) fn version_older(a: &str, b: &str) -> bool {
-    let parse = |v: &str| -> Vec<u64> {
-        v.trim()
-            .trim_start_matches('v')
-            .split(['.', '-', '+'])
-            .take(3)
+    // The updater's rule, reduced to its decision (a < b): the release line first, then the
+    // numbers zero-padded. The ended 1.x line is everything before the 0.1-beta line — a
+    // version with a `-android.N` tag, or a bare `1.y.z` (the old numbering). A beta or a
+    // final `0.y.z`/`1.0`-style release of the new line outranks it. `version.rs` is the
+    // full mapping; this only ever answers "is the installed thing older than this build".
+    let parse_parts = |v: &str| -> (u64, u64, u64, Option<String>) {
+        let rest = v.trim().trim_start_matches('v');
+        let (core, pre) = match rest.split_once('-') {
+            Some((c, p)) => (c, Some(p.to_string())),
+            None => (rest, None),
+        };
+        let nums: Vec<u64> = core
+            .split('.')
             .map(|p| p.parse().unwrap_or(0))
-            .collect()
+            .collect();
+        (
+            *nums.first().unwrap_or(&0),
+            *nums.get(1).unwrap_or(&0),
+            *nums.get(2).unwrap_or(&0),
+            pre,
+        )
     };
-    let (mut a, mut b) = (parse(a), parse(b));
-    a.resize(3, 0);
-    b.resize(3, 0);
-    a < b
+    let rank = |v: &str| -> u8 {
+        let (major, _minor, _patch, pre) = parse_parts(v);
+        match pre.as_deref() {
+            Some(p) if p == "beta" || p.starts_with("beta.") => 1,
+            Some(p) if p.starts_with("android") => 0,
+            Some(_) => 2,
+            None if major >= 1 => 0, // the old line's bare `1.y.z` (defensive)
+            None => 2,
+        }
+    };
+    let (ra, rb) = (rank(a), rank(b));
+    if ra != rb {
+        return ra < rb;
+    }
+    let (ma, mi, pa, _) = parse_parts(a);
+    let (mb, mi2, pb, _) = parse_parts(b);
+    (ma, mi, pa) < (mb, mi2, pb)
 }
 
 /// Sites that lock an account when its session shows up from another program at the same
@@ -2680,6 +2707,23 @@ mod probe_message_tests {
         assert!(!version_older("1.0.6", "1.0.6"));
         assert!(!version_older("1.0.7", "1.0.6"));
         assert!(!version_older("v1.0.6", "1.0.6"));
+    }
+
+    #[test]
+    fn the_beta_line_is_newer_than_the_ended_legacy_line() {
+        // The 0.1-beta line outranks everything of the old 1.x numbering — including a bare
+        // `1.y.z` (what the desktop extension reported before tags carried `-android.N`).
+        assert!(version_older("1.0.0", "0.1.0-beta.1"));
+        assert!(version_older("1.3.4", "0.1.0-beta.1"));
+        assert!(version_older("1.99.0", "0.1.0-beta.1"));
+        assert!(version_older("1.3.4", "0.1.0-beta.2"));
+        // Betas grow along their own line; the same beta is not older than itself.
+        assert!(version_older("0.1.0-beta.1", "0.1.0-beta.2"));
+        assert!(!version_older("0.1.0-beta.1", "0.1.0-beta.1"));
+        // A final release of the new line outranks its betas.
+        assert!(version_older("0.1.0-beta.9", "1.0.0"));
+        assert!(!version_older("1.3.4-android.87", "1.3.4-android.88") == false);
+        assert!(version_older("1.3.4-android.87", "1.3.4-android.99"));
     }
 }
 
