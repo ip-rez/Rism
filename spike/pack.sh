@@ -51,26 +51,27 @@ curl -fsSL "https://github.com/quickjs-ng/quickjs/releases/latest/download/$QJS"
 chmod 755 "$ROOT/usr/bin/yt-dlp" "$ROOT/usr/bin/qjs"
 
 # One archive, stored under jniLibs as a *.so (AGP keeps it uncompressed; the app extracts it).
+# Android's ZipEntry exposes no "external attributes", so a symlink cannot be recognised from
+# the zip itself: every symlink is written into usr/lib/.rism-links.txt as `name<TAB>target`
+# and left out of the archive; the app recreates the links from that list.
 rm -f "$OUT/jniLibs/$JABI/librism_python.zip.so"
 python3 - "$ROOT" "$OUT/jniLibs/$JABI/librism_python.zip.so" <<'PY'
-import os,sys,zipfile,stat
+import os,sys,zipfile
 root,out=sys.argv[1],sys.argv[2]
-n=s=0
+links=[]
+for d,_,fs in os.walk(root):
+    for f in fs:
+        p=os.path.join(d,f)
+        if os.path.islink(p): links.append((os.path.relpath(p,root),os.readlink(p)))
+n=0
 with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
     for d,_,fs in os.walk(root):
         for f in fs:
-            p=os.path.join(d,f); rel=os.path.relpath(p,root)
-            if os.path.islink(p):
-                # Store a real symlink entry (not a copy of its target): mode 0o777|S_IFLNK,
-                # body = the link text. The app recreates it with os.symlink.
-                zi=zipfile.ZipInfo.from_file(p,rel)
-                zi.external_attr=(0o120777 << 16)
-                zi.compress_type=zipfile.ZIP_STORED
-                z.writestr(zi,os.readlink(p)); s+=1
-            else:
-                zi=zipfile.ZipInfo.from_file(p,rel); zi.compress_type=zipfile.ZIP_DEFLATED
-                with open(p,'rb') as fh: z.writestr(zi,fh.read(),compress_type=zipfile.ZIP_DEFLATED,compresslevel=9)
-                n+=1
-print("files:",n,"symlinks:",s)
+            p=os.path.join(d,f)
+            if os.path.islink(p): continue
+            z.write(p,os.path.relpath(p,root)); n+=1
+    body="".join(f"{a}\t{b}\n" for a,b in sorted(links))
+    z.writestr("usr/.rism-links.txt",body)
+print("files:",n,"symlinks:",len(links))
 PY
 echo "== packed $ARCH =="; du -sh "$OUT/jniLibs/$JABI/librism_python.zip.so"; ls -la "$OUT/jniLibs/$JABI/"
