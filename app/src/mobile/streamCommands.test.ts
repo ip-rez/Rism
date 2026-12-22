@@ -50,17 +50,23 @@ describe("The capture decision carries the picked quality", () => {
   });
 });
 
-describe("The HLS soak scripts (kept as a manual instrument; not run by CI)", () => {
+describe("The soak scripts (kept as manual instruments; not in CI)", () => {
   // From app/src/mobile/ the repo root is three levels up.
   const soak = read("../../../.github/scripts/soak-test.sh");
   const start = read("../../../.github/scripts/start-soak-server.sh");
   const workflow = read("../../../.github/workflows/android-ci.yml");
 
-  it("the soak is out of the CI workflow (owner's order 2026-12-21): release APKs and launch smoke stay", () => {
+  it("CI is one build job only: no soak, no smoke (owner's orders 2026-12-21/22)", () => {
     expect(workflow).not.toMatch(/soak-test:/);
     expect(workflow).not.toMatch(/start-soak-server\.sh/);
+    expect(workflow).not.toMatch(/smoke/i);
     expect(workflow).toMatch(/^  build:/m);
-    expect(workflow).toMatch(/^  launch-smoke-test:/m);
+    // No second job exists at all: the entries under the workflow's top-level `jobs:` key.
+    const jobsStart = workflow.indexOf('\njobs:');
+    expect(jobsStart).toBeGreaterThan(0);
+    const body = workflow.slice(jobsStart);
+    const jobs = [...body.matchAll(/^  ([a-z-]+):$/gm)].map((m) => m[1]);
+    expect(jobs).toEqual(['build']);
   });
 
   it("the start script still forwards extra args, for a manual soak run", () => {
