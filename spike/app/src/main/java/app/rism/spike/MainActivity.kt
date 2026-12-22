@@ -122,22 +122,33 @@ class MainActivity : android.app.Activity() {
             val entries = z.entries().toList()
             for (e in entries) {
                 val f = File(to, e.name)
-                if (e.isDirectory) { f.mkdirs(); continue }
-                f.parentFile?.mkdirs()
-                val mode = e.externalAttr ushr 16
-                if ((mode and 0xF000) == 0xA000) {
-                    // A symlink entry: its body is the link text (relative to the link's folder).
-                    val target = z.getInputStream(e).readBytes().decodeToString()
-                    if (!f.exists()) runCatching { java.nio.file.Files.createSymbolicLink(f.toPath(), java.nio.file.Paths.get(target)) }
-                        // Some file systems refuse symlinks: then the link is a real copy of its
-                        // target (a stub holding the link text would make the loader fail oddly).
-                        .onFailure { File(f.parentFile, target).takeIf { it.isFile }?.let { t -> t.inputStream().use { i -> FileOutputStream(f).use { s -> i.copyTo(s) } } } }
+                if (e.isDirectory) {
+                    f.mkdirs()
                 } else {
+                    f.parentFile?.mkdirs()
                     z.getInputStream(e).use { i -> FileOutputStream(f).use { s -> i.copyTo(s) } }
-                    if ((mode and 0x49) != 0) f.setExecutable(true, false)
+                    // Everything under bin/ and lib/ is executable for owner/group (Termux layout).
+                    if (e.name.startsWith("usr/bin/") || e.name.endsWith(".so")) f.setExecutable(true, false)
                 }
             }
             rep("extracted ${entries.size} entries")
+        }
+        // Symlinks live in a manifest (Android's ZipEntry carries no file-type attributes).
+        val manifest = File(to, "usr/.rism-links.txt")
+        if (manifest.isFile) {
+            var made = 0
+            manifest.readLines().filter { it.contains('\t') }.forEach { line ->
+                val name = line.substringBefore('\t'); val target = line.substringAfter('\t')
+                val link = File(to, name)
+                link.parentFile?.mkdirs()
+                if (!link.exists()) {
+                    runCatching { java.nio.file.Files.createSymbolicLink(link.toPath(), java.nio.file.Paths.get(target)) }
+                        // Some file systems refuse symlinks: then the link is a real copy of its target.
+                        .onFailure { File(link.parentFile, target).takeIf { it.isFile }?.let { t -> link.delete(); t.inputStream().use { i -> FileOutputStream(link).use { s -> i.copyTo(s) } } } }
+                    made++
+                }
+            }
+            rep("symlinks: $made")
         }
     }
 }
