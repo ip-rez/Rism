@@ -642,7 +642,7 @@ mod tests {
     fn an_automatic_check_runs_at_most_once_a_day() {
         let cache = Cache::default();
         assert!(auto_check_due(&cache, 1_000), "never checked: due");
-        let cache = Cache { etag: Some("W/\"abc\"".into()), checked_at_ms: Some(1_000_000) };
+        let cache = Cache { etag: Some("W/\"abc\"".into()), checked_at_ms: Some(1_000_000), last_found: None };
         assert!(!auto_check_due(&cache, 1_000_000 + 60_000), "a minute later: not due");
         assert!(!auto_check_due(&cache, 1_000_000 + AUTO_CHECK_EVERY_MS - 1));
         assert!(auto_check_due(&cache, 1_000_000 + AUTO_CHECK_EVERY_MS), "a day later: due");

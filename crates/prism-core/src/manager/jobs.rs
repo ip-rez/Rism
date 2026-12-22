@@ -1717,7 +1717,7 @@ pub(crate) async fn sort_torrent_files(core: &Core, id: &str, files: &[PathBuf])
             // words and their timing are kept. Said once, when there was any to drop.
             if subs.iter().any(|f| {
                 std::fs::read_to_string(f)
-                    .map(|t| t.contains('<') || t.contains("{\"))
+                    .map(|t| t.contains('<') || t.contains('{'))
                     .unwrap_or(false)
             }) {
                 tracing::info!("subtitle styling tags were dropped while embedding");
