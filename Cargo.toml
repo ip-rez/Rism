@@ -14,9 +14,9 @@ exclude = ["vendor/drag"]
 [workspace.package]
 # Version mapping (the ONE documented place): SemVer here = the release line.
 # Display version (Android versionName, README, Settings) drops the trailing ".1" of the
-# beta counter: 0.1.0-beta.1 displays as `0.1-beta`; 0.1.0-beta.2 → `0.1-beta.2`;
-# tag `v0.1.0-beta.1`. A future final line is e.g. 1.0.0 → display `1.0`.
-version = "0.1.0-beta.1"
+# beta counter: 0.2.0-beta.1 displays as `0.2-beta`; 0.2.0-beta.2 → `0.2-beta.2`;
+# tag `v0.2.0-beta.1`. A future final line is e.g. 1.0.0 → display `1.0`.
+version = "0.2.0-beta.1"
 edition = "2024"
 license-file = "LICENSE"
 publish = false

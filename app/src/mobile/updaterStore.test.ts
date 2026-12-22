@@ -183,6 +183,23 @@ describe("updater state machine", () => {
     expect(androidVersionNewer("0.1-beta.2", "garbage")).toBe(false);
   });
 
+  it("0.2-beta is offered to a 0.1-beta install, is up to date on itself, and never downgrades", () => {
+    // The next core number outranks the whole 0.1 beta line, in display and SemVer forms alike.
+    expect(androidVersionNewer("0.2-beta", "0.1-beta")).toBe(true);
+    expect(androidVersionNewer("0.2.0-beta.1", "0.1.0-beta.1")).toBe(true);
+    expect(androidVersionNewer("0.2.0-beta.1", "0.1-beta")).toBe(true);
+    expect(androidVersionNewer("0.2-beta", "0.1-beta.2")).toBe(true);
+    // The same release is no update.
+    expect(androidVersionNewer("0.2-beta", "0.2-beta")).toBe(false);
+    expect(androidVersionNewer("0.2.0-beta.1", "0.2-beta")).toBe(false);
+    // Never a downgrade.
+    expect(androidVersionNewer("0.1-beta", "0.2-beta")).toBe(false);
+    expect(androidVersionNewer("0.1.0-beta.2", "0.2.0-beta.1")).toBe(false);
+    // The counter still grows within 0.2, and the line goes on from there.
+    expect(androidVersionNewer("0.2-beta.2", "0.2-beta")).toBe(true);
+    expect(androidVersionNewer("0.3-beta", "0.2-beta")).toBe(true);
+  });
+
   it("'Later' survives the string round trip", () => {
     const saved = JSON.stringify({ version: "1.3.4-android.88" }) as unknown as typeof LATER_KEY;
     expect(typeof LATER_KEY).toBe("string");
