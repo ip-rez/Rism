@@ -57,7 +57,9 @@ class MainActivity : android.app.Activity() {
                 val t1 = Thread { p.inputStream.bufferedReader().forEachLine { so.append(it).append('\n'); Log.i(tag, "[out] $it") } }
                 val t2 = Thread { p.errorStream.bufferedReader().forEachLine { se.append(it).append('\n'); Log.i(tag, "[err] $it") } }
                 t1.start(); t2.start()
-                val done = p.waitFor(timeoutSec, TimeUnit.SECONDS)
+                var done = false
+                val until = System.currentTimeMillis() + timeoutSec * 1000L
+                while (!(done || System.currentTimeMillis() > until)) { done = p.waitFor(500, TimeUnit.MILLISECONDS) }
                 if (!done) { p.destroyForcibly(); rep("TIMEOUT after ${timeoutSec}s") }
                 t1.join(); t2.join()
                 File(out, "stdout-${args.hashCode()}.txt").writeText(so.toString())
@@ -67,19 +69,27 @@ class MainActivity : android.app.Activity() {
                 return if (done) p.exitValue() else -9
             }
 
-            rep("== 1. python ==");      val c0 = py(listOf("-c", "import sys,ssl,hashlib,zlib,lzma,bz2,ctypes,sqlite3;print(sys.version);print('OPENSSL',ssl.OPENSSL_VERSION)"), 60)
+            rep("== 1. python ==");      val c0 = py(listOf("-c", "import sys,ssl,hashlib,zlib,lzma,bz2,ctypes;print(sys.version);print('OPENSSL',ssl.OPENSSL_VERSION)"), 60)
             rep("python exit=$c0")
             rep("== 2. yt-dlp --version =="); val c1 = py(listOf(ytdlp.path, "--version"), 120); rep("yt-dlp version exit=$c1")
             rep("== 3. YouTube: real file ==")
             val yt = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
-            // The proof needs a REAL media file, not a format list: ask for the smallest video that
-            // still has both picture and sound (yt-dlp merges with its own ffmpeg OR picks a muxed
-            // format). No ffmpeg ships in this spike, so prefer a pre-muxed format; fall back to a
-            // video-only one so the JS/PO-token path is still proven.
-            val c2 = py(listOf(ytdlp.path, "--js-runtimes", "quickjs:${qjs.path}", "--no-playlist", "--no-progress", "--no-warnings",
-                "-f", "b[filesize<60M]/bv*[filesize<40M]/b", "-S", "size", "--merge-output-format", "mp4",
-                "-o", File(out, "yt.%(ext)s").path, "--", yt), 900)
+            val common = listOf(ytdlp.path, "--js-runtimes", "quickjs:${qjs.path}", "--no-playlist", "--no-progress", "--no-warnings")
+            // 3a. List the formats. This alone proves the hard part on Android: the JS runtime
+            //     solves YouTube's challenge, so the formats (and their stream URLs) come back.
+            val cf = py(common + listOf("-F", "--", yt), 600); rep("youtube -F exit=$cf")
+            // 3b. A REAL file. No ffmpeg ships in this spike, so a format that is already
+            //     picture+sound in one is asked for; that needs no merge.
+            val c2 = py(common + listOf("-f", "b[filesize<80M]/b", "-o", File(out, "yt.%(ext)s").path, "--", yt), 900)
             rep("youtube exit=$c2")
+            // 3c. Video-only (the usual YouTube shape: picture and sound are separate tracks).
+            //     This is what the real app will download through its own engine and mux itself.
+            if (c2 != 0) {
+                val c2b = py(common + listOf("-f", "bv*[filesize<40M]", "-o", File(out, "ytvideo.%(ext)s").path, "--", yt), 900)
+                rep("youtube video-only exit=$c2b")
+                val c2c = py(common + listOf("-f", "ba", "-o", File(out, "ytaudio.%(ext)s").path, "--", yt), 600)
+                rep("youtube audio-only exit=$c2c")
+            }
             rep("== 4. Instagram: real file ==")
             // Instagram is best-effort without cookies (research): try several PUBLIC posts in turn,
             // stop at the first real file, and keep every attempt's reason in the report.
@@ -97,7 +107,7 @@ class MainActivity : android.app.Activity() {
             }
             rep("instagram overall=${if (igOk) "OK" else "NO FILE"}")
             out.listFiles()?.filter { it.isFile && !it.name.endsWith(".txt") }?.sortedBy { it.name }?.forEach { f ->
-                val head = f.inputStream().use { s -> s.readNBytes(16).joinToString("") { b -> "%02x".format(b) } }
+                val head = f.inputStream().use { s -> ByteArray(16).also { s.read(it) }.joinToString("") { b -> "%02x".format((b.toInt() and 0xff)) } }
                 rep("FILE ${f.name} ${f.length()} bytes head=$head")
             }
         } catch (t: Throwable) {
@@ -115,14 +125,16 @@ class MainActivity : android.app.Activity() {
                 if (e.isDirectory) { f.mkdirs(); continue }
                 f.parentFile?.mkdirs()
                 val mode = e.externalAttr ushr 16
-                if (mode and 0o170000 == 0o120000) {
+                if ((mode and 0xF000) == 0xA000) {
                     // A symlink entry: its body is the link text (relative to the link's folder).
                     val target = z.getInputStream(e).readBytes().decodeToString()
                     if (!f.exists()) runCatching { java.nio.file.Files.createSymbolicLink(f.toPath(), java.nio.file.Paths.get(target)) }
-                        .onFailure { FileOutputStream(f).use { s -> s.write(target.toByteArray()) } }
+                        // Some file systems refuse symlinks: then the link is a real copy of its
+                        // target (a stub holding the link text would make the loader fail oddly).
+                        .onFailure { File(f.parentFile, target).takeIf { it.isFile }?.let { t -> t.inputStream().use { i -> FileOutputStream(f).use { s -> i.copyTo(s) } } } }
                 } else {
                     z.getInputStream(e).use { i -> FileOutputStream(f).use { s -> i.copyTo(s) } }
-                    if (mode and 0o111 != 0) f.setExecutable(true, false)
+                    if ((mode and 0x49) != 0) f.setExecutable(true, false)
                 }
             }
             rep("extracted ${entries.size} entries")

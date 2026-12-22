@@ -5,7 +5,7 @@ android {
     compileSdk = 34
     defaultConfig {
         applicationId = "app.rism.spike"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 34
         versionCode = 1
         versionName = "0"
@@ -16,3 +16,5 @@ android {
     kotlinOptions { jvmTarget = "17" }
     packaging { jniLibs { useLegacyPackaging = true } }
 }
+// The spike is a proof on an API-34 emulator, not a product: no lint gate, no vital check.
+android { lint { checkReleaseBuilds = false; abortOnError = false } }
