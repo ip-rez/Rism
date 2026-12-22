@@ -73,24 +73,29 @@ jobs:
           emulator-boot-timeout: 900
           disable-animations: true
           script: |
-            set -uo pipefail
-            adb shell getprop ro.build.version.release
-            adb shell getprop ro.product.cpu.abi
-            # The archive is stored uncompressed inside the APK; extractNativeLibs=true makes
-            # the installer put it in nativeLibraryDir as a plain file.
-            adb install -r spike/app/build/outputs/apk/release/app-release.apk
-            adb shell am start -W -n app.rism.spike/.MainActivity
+            set -u
+            echo "== device =="; adb shell getprop ro.build.version.release; adb shell getprop ro.product.cpu.abi
+            echo "== install =="
+            if ! adb install -r spike/app/build/outputs/apk/release/app-release.apk; then
+              echo "INSTALL FAILED"; adb shell pm list packages | grep -i rism || true
+            fi
+            echo "== nativeLibraryDir =="
+            adb shell pm path app.rism.spike || true
+            adb shell "run-as app.rism.spike sh -c 'echo no-run-as' " 2>/dev/null || true
+            adb shell am start -W -n app.rism.spike/.MainActivity || echo "START FAILED"
             # Wait for DONE (bounded), then read the report the app wrote.
-            for i in $(seq 1 150); do
-              if adb shell "cat /sdcard/Android/data/app.rism.spike/files/proof.log 2>/dev/null | grep -q '^DONE$'"; then break; fi
-              sleep 6
+            for i in $(seq 1 180); do
+              if adb shell "cat /sdcard/Android/data/app.rism.spike/files/proof.log 2>/dev/null | grep -q '^DONE$'"; then echo "DONE seen after ~$((i*5))s"; break; fi
+              sleep 5
             done
             mkdir -p spike/proof
-            adb shell cat /sdcard/Android/data/app.rism.spike/files/proof.log > spike/proof/proof.log
+            adb shell cat /sdcard/Android/data/app.rism.spike/files/proof.log > spike/proof/proof.log 2>/dev/null || echo "(no proof.log)" > spike/proof/proof.log
             adb shell ls -la /sdcard/Android/data/app.rism.spike/files/proof/ > spike/proof/files.txt 2>&1 || true
-            adb logcat -d -s RismSpike:I > spike/proof/logcat.txt 2>&1 || true
+            adb logcat -d > spike/proof/logcat-full.txt 2>&1 || true
+            adb logcat -d -s RismSpike:I AndroidRuntime:E libc:F DEBUG:F > spike/proof/logcat.txt 2>&1 || true
             echo "===== proof.log ====="; cat spike/proof/proof.log
             echo "===== files ====="; cat spike/proof/files.txt
+            echo "===== fatal lines ====="; grep -E "FATAL|Fatal signal|RismSpike|CANNOT LINK|dlopen|not found" spike/proof/logcat.txt | head -n 60 || true
       - name: Verdict
         if: always()
         run: |
