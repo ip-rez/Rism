@@ -36,7 +36,7 @@ mod zipdir;
 /// User agent used when neither the browser nor the user supplied one.
 pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
 
-/// The crate's SemVer, straight from Cargo: `0.1.0-beta.1`. Machine-read forms (IPC,
+/// The crate's SemVer, straight from Cargo: `0.2.0-beta.1`. Machine-read forms (IPC,
 /// extension version compare) use this; the UI shows [`app_version()`].
 pub const SEMVER: &str = env!("CARGO_PKG_VERSION");
 

@@ -707,6 +707,42 @@ mod tests {
     }
 
     #[test]
+    fn the_next_core_beta_is_the_update_for_the_previous_one_and_never_downgrades() {
+        // 0.2-beta is offered to a 0.1-beta install: the release names its ABI exactly as the
+        // workflow publishes it.
+        let dl = |f: &str| format!("https://github.com/ip-rez/Rism/releases/download/v0.2.0-beta.1/{f}");
+        let beta_02 = release(
+            "v0.2.0-beta.1",
+            vec![
+                asset("Rism-0.2-beta-arm64-v8a.apk", &dl("Rism-0.2-beta-arm64-v8a.apk")),
+                asset("Rism-0.2-beta-armeabi-v7a.apk", &dl("Rism-0.2-beta-armeabi-v7a.apk")),
+                asset("Rism-0.2-beta-x86_64.apk", &dl("Rism-0.2-beta-x86_64.apk")),
+            ],
+        );
+        for (abi, name) in [
+            (Abi::Arm64, "Rism-0.2-beta-arm64-v8a.apk"),
+            (Abi::ArmV7, "Rism-0.2-beta-armeabi-v7a.apk"),
+            (Abi::X86_64, "Rism-0.2-beta-x86_64.apk"),
+        ] {
+            let u = find_update(&beta_02, "0.1-beta", abi).expect("0.2-beta offered to a 0.1-beta install");
+            assert_eq!(u.version, "0.2.0-beta.1");
+            assert_eq!(u.asset.name, name);
+        }
+        // Up to date on itself (both forms), and never a downgrade.
+        assert!(find_update(&beta_02, "0.2-beta", Abi::Arm64).is_none(), "the same beta is no update");
+        assert!(find_update(&beta_02, "0.2.0-beta.1", Abi::Arm64).is_none());
+        let beta_01 = release(
+            "v0.1.0-beta.1",
+            vec![asset(
+                "Rism-0.1-beta-arm64-v8a.apk",
+                "https://github.com/ip-rez/Rism/releases/download/v0.1.0-beta.1/Rism-0.1-beta-arm64-v8a.apk",
+            )],
+        );
+        assert!(find_update(&beta_01, "0.2-beta", Abi::Arm64).is_none(), "never 0.1-beta to a 0.2-beta install");
+        assert!(find_update(&beta_01, "0.2.0-beta.1", Abi::Arm64).is_none());
+    }
+
+    #[test]
     fn drafts_prereleases_and_releases_without_this_abi_are_no_update() {
         let mut r = release("v1.3.5-android.90", vec![asset("Rism-v1.3.5-android.90-arm64-release.apk", URL)]);
         r.draft = Some(true);

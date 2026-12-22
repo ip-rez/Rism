@@ -134,7 +134,7 @@ Real screens from the Android build with a sample download list. File names and 
 
 ## Download and install
 
-1. Get the APK from [**GitHub Releases**](https://github.com/ip-rez/Rism/releases/latest). The current release is the first beta, **Rism 0.1-beta** (`v0.1.0-beta.1`): one APK per ABI, named `Rism-0.1-beta-<abi>.apk` — **arm64-v8a** (28.5 MB) for modern phones, **armeabi-v7a** (20.2 MB) for older 32-bit devices, **x86_64** (31.0 MB) for emulators and Chromebooks.
+1. Get the APK from [**GitHub Releases**](https://github.com/ip-rez/Rism/releases/latest). The current release is **Rism 0.2-beta** (`v0.2.0-beta.1`): one APK per ABI, named `Rism-0.2-beta-<abi>.apk` — **arm64-v8a** for modern phones, **armeabi-v7a** for older 32-bit devices, **x86_64** for emulators and Chromebooks.
 2. Open it on a phone or tablet running **Android 7.0 or newer** and allow **Install unknown apps** when Android asks.
 3. Copy a link in any app, or use **Share** and pick **Rism**, then tap **Start download**.
 4. Updating is built in: **Settings &rarr; About &rarr; Check for updates** downloads the next release and installs it over the running app — your downloads, categories, and settings stay.
@@ -257,7 +257,7 @@ Tap **Share** on the link and choose **Rism**, or copy it and tap the **Clipboar
 <details>
 <summary><strong>Why is the APK 20–31 MB when other managers are much larger?</strong></summary>
 <br/>
-The engine is Rust compiled for size (`opt-level = "s"`, Thin LTO, stripped), the UI is a single touch-first front-end shrunk by R8, and nothing else is bundled. Each of the three ABIs ships as its own APK: `armeabi-v7a` 20.2 MB, `arm64-v8a` 28.5 MB, `x86_64` 31.0 MB.
+The engine is Rust compiled for size (`opt-level = "s"`, Thin LTO, stripped), the UI is a single touch-first front-end shrunk by R8, and nothing else is bundled. Each of the three ABIs ships as its own APK, each well under the 50 MB cap.
 </details>
 
 <details>
