@@ -98,7 +98,7 @@ Real screens from the Android build with a sample download list. File names and 
 </td>
 <td>
   <img src="docs/assets/icon-stream.webp" alt="" width="34" />&nbsp;&nbsp;<strong>HLS &amp; DASH streams</strong><br/>
-  Pick a quality in the Add sheet; segments are saved as-is (no re-encoding), so live streams are not supported yet.
+  Pick a quality in the Add sheet; the stream lands in <code>Video/</code> as one playable file with its subtitles inside. Live streams are not supported.
 </td>
 </tr>
 <tr>
@@ -147,7 +147,7 @@ Rism is not on Google Play or any other store. GitHub Releases is the only offic
 
 A browser usually fetches a file over one connection. If the server limits each connection, or one link in a mobile network gets lossy, the whole file waits. Rism opens up to 32 connections to the same file, asks each for a different byte range, and rebalances when a segment slows down, so a slow segment never holds up the rest. You set the number in **Settings &rarr; Downloads** (default 8; presets 4, 8, 16, 32), and every card shows how many connections are actually active, because Rism respects the server's own limit.
 
-Rism downloads direct `http(s)` and `ftp(s)` links to files, BitTorrent torrents and magnet links (DHT, tracker, and peer exchange; seeding is opt-in), and HLS/DASH streams. There is no bundled transcoder: stream segments are written to disk as-is (`.ts`/`.mp4`), so finished files play in most players, but live streams error out instead of recording. Rism does not extract video from video-sharing websites; see the [roadmap](#roadmap).
+Rism downloads direct `http(s)` and `ftp(s)` links to files, BitTorrent torrents and magnet links (DHT, tracker, and peer exchange; seeding is opt-in), and HLS/DASH streams. A stream is saved as one playable file with its subtitles embedded, filed under `Video/`; live streams error out instead of recording. Rism does not extract video from video-sharing websites; see the [roadmap](#roadmap).
 
 ---
 
@@ -221,7 +221,7 @@ Yes. Rism ships a built-in BitTorrent engine (librqbit ported to Android, no Ope
 <details>
 <summary><strong>Can Rism download HLS or DASH streams?</strong></summary>
 <br/>
-Yes, with limits. Pick a quality in the Add URL sheet and Rism fetches the stream segments in parallel. There is no bundled transcoder, so segments are written to disk as-is (`.ts`/`.mp4`) and live streams error out rather than record. Rism still does not extract videos from video-sharing websites; that is on the [roadmap](#roadmap).
+Yes, with limits. Pick a quality in the Add URL sheet and Rism fetches the stream segments in parallel. The result is a single playable file with the subtitles embedded, sorted into `Video/`; live streams error out rather than record. Rism still does not extract videos from video-sharing websites; that is on the [roadmap](#roadmap).
 </details>
 
 <details>
@@ -281,7 +281,7 @@ Shipped:
 - [x] Foreground service with live notification and a partial wake lock
 - [x] Saving to public `Download/Rism/` through MediaStore on Android 10+, plus a folder picker
 - [x] BitTorrent / magnet support (librqbit, DHT, opt-in seeding)
-- [x] HLS / DASH stream downloading with a quality picker (saved as-is, no live recording)
+- [x] HLS / DASH stream downloading with a quality picker (one playable file, subtitles inside, no live recording)
 - [x] Multi-ABI builds: `arm64-v8a`, `armeabi-v7a`, `x86_64`
 
 Planned, not in the app yet:
