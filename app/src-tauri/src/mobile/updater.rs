@@ -175,26 +175,37 @@ fn update_dir(app: &AppHandle) -> PathBuf {
         .join("updates")
 }
 
-/// Hands the verified APK to the system installer, asking for the "install unknown apps"
-/// permission first when needed (the bugfix8 path). The APK is kept for a retry.
+/// Hands the verified APK to the system installer. The APK STAYS ready: the installer is a
+/// system dialog the user may cancel, and only [`status`] settles what became of it. `Err`
+/// carries `needs_install_permission` (ask for it, then call again) or the launcher's reason.
+///
+/// This used to call a helper that wrapped `spawn_blocking` in `block_on` from inside this
+/// async command. Tokio panics on a nested runtime ("Cannot start a runtime from within a
+/// runtime"), the command's task died, the invoke was never answered, the sheet hung on
+/// "Installing…" forever and the installer was never launched.
 pub async fn install(app: AppHandle) -> CmdResult<()> {
-    let ready = UpdaterState::state(&app).ready.lock().unwrap().take();
-    let Some(path) = ready else {
-        return Err("nothing_to_install".into());
-    };
-    let status = crate::mobile::commands::android_open_file(
-        &path,
-        "application/vnd.android.package-archive",
-    );
-    if status == "needs_install_permission" {
-        *UpdaterState::state(&app).ready.lock().unwrap() = Some(path);
-        return Err("needs_install_permission".into());
+    let path = UpdaterState::state(&app)
+        .ready
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or("nothing_to_install")?;
+    let status = crate::mobile::commands::android_install_apk(&path).await;
+    match status.as_str() {
+        "ok" => Ok(()),
+        "needs_install_permission" => Err("needs_install_permission".into()),
+        other => Err(other.to_string()),
     }
-    if status == "ok" {
-        return Ok(());
+}
+
+/// What became of the install, read when the app is back in the foreground: `installed` (this
+/// install's version code changed: the app is about to be replaced), `needs_permission`, or
+/// `not_installed` (the user cancelled, or the installer refused).
+pub async fn install_status(app: AppHandle) -> CmdResult<&'static str> {
+    if UpdaterState::state(&app).ready.lock().unwrap().is_none() {
+        return Ok("installed");
     }
-    *UpdaterState::state(&app).ready.lock().unwrap() = Some(path);
-    Err(status)
+    Ok(crate::mobile::commands::android_install_outcome().await)
 }
 
 /// The verified APK waiting to be installed, if one is.

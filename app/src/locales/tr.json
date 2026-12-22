@@ -1395,7 +1395,6 @@
   "Update download": "Güncelleme indirmesi",
   "You can keep using Rism; it continues in the background.": "Rism'i kullanmaya devam edebilirsiniz; arka planda sürer.",
   "Verified: it is Rism, signed by Rism. Android will ask you to confirm.": "Doğrulandı: bu, Rism tarafından imzalanan Rism. Android onayınızı isteyecek.",
-  "Installing… Rism will restart.": "Yükleniyor… Rism yeniden başlayacak.",
   "Retry, or get the APK from the releases page.": "Yeniden deneyin ya da APK'yı sürümler sayfasından alın.",
   "Open releases page": "Sürümler sayfasını aç",
   "You seem to be offline. Check your connection and try again.": "Çevrimdışı görünüyorsunuz. Bağlantınızı kontrol edip yeniden deneyin.",
@@ -1413,5 +1412,14 @@
   "From github.com/ip-rez/Rism, verified before installing": "github.com/ip-rez/Rism kaynağından, yüklemeden önce doğrulanır",
   "Install": "Yükle",
   "The first Rism beta": "İlk Rism beta sürümü",
-  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Rism'in kendi çizgisi burada başlıyor: uygulama içi güncellemeler, torrent ve magnet bağlantıları, HLS akışlarının gömülü altyazılı tek bir oynatılabilir dosya olarak kaydedilmesi ve indirme başına 32 bağlantı."
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Rism'in kendi çizgisi burada başlıyor: uygulama içi güncellemeler, torrent ve magnet bağlantıları, HLS akışlarının gömülü altyazılı tek bir oynatılabilir dosya olarak kaydedilmesi ve indirme başına 32 bağlantı.",
+  "Android has no app that can install this update. Get the APK from the releases page.": "Android'de bu güncellemeyi kurabilecek bir uygulama yok. APK'yı sürümler sayfasından indir.",
+  "The downloaded update is gone. Download it again.": "İndirilen güncelleme artık yok. Yeniden indir.",
+  "The update wasn't installed. Tap Install to try again.": "Güncelleme kurulmadı. Yeniden denemek için Yükle'ye dokun.",
+  "The install didn't finish in time. Tap Install to try again.": "Kurulum zamanında bitmedi. Yeniden denemek için Yükle'ye dokun.",
+  "Opening the Android installer…": "Android yükleyicisi açılıyor…",
+  "Confirm the install": "Kurulumu onayla",
+  "Android is asking you to install Rism. Rism restarts when it's done.": "Android senden Rism'i kurmanı istiyor. İş bitince Rism yeniden başlayacak.",
+  "I cancelled it": "Vazgeçtim",
+  "Update steps": "Güncelleme adımları"
 }

@@ -1395,7 +1395,6 @@
   "Update download": "دانلود به‌روزرسانی",
   "You can keep using Rism; it continues in the background.": "می‌توانید به کار با ریسم ادامه دهید؛ دانلود در پس‌زمینه ادامه می‌یابد.",
   "Verified: it is Rism, signed by Rism. Android will ask you to confirm.": "تأیید شد: همین ریسم است و امضای ریسم را دارد. اندروید تأیید شما را می‌خواهد.",
-  "Installing… Rism will restart.": "در حال نصب… ریسم دوباره اجرا می‌شود.",
   "Retry, or get the APK from the releases page.": "دوباره تلاش کنید یا APK را از صفحهٔ انتشارها بگیرید.",
   "Open releases page": "باز کردن صفحهٔ انتشارها",
   "You seem to be offline. Check your connection and try again.": "به نظر می‌رسد آفلاین هستید. اتصال را بررسی کنید و دوباره تلاش کنید.",
@@ -1413,5 +1412,14 @@
   "From github.com/ip-rez/Rism, verified before installing": "از github.com/ip-rez/Rism، قبل از نصب بررسی می‌شود",
   "Install": "نصب",
   "The first Rism beta": "اولین بتای Rism",
-  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "خط اختصاصی Rism از این‌جا شروع می‌شود: به‌روزرسانی درون‌برنامه‌ای، لینک‌های تورنت و مگنت، ذخیره استریم‌های HLS به‌صورت یک فایل قابل پخش با زیرنویس داخل فایل، و ۳۲ اتصال برای هر دانلود."
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "خط اختصاصی Rism از این‌جا شروع می‌شود: به‌روزرسانی درون‌برنامه‌ای، لینک‌های تورنت و مگنت، ذخیره استریم‌های HLS به‌صورت یک فایل قابل پخش با زیرنویس داخل فایل، و ۳۲ اتصال برای هر دانلود.",
+  "Android has no app that can install this update. Get the APK from the releases page.": "اندروید برنامه‌ای ندارد که این به‌روزرسانی را نصب کند. فایل APK را از صفحهٔ انتشارها بگیرید.",
+  "The downloaded update is gone. Download it again.": "به‌روزرسانیِ دانلودشده دیگر نیست. دوباره دانلودش کنید.",
+  "The update wasn't installed. Tap Install to try again.": "به‌روزرسانی نصب نشد. برای تلاش دوباره «نصب» را بزنید.",
+  "The install didn't finish in time. Tap Install to try again.": "نصب در زمان مورد انتظار تمام نشد. برای تلاش دوباره «نصب» را بزنید.",
+  "Opening the Android installer…": "در حال باز کردن نصب‌کنندهٔ اندروید…",
+  "Confirm the install": "نصب را تأیید کنید",
+  "Android is asking you to install Rism. Rism restarts when it's done.": "اندروید از شما می‌خواهد Rism را نصب کنید. وقتی تمام شود Rism دوباره اجرا می‌شود.",
+  "I cancelled it": "لغوش کردم",
+  "Update steps": "مراحل به‌روزرسانی"
 }

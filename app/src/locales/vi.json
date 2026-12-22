@@ -1370,7 +1370,6 @@
   "Update download": "Tải cập nhật",
   "You can keep using Rism; it continues in the background.": "Bạn vẫn có thể dùng Rism; việc tải tiếp tục chạy nền.",
   "Verified: it is Rism, signed by Rism. Android will ask you to confirm.": "Đã xác minh: đây là Rism, có chữ ký của Rism. Android sẽ yêu cầu bạn xác nhận.",
-  "Installing… Rism will restart.": "Đang cài đặt… Rism sẽ khởi động lại.",
   "Retry, or get the APK from the releases page.": "Thử lại, hoặc tải APK từ trang phát hành.",
   "Open releases page": "Mở trang phát hành",
   "You seem to be offline. Check your connection and try again.": "Có vẻ bạn đang ngoại tuyến. Kiểm tra kết nối rồi thử lại.",
@@ -1388,5 +1387,14 @@
   "From github.com/ip-rez/Rism, verified before installing": "Từ github.com/ip-rez/Rism, được xác minh trước khi cài",
   "Install": "Cài đặt",
   "The first Rism beta": "Bản beta đầu tiên của Rism",
-  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Ở đây bắt đầu dòng riêng của Rism: cập nhật ngay trong ứng dụng, liên kết torrent và magnet, lưu stream HLS thành một tệp phát được với phụ đề nhúng sẵn và 32 kết nối cho mỗi lượt tải."
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Ở đây bắt đầu dòng riêng của Rism: cập nhật ngay trong ứng dụng, liên kết torrent và magnet, lưu stream HLS thành một tệp phát được với phụ đề nhúng sẵn và 32 kết nối cho mỗi lượt tải.",
+  "Android has no app that can install this update. Get the APK from the releases page.": "Android không có ứng dụng nào cài được bản cập nhật này. Hãy tải APK từ trang phát hành.",
+  "The downloaded update is gone. Download it again.": "Bản cập nhật đã tải không còn nữa. Hãy tải lại.",
+  "The update wasn't installed. Tap Install to try again.": "Bản cập nhật chưa được cài. Nhấn Cài để thử lại.",
+  "The install didn't finish in time. Tap Install to try again.": "Việc cài chưa kịp hoàn tất. Nhấn Cài để thử lại.",
+  "Opening the Android installer…": "Đang mở trình cài đặt của Android…",
+  "Confirm the install": "Xác nhận cài đặt",
+  "Android is asking you to install Rism. Rism restarts when it's done.": "Android đang yêu cầu bạn cài Rism. Rism sẽ khởi động lại khi xong.",
+  "I cancelled it": "Tôi đã hủy",
+  "Update steps": "Các bước cập nhật"
 }

@@ -1370,7 +1370,6 @@
   "Update download": "更新下载",
   "You can keep using Rism; it continues in the background.": "可以继续使用 Rism；下载在后台进行。",
   "Verified: it is Rism, signed by Rism. Android will ask you to confirm.": "已验证：这是由 Rism 签名的 Rism。Android 会请你确认。",
-  "Installing… Rism will restart.": "正在安装…Rism 将重新启动。",
   "Retry, or get the APK from the releases page.": "重试，或到发布页面获取 APK。",
   "Open releases page": "打开发布页面",
   "You seem to be offline. Check your connection and try again.": "你似乎已离线。请检查网络后重试。",
@@ -1388,5 +1387,14 @@
   "From github.com/ip-rez/Rism, verified before installing": "来自 github.com/ip-rez/Rism，安装前已验证",
   "Install": "安装",
   "The first Rism beta": "Rism 的第一个测试版",
-  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Rism 自己的版本线从这里开始：应用内更新、torrent 与 magnet 链接、HLS 流保存为单个可播放文件并内嵌字幕，每次下载 32 个连接。"
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Rism 自己的版本线从这里开始：应用内更新、torrent 与 magnet 链接、HLS 流保存为单个可播放文件并内嵌字幕，每次下载 32 个连接。",
+  "Android has no app that can install this update. Get the APK from the releases page.": "Android 没有能安装此更新的应用。请从发布页面获取 APK。",
+  "The downloaded update is gone. Download it again.": "已下载的更新不见了。请重新下载。",
+  "The update wasn't installed. Tap Install to try again.": "更新未安装。点按“安装”重试。",
+  "The install didn't finish in time. Tap Install to try again.": "安装未在限时内完成。点按“安装”重试。",
+  "Opening the Android installer…": "正在打开 Android 安装器…",
+  "Confirm the install": "确认安装",
+  "Android is asking you to install Rism. Rism restarts when it's done.": "Android 正在请求安装 Rism。完成后 Rism 会重新启动。",
+  "I cancelled it": "我取消了",
+  "Update steps": "更新步骤"
 }

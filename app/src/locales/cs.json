@@ -1445,7 +1445,6 @@
   "Update download": "Stahování aktualizace",
   "You can keep using Rism; it continues in the background.": "Můžete dál používat Rism; stahování pokračuje na pozadí.",
   "Verified: it is Rism, signed by Rism. Android will ask you to confirm.": "Ověřeno: je to Rism podepsaný Rismem. Android požádá o potvrzení.",
-  "Installing… Rism will restart.": "Instalace… Rism se restartuje.",
   "Retry, or get the APK from the releases page.": "Zkuste to znovu, nebo stáhněte APK ze stránky vydání.",
   "Open releases page": "Otevřít stránku vydání",
   "You seem to be offline. Check your connection and try again.": "Vypadá to, že jste offline. Zkontrolujte připojení a zkuste to znovu.",
@@ -1463,5 +1462,14 @@
   "From github.com/ip-rez/Rism, verified before installing": "Z github.com/ip-rez/Rism, před instalací ověřeno",
   "Install": "Nainstalovat",
   "The first Rism beta": "První beta Rismu",
-  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Zde začíná vlastní linie Rismu: aktualizace v aplikaci, torrent a magnet odkazy, ukládání HLS streamů jako jednoho přehratelného souboru s vestavěnými titulky a 32 připojení na stahování."
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Zde začíná vlastní linie Rismu: aktualizace v aplikaci, torrent a magnet odkazy, ukládání HLS streamů jako jednoho přehratelného souboru s vestavěnými titulky a 32 připojení na stahování.",
+  "Android has no app that can install this update. Get the APK from the releases page.": "Android nemá aplikaci, která umí tuto aktualizaci nainstalovat. Stáhněte APK ze stránky vydání.",
+  "The downloaded update is gone. Download it again.": "Stáhlá aktualizace už tu není. Stáhněte ji znovu.",
+  "The update wasn't installed. Tap Install to try again.": "Aktualizace se nenainstalovala. Zkuste to znovu tlačítkem Nainstalovat.",
+  "The install didn't finish in time. Tap Install to try again.": "Instalace se včas nedokončila. Zkuste to znovu tlačítkem Nainstalovat.",
+  "Opening the Android installer…": "Otevírá se instalační program Androidu…",
+  "Confirm the install": "Potvrďte instalaci",
+  "Android is asking you to install Rism. Rism restarts when it's done.": "Android vás žádá o instalaci aplikace Rism. Po dokončení se Rism restartuje.",
+  "I cancelled it": "Zrušil jsem to",
+  "Update steps": "Kroky aktualizace"
 }

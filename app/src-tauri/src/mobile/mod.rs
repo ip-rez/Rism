@@ -142,6 +142,7 @@ pub fn run_shell() {
             commands::check_update,
             commands::download_update,
             commands::install_update,
+            commands::install_update_status,
             commands::discard_update,
             commands::play_sound,
             commands::read_sound_file,

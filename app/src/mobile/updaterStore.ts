@@ -54,6 +54,8 @@ export type UpdaterStep =
   | "verifying"
   | "ready"
   | "installing"
+  /** The system installer is up and the user has not answered; the APK is still ready. */
+  | "awaiting"
   | "error";
 
 export interface UpdaterState {
@@ -74,6 +76,9 @@ export interface UpdaterState {
   readyPath: string | null;
   /** The version the user said "Later" to. */
   later: string | null;
+  /** Why the sheet is back on "ready" after an install attempt (`cancelled`, `timeout`, or the
+   *  launcher's status): said in words on the sheet, cleared by the next attempt. */
+  installNote: string | null;
   /** The last check was asked for by the user (says why it failed; opens the sheet). */
   manual: boolean;
 }
@@ -88,6 +93,14 @@ export type UpdaterAction =
   | { type: "downloaded"; path: string }
   | { type: "download_failed"; reason: string }
   | { type: "install" }
+  /** The installer was launched: the system dialog is on screen. */
+  | { type: "installer_open" }
+  /** The installer could not be launched (`no_app`, `not_found`, …); the APK stays ready. */
+  | { type: "install_failed"; reason: string }
+  /** What became of the install, read when the app comes back to the foreground. */
+  | { type: "install_result"; outcome: "installed" | "not_installed" | "needs_permission" }
+  /** The user has not come back from the installer for a long time. */
+  | { type: "install_timeout" }
   | { type: "needs_permission" }
   | { type: "installed" }
   | { type: "retry" }
@@ -110,6 +123,7 @@ export function initialUpdater(): UpdaterState {
     error: null,
     readyPath: null,
     later: readLater(),
+    installNote: null,
     manual: false,
   };
 }
@@ -148,7 +162,10 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
       return {
         ...s,
         step: "available",
-        info: a.info,
+        // A later answer for the same release never knows less than the one before: a cached
+        // check (GitHub answers 304) may come without the notes or the date, and those must not
+        // erase what the sheet already shows. A different release starts clean.
+        info: mergeInfo(s.info, a.info),
         error: null,
         open: s.manual,
         banner: !s.manual,
@@ -175,10 +192,30 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
     case "download_failed":
       return { ...s, step: "error", error: a.reason, readyPath: null, progress: null, open: true, banner: false };
     case "install":
-      return s.readyPath ? { ...s, step: "installing" } : s;
+      // The APK is NOT taken here: it stays ready until the installer has answered, so a
+      // cancelled or failed install finds it still there.
+      return s.readyPath ? { ...s, step: "installing", installNote: null } : s;
+    case "installer_open":
+      return s.step === "installing" ? { ...s, step: "awaiting" } : s;
+    case "install_failed":
+      // The launcher itself refused: nothing was asked of the user, so the sheet says why and
+      // stays on Ready with the same APK.
+      return { ...s, step: "ready", installNote: a.reason, open: true };
+    case "install_result":
+      if (a.outcome === "installed") return { ...initialUpdater(), later: s.later };
+      if (s.step !== "awaiting" && s.step !== "installing") return s;
+      // Cancelled, refused or failed in the system dialog: back to Ready, the APK still there.
+      return {
+        ...s,
+        step: "ready",
+        installNote: a.outcome === "needs_permission" ? "needs_permission" : "cancelled",
+        open: true,
+      };
+    case "install_timeout":
+      return s.step === "awaiting" ? { ...s, step: "ready", installNote: "timeout", open: true } : s;
     case "needs_permission":
       // The APK stays ready for after the settings screen.
-      return { ...s, step: "ready" };
+      return { ...s, step: "ready", installNote: "needs_permission" };
     case "installed":
       return { ...initialUpdater(), later: s.later };
     case "retry":
@@ -190,12 +227,22 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
       return s.step === "idle" || s.step === "up_to_date" ? s : { ...s, open: true, banner: false };
     case "close":
       // A download in flight goes on; the banner shows it.
-      return s.step === "downloading" || s.step === "verifying" || s.step === "installing"
+      return s.step === "downloading" || s.step === "verifying" || s.step === "installing" || s.step === "awaiting"
         ? { ...s, open: false, banner: true }
         : { ...s, open: false };
     default:
       return s;
   }
+}
+
+/** What is known about a release after two answers: the newer one's, with anything it left
+ *  blank taken from the earlier one when both describe the same release. */
+function mergeInfo(earlier: UpdateInfo | null, latest: UpdateInfo): UpdateInfo {
+  if (!earlier || earlier.version !== latest.version) return latest;
+  const notes = latest.notes?.trim() ? latest.notes : earlier.notes;
+  const publishedAt = latest.publishedAt ?? earlier.publishedAt;
+  const size = latest.size || earlier.size;
+  return { ...latest, notes, publishedAt, size };
 }
 
 function saveLater(version: string | null) {
@@ -236,6 +283,8 @@ export function updaterStepLabel(step: UpdaterStep): string {
       return t("Ready to install");
     case "installing":
       return t("Installing…");
+    case "awaiting":
+      return t("Confirm the install");
     case "error":
       return t("Couldn't update");
     default:

@@ -303,7 +303,8 @@ pub struct Cache {
 }
 
 /// An update the cache remembers between starts: enough to offer it again (and to download
-/// it again) without another API request.
+/// it again) without another API request. The release notes and the date are part of that:
+/// a `304` re-offers the update from here, and the sheet shows "What's new" from it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StoredUpdate {
     pub version: String,
@@ -311,16 +312,23 @@ pub struct StoredUpdate {
     pub size: u64,
     pub url: String,
     pub digest: Option<String>,
+    /// The release body. `#[serde(default)]` so a cache written before this field loads.
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub published_at: Option<String>,
 }
 
 impl StoredUpdate {
-    pub fn of(version: String, asset: &Asset) -> Self {
+    pub fn of(update: &Update) -> Self {
         Self {
-            version,
-            name: asset.name.clone(),
-            size: asset.size,
-            url: asset.browser_download_url.clone(),
-            digest: asset.digest.clone(),
+            version: update.version.clone(),
+            name: update.asset.name.clone(),
+            size: update.asset.size,
+            url: update.asset.browser_download_url.clone(),
+            digest: update.asset.digest.clone(),
+            notes: update.notes.clone(),
+            published_at: update.published_at.clone(),
         }
     }
 
@@ -332,12 +340,14 @@ impl StoredUpdate {
         }
     }
 
-    /// The update again, as a check found it.
+    /// The update again, as a check found it: with its notes and its date, which the sheet
+    /// shows on "What's new". (They used to be dropped here, so every check after the first
+    /// — GitHub answers `304` from the ETag — said "No notes for this release".)
     pub fn to_update(&self) -> Update {
         Update {
             version: self.version.clone(),
-            notes: String::new(),
-            published_at: None,
+            notes: self.notes.clone(),
+            published_at: self.published_at.clone(),
             asset: Asset {
                 name: self.name.clone(),
                 size: self.size,
@@ -414,7 +424,7 @@ pub async fn check(
     fresh = Cache { etag, checked_at_ms: Some(now_ms()), last_found: None };
     match find_update(&release, current, abi) {
         Some(u) => {
-            fresh.last_found = Some(StoredUpdate::of(u.version.clone(), &u.asset));
+            fresh.last_found = Some(StoredUpdate::of(&u));
             (Check::Update(Box::new(u)), fresh)
         }
         None => (Check::UpToDate, fresh),
@@ -821,5 +831,34 @@ mod tests {
         assert!(!auto_check_due(&cache, 1_000_000 + 60_000), "a minute later: not due");
         assert!(!auto_check_due(&cache, 1_000_000 + AUTO_CHECK_EVERY_MS - 1));
         assert!(auto_check_due(&cache, 1_000_000 + AUTO_CHECK_EVERY_MS), "a day later: due");
+    }
+
+    #[test]
+    fn a_remembered_update_keeps_its_notes_and_date() {
+        // The phone bug (0.1-beta → 0.2-beta): the first check carried the notes; every later
+        // check answered 304 and re-offered the update from the cache, which had dropped them.
+        let r = release(
+            "v0.2.0-beta.1",
+            vec![asset("Rism-0.2-beta-arm64-v8a.apk", "https://github.com/ip-rez/Rism/releases/download/v0.2.0-beta.1/Rism-0.2-beta-arm64-v8a.apk")],
+        );
+        let u = find_update(&r, "0.1-beta", Abi::Arm64).expect("an update");
+        let stored = StoredUpdate::of(&u);
+        let again = stored.to_update();
+        assert_eq!(again.notes, u.notes, "the notes survive the cache");
+        assert!(again.notes.contains("HLS fix"));
+        assert_eq!(again.published_at.as_deref(), Some("2026-12-21T16:00:00Z"), "so does the date");
+        assert_eq!(again.asset, u.asset);
+        assert!(stored.still_newer_than("0.1-beta"));
+        // The cache file round-trips the notes and the date.
+        let cache = Cache { etag: Some("W/\"x\"".into()), checked_at_ms: Some(5), last_found: Some(stored) };
+        let loaded: Cache = serde_json::from_str(&serde_json::to_string(&cache).unwrap()).unwrap();
+        assert_eq!(loaded, cache);
+        assert!(loaded.last_found.unwrap().to_update().notes.contains("HLS fix"));
+        // A cache written before the fields existed still loads: no notes, no date, no error.
+        let old: StoredUpdate = serde_json::from_str(
+            r#"{"version":"0.2.0-beta.1","name":"Rism-0.2-beta-arm64-v8a.apk","size":1,"url":"https://github.com/ip-rez/Rism/releases/download/v/x.apk","digest":null}"#,
+        )
+        .unwrap();
+        assert_eq!((old.notes.as_str(), old.published_at.clone()), ("", None));
     }
 }
