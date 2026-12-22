@@ -301,7 +301,7 @@ impl Core {
             match crate::ipc::IpcServer::start(
                 handler,
                 &opts.data_dir.join("ipc.json"),
-                crate::APP_VERSION,
+                crate::SEMVER,
             )
             .await
             {
@@ -413,7 +413,7 @@ impl Core {
         !managed
             && self
                 .extension_version()
-                .is_some_and(|v| capture::version_older(&v, crate::APP_VERSION))
+                .is_some_and(|v| capture::version_older(&v, crate::SEMVER))
     }
 
     pub fn ipc_port(&self) -> Option<u16> {
@@ -425,7 +425,7 @@ impl Core {
         let mut items: Vec<DownloadItem> = st.items.values().cloned().collect();
         items.sort_by_key(|i| i.added_at);
         Bootstrap {
-            version: crate::APP_VERSION.into(),
+            version: crate::app_version(),
             items,
             categories: st.categories.clone(),
             queues: st.queues.clone(),
@@ -1607,7 +1607,7 @@ impl Core {
         zip.start_file("items.json", opts)?;
         zip.write_all(serde_json::to_string_pretty(&summary)?.as_bytes())?;
         let mut info = serde_json::json!({
-            "version": crate::APP_VERSION, "os": std::env::consts::OS, "arch": std::env::consts::ARCH,
+            "version": crate::SEMVER, "os": std::env::consts::OS, "arch": std::env::consts::ARCH,
             "ipcPort": self.ipc_port(),
         });
         if let Some(session) = crate::platform::desktop_session() {

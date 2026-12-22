@@ -209,7 +209,7 @@ pub fn run_shell() {
     }
     tracing::info!(
         "Rism {} starting (Android shell); default download dir = {}",
-        rism_core::APP_VERSION,
+        rism_core::SEMVER,
         download_dir.display()
     );
 

@@ -32,7 +32,7 @@ impl Core {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        let app = json!({"name": "Rism", "version": crate::APP_VERSION});
+        let app = json!({"name": "Rism", "version": crate::SEMVER});
         let enabled = self.settings().automation.enabled;
         if ty == "info" {
             return json!({"ok": true, "app": app, "enabled": enabled});

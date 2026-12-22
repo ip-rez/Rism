@@ -1640,7 +1640,7 @@ impl Core {
                 .map(String::from)
         };
         let fail = |code: &str, message: String| serde_json::json!({"ok": false, "error": {"code": code, "message": message}});
-        let app = serde_json::json!({"name": "Rism", "version": crate::APP_VERSION});
+        let app = serde_json::json!({"name": "Rism", "version": crate::SEMVER});
         match ty {
             "hello" => {
                 if let Some(v) = s("version") {

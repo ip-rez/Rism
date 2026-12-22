@@ -10,6 +10,8 @@ pub mod categories;
 // The pre-beta persisted keys and their new names: the one place that reads old, writes new.
 pub mod legacy;
 pub mod updater;
+// The SemVer ↔ display version mapping (the one documented place).
+pub mod version;
 // Clipboard monitoring needs a desktop clipboard backend (arboard): the Android
 // build compiles without this module (desktop clipboard backend).
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
@@ -34,4 +36,12 @@ mod zipdir;
 /// User agent used when neither the browser nor the user supplied one.
 pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
 
-pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The crate's SemVer, straight from Cargo: `0.1.0-beta.1`. Machine-read forms (IPC,
+/// extension version compare) use this; the UI shows [`app_version()`].
+pub const SEMVER: &str = env!("CARGO_PKG_VERSION");
+
+/// The version as the UI shows it (Settings row, What's new): the display form of
+/// [`SEMVER`], mapped by [`version::display`] — the one documented rule.
+pub fn app_version() -> String {
+    version::display(SEMVER)
+}
