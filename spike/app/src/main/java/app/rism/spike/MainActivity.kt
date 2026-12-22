@@ -69,6 +69,8 @@ class MainActivity : android.app.Activity() {
                 return if (done) p.exitValue() else -9
             }
 
+            rep("== 0. python prefix =="); val cp = py(listOf("-c", "import sys;print('PREFIX',sys.prefix);print('PATH',sys.path)"), 60)
+            rep("prefix exit=$cp")
             rep("== 1. python ==");      val c0 = py(listOf("-c", "import sys,ssl,hashlib,zlib,lzma,bz2,ctypes;print(sys.version);print('OPENSSL',ssl.OPENSSL_VERSION)"), 60)
             rep("python exit=$c0")
             rep("== 2. yt-dlp --version =="); val c1 = py(listOf(ytdlp.path, "--version"), 120); rep("yt-dlp version exit=$c1")
