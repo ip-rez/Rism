@@ -210,12 +210,15 @@ fn is_allowed_asset(a: &Asset, abi: Abi) -> bool {
     // The tokens release assets have carried: the beta line names files with the full
     // Android token (`-arm64-v8a-`), the legacy line with the short one (`-arm64-`).
     // `arm64` never matches `armeabi-v7a`, and the other way round.
+    // The token is either wrapped in dashes or ends the name before ".apk".
+    let stem = name.strip_suffix(".apk").unwrap_or(&name);
     let mut tokens = vec![format!("-{}-", abi.asset_token()), format!("-{}-", abi.android_token())];
     if abi == Abi::Arm64 {
         tokens.push("-arm64-".to_string());
     }
-    let names_abi = tokens.iter().any(|t| name.contains(t.as_str()));
-    name.ends_with(".apk") && names_abi && allowed_url(&a.browser_download_url)
+    let names_abi = tokens.iter().any(|t| name.contains(t.as_str()))
+        || [abi.asset_token(), abi.android_token()].iter().any(|t| stem.ends_with(&format!("-{t}")));
+    names_abi && name.ends_with(".apk") && allowed_url(&a.browser_download_url)
 }
 
 /// Whether an update may be downloaded from `url`: HTTPS, and a host of the project's own
@@ -633,6 +636,29 @@ mod tests {
             )],
         );
         assert!(pick_asset(&r, Abi::Arm64).is_none(), "no arm64 APK in this release");
+    }
+
+    #[test]
+    fn every_device_gets_its_own_apk_from_the_beta_release_names() {
+        // The names the workflow publishes: the ABI ends the name, before ".apk".
+        let dl = |f: &str| format!("https://github.com/ip-rez/Rism/releases/download/v0.1.0-beta.1/{f}");
+        let r = release(
+            "v0.1.0-beta.1",
+            vec![
+                asset("Rism-0.1-beta-arm64-v8a.apk", &dl("Rism-0.1-beta-arm64-v8a.apk")),
+                asset("Rism-0.1-beta-armeabi-v7a.apk", &dl("Rism-0.1-beta-armeabi-v7a.apk")),
+                asset("Rism-0.1-beta-x86_64.apk", &dl("Rism-0.1-beta-x86_64.apk")),
+            ],
+        );
+        assert_eq!(pick_asset(&r, Abi::Arm64).unwrap().name, "Rism-0.1-beta-arm64-v8a.apk");
+        assert_eq!(pick_asset(&r, Abi::ArmV7).unwrap().name, "Rism-0.1-beta-armeabi-v7a.apk");
+        assert_eq!(pick_asset(&r, Abi::X86_64).unwrap().name, "Rism-0.1-beta-x86_64.apk");
+        // An arm64 device must never be handed the 32-bit build, whatever the naming.
+        let only_v7 = release(
+            "v0.1.0-beta.1",
+            vec![asset("Rism-0.1-beta-armeabi-v7a.apk", &dl("Rism-0.1-beta-armeabi-v7a.apk"))],
+        );
+        assert!(pick_asset(&only_v7, Abi::Arm64).is_none());
     }
 
     #[test]
