@@ -529,7 +529,7 @@ Fixed all real-device bugs reported on POCO X6 Pro (Android 16, run 47) and upgr
 
 | Item | Status |
 |---|---|
-| Repo created | ✅ `abapqlcm/prism-android` (public) |
+| Repo created | ✅ (history) `abapqlcm/prism-android` → fresh public repo **`ip-rez/Rism`** (Step 9) |
 | Branch | ✅ `android-port` |
 | Obstacle map | ✅ (A1–A12, B1–B8 above) |
 | Tauri Android skeleton | ✅ gen/android from official CLI v2.12 template + lib.rs + mipmaps |
@@ -545,15 +545,47 @@ Fixed all real-device bugs reported on POCO X6 Pro (Android 16, run 47) and upgr
 | Rism rebrand + writable `Rism/` dir + 8 auto-categories + Auto GitHub Release | ✅ Step 7 — run `49977421101` (#42, commit `3b37504`) **GREEN**; real download test passed (`Rism/APK/` & `Rism/Programs/`); Release **24.17 MB** auto-published at `v1.3.4-android.42` |
 | Phone-test bug-fix round (TLS downloads, progress bar, clipboard, card/details/tabs/path/stepper) | ✅ Step 8 — run `50074726252` (#45, commit `ba048f6`) **GREEN**; 150/150 frontend tests + 98 Rust engine tests (incl. real HTTPS); Release **24.35 MB** auto-published at `v1.3.4-android.45` |
 | Standalone Rism rebrand + custom logo + `app.rism.manager` + clean history | ✅ Step 9 — repo renamed to `abapqlcm/Rism`, package migrated to `app.rism.manager`, custom Rism launcher/adaptive/README icons, clean single-commit history, CI **GREEN** & auto-release published |
-| Bugfix Phase 2 (FileProvider open, Foreground Service, `Download/Rism/`, 1–32 conns, duplicates, luxury glass onboarding & motion) | ✅ Step 10 — 151/151 frontend tests + 32-conn Rust E2E + aarch64 cross-check verified; pushed to `ip-rez/Rism` |
+| Bugfix Phase 2 (FileProvider open, Foreground Service, `Download/Rism/`, 1–32 conns, duplicates, luxury glass onboarding) | ✅ Step 10 |
+| HLS one-file mux (in-engine, no ffmpeg), torrent auto-filing with embedded subtitles | ✅ Phase 11 — CI **run 5** (`50959202205`, commit `f1f40be`) GREEN |
+| In-app updater (GitHub check w/ ETag, ABI pick, sha256+signature verify, JIT install, sheet+banner UI) | ✅ Phase 11 — same run; **artifact-only** (release policy below) |
+| CI shape | ✅ **one job** (`Release APKs`); soak **and** smoke removed (`grep -ri smoke .github/` = 0) |
+| Release policy (`REZ-RELEASE-POLICY-20261222-0203`) | ✅ publish gated by `vars.RELEASE_ON_PUSH == "true"`; review builds stay artifacts, never tagged |
+| Owner phone verdict on Phase 11 | ✅ «کاملا درسته باگی ام ندیدم» (2026-12-22) |ass onboarding & motion) | ✅ Step 10 — 151/151 frontend tests + 32-conn Rust E2E + aarch64 cross-check verified; pushed to `ip-rez/Rism` |
 
-## Next step (for the next session)
+## Next step (for the next session) — read this first
 
-1. ✅ DONE — Step 3–5: CI green, repo cleaned, Core-backed mobile shell running on device.
-2. ✅ DONE — Step 6: Native touch-first Android mobile UI (`app/src/mobile/`), Android `ACTION_SEND` Share Intent, and stripped LTO/R8 Release APK (**24.16 MB**, artifact `prism-android-release-aarch64`, run `49967753171`).
-3. Next session: install the latest release APK from [`v1.3.4-android.45`](https://github.com/abapqlcm/prism-android/releases/tag/v1.3.4-android.45) (or the docs-update run right after it) and test on-device: real HTTPS downloads into `Rism/<Category>/`, progress bar, native Clipboard paste, direct card actions, details speed graph, tab switching, and 1–16 connections stepper.
-4. Continue Android-native capabilities per obstacle map: B1 (Foreground service + notification progress + wakelock for background downloads), B2 (SAF / MediaStore Downloads export), and optional persistent release signing secrets (`ANDROID_KEYSTORE_*`).
-5. ✅ DONE — Step 8: all 11 phone-test bugs fixed and released (see above). Keep every feature port incremental: one capability per session, update this file each time.
+**Where things stand (after Phase 11, owner-approved 2026-12-22):**
+- Branch `android-port` HEAD = `f1f40be`, clean tree, Contributors = `ip-rez` only.
+- Latest CI: **run 5** ([50959202205](https://github.com/ip-rez/Rism/actions/runs/50959202205)) GREEN — one job (`Release APKs`), 3 ABIs:
+  arm64 **28.54 MB** (sha256 `6979cb72…dedb5f91`), armeabi-v7a 20.19 MB, x86_64 30.95 MB.
+- Artifact **`rism-android-release`** (39.1 MB zip) — **no Release/tag created for it** (policy below).
+- Owner tested Phase 11 on his phone: HLS one file ✅, torrent auto-filing ✅, subtitles inside ✅, updater ✅ — «کاملا درسته باگی ام ندیدم».
+
+**Hard rules that outlive this phase:**
+1. Work ONLY in `/root/Prim-android/.Rism-fresh` (never the old `/root/Prim-android` history). Verify `git status` clean + HEAD == remote before editing.
+2. Git identity: `ip-rez <319687702+ip-rez@users.noreply.github.com>` so Contributors stays only ip-rez.
+3. GitHub token: read at runtime from `/root/.github-token` (path only, never print). Push pattern: set-url with token → push → **immediately** restore `https://github.com/ip-rez/Rism.git`.
+4. **No local 3-ABI/full compile** (owner: «با این سی پی یو خیلی طول میکشه») — GitHub Actions compiles. Light local checks that ARE allowed: `cargo check -p prism-core -p prism-engine --tests` (fast, catches string/lifetime/import errors — it caught two CI failures before pushing), frontend `tsc` + `vitest`, and the one-target `cargo check -p prism-app --target aarch64-linux-android` with `CARGO_HOME=/root/Prim-android/.rism-tmp/cargo-home` + NDK `CC_*` env (see below). The plain host `prism-app` check is impossible (needs `binaries/prism-native-host-*`).
+5. **Release policy**: CI never publishes unless repo variable `RELEASE_ON_PUSH == "true"`. Review/phone-test builds = artifacts only. A main/final build is an explicit act.
+6. **No soak, no smoke** — neither name may return; `streamCommands.test.ts` locks the one-job CI contract.
+7. **ONE CI build per phase** (owner's standing rule): batch all fixes + tests, push once; if red, diagnose from the CI log, fix locally, get the owner's go before the next push. A single-char typo cost two extra runs here — run `cargo check -p prism-core -p prism-engine --tests` before EVERY push.
+8. `tools.bash` stays banned; no loops; two identical failures = stop and report. GLM fallback plan: if quota hits, the session switches to GLM-5.3-Flash — continue in place, never restart.
+
+**Android build env (for the allowed one-target check):**
+```
+export CARGO_HOME=/root/Prim-android/.rism-tmp/cargo-home   # writable copy (~/.cargo/registry is read-only)
+export PATH=/root/.cargo/bin:$PATH
+B=/opt/android-ndk-r27b/toolchains/llvm/prebuilt/linux-x86_64/bin
+export CC_aarch64_linux_android=$B/aarch64-linux-android24-clang        CXX_aarch64_linux_android=$B/aarch64-linux-android24-clang++        AR_aarch64_linux_android=$B/llvm-ar
+```
+
+**Phase 11 invariants (do not regress — owner-verified):**
+- HLS/DASH with separate audio → ONE muxed MP4 (in-engine `mp4mux.rs`, no ffmpeg on Android), named from the manifest's folder (`angel-one-hls.m3u8` → `angel-one-hls.mp4`), category Video; split audio without a muxer is an honest error, never loose files.
+- Torrent output filed by real file type (`manager/torrent_sort.rs`), subtitles embedded into MP4 videos, no torrent-named folder; MKV keeps subs beside it with a note.
+- Updater: ETag-cached check (≤1/day auto + manual Settings row), build-number-aware version compare, ABI-exact APK, only `github.com/ip-rez/Rism` assets, size+sha256+package+signing verified before install, JIT permission, cancel-safe generation counter; found updates survive restarts (`Cache.last_found`).
+- `confirm_capture` must not drop the picked HLS variant (fixed in Phase 11; keep it so).
+
+**Candidate next work** (owner picks): publish a real release when ready (set `RELEASE_ON_PUSH=true`) so the updater's next-version path can be proven end-to-end; then whatever feature the owner names next.
 
 ### Emergency Launch Crash Fix (bugfix5, post-run 54)
 - **Exact root cause**: `app/src-tauri/gen/android/app/src/main/res/drawable/splash_background.xml:30` referenced `<bitmap android:src="@mipmap/ic_launcher" />` inside `<layer-list>`. On Android 8.0+ (API 26+, including POCO X6 Pro Android 16 / HyperOS 3), `@mipmap/ic_launcher` resolves to `res/mipmap-anydpi-v26/ic_launcher.xml` (`<adaptive-icon>`). Android's `BitmapDrawable.inflate()` strictly requires a bitmap or `<vector>` drawable and immediately throws `InflateException` / `Resources$NotFoundException` before `MainActivity.onCreate()` executes.
