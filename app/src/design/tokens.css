@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Prism — Design Tokens
+   Rism — Design Tokens
    --------------------------------------------------------------------------
    Single source of truth for colour, type, spacing, radii, elevation, glass
    materials and motion. Import once, before base.css:
@@ -10,10 +10,10 @@
 
    Theme & accent are selected with attributes on <html>:
 
-     <html data-theme="dark" data-accent="prism" data-density="comfortable">
+     <html data-theme="dark" data-accent="rism" data-density="comfortable">
 
      data-theme    dark | light                     (required; dark is default)
-     data-accent   prism | cyan | emerald | amber | rose | graphite
+     data-accent   rism | cyan | emerald | amber | rose | graphite
      data-density  comfortable | compact            (table row heights)
 
    Glass can be disabled with  <html class="no-blur">  (user setting, weak GPU,
@@ -170,7 +170,7 @@
   --blur-xl: 64px;   /* floating mini window over arbitrary desktops        */
   --glass-saturate: 170%;
 
-  /* ---- Prism spectrum ----------------------------------------------------
+  /* ---- Rism spectrum ----------------------------------------------------
      The brand signature: one beam split into many. Used for connection /
      segment bars (connection n → --spectrum-n), the logo, and celebratory
      moments. NOT for generic UI chrome.                                    */
@@ -182,7 +182,7 @@
   --spectrum-6: #7ad66a; /* green   */
   --spectrum-7: #f2c14e; /* amber   */
   --spectrum-8: #ff7f8f; /* rose    */
-  --gradient-prism: linear-gradient(90deg, #8b7bff 0%, #5d93ff 30%, #2fcbe6 58%, #7ad66a 80%, #f2c14e 100%);
+  --gradient-rism: linear-gradient(90deg, #8b7bff 0%, #5d93ff 30%, #2fcbe6 58%, #7ad66a 80%, #f2c14e 100%);
   --gradient-beam: linear-gradient(90deg, rgb(255 255 255 / 0) 0%, rgb(255 255 255 / 0.9) 100%);
 }
 
@@ -421,14 +421,14 @@
      --accent-glow     soft halo for focus rings and active progress
    -------------------------------------------------------------------------- */
 
-/* Prism (signature violet-blue) — default */
+/* Rism (signature violet-blue) — default */
 :root,
-[data-accent="prism"] {
+[data-accent="rism"] {
   --accent: #8e8cff; --accent-rgb: 124 120 255;
   --accent-solid: #6461f2; --accent-solid-hover: #6f6cf8; --accent-contrast: #ffffff;
   --accent-2: #5fb4ff; /* secondary stop for accent gradients */
 }
-[data-theme="light"][data-accent="prism"],
+[data-theme="light"][data-accent="rism"],
 [data-theme="light"]:not([data-accent]) {
   --accent: #4f4be0; --accent-rgb: 86 83 234;
   --accent-solid: #5653ea; --accent-solid-hover: #4a47dc; --accent-contrast: #ffffff;

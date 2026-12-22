@@ -41,7 +41,7 @@ body.is-resizing-v * {
 code { font-family: var(--font-mono); font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: var(--control-bg); }
 .linklike { display: inline-flex; align-items: center; gap: 4px; color: inherit; font: inherit; }
 .linklike:hover { color: var(--text-primary); }
-.prism-text { background: var(--gradient-prism); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rism-text { background: var(--gradient-rism); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 .brand-tile {
   display: inline-grid;
@@ -167,10 +167,10 @@ button.input:focus-visible { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3p
 
 /* ---- secondary window frame -------------------------------------------------- */
 /* With the system's title bar (#236) its frame has the corners and the caption buttons. The
-   mini window and the drop zone keep Prism's frame. */
+   mini window and the drop zone keep Rism's frame. */
 html.system-frame:not([data-window="mini"], [data-window="dropzone"]) .caption { display: none; }
 html.system-frame:not([data-window="mini"], [data-window="dropzone"]) .wframe { border-radius: 0; }
-/* The system's title bar already names the window: Prism's own row goes, or keeps only its buttons. */
+/* The system's title bar already names the window: Rism's own row goes, or keeps only its buttons. */
 html.system-frame:not([data-window="mini"], [data-window="dropzone"]) .wtitle:not(.wtitle--actions) { display: none; }
 html.system-frame:not([data-window="mini"], [data-window="dropzone"]) .wtitle--actions > :not(button, .caption) { visibility: hidden; }
 .wframe {
@@ -269,7 +269,7 @@ html.system-frame:not([data-window="mini"], [data-window="dropzone"]) .wtitle--a
   background: conic-gradient(from 200deg, var(--spectrum-1), var(--spectrum-3), var(--spectrum-4), var(--spectrum-6), var(--spectrum-7), var(--spectrum-8), var(--spectrum-1));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
 }
-.burst > span { position: relative; z-index: 1; width: 61px; height: 61px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-overlay); color: var(--success); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1); animation: prism-pop-in var(--dur-slower) var(--ease-spring) both; }
+.burst > span { position: relative; z-index: 1; width: 61px; height: 61px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-overlay); color: var(--success); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1); animation: rism-pop-in var(--dur-slower) var(--ease-spring) both; }
 
 /* ---- main window shape ------------------------------------------------------
    The main window is undecorated and transparent: it paints its own rounded shell

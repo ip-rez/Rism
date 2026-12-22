@@ -1,0 +1,763 @@
+//! The in-app updater's decisions, pure and testable: which release is newer, which APK is
+//! this device's, and which addresses may be downloaded from. The network, the package
+//! check and the installer live in the app shell; this is the part that must be right.
+
+use std::cmp::Ordering;
+
+/// The repository releases are read from. Never another one.
+pub const RELEASES_API: &str = "https://api.github.com/repos/ip-rez/Rism/releases/latest";
+/// The only hosts an update may be downloaded from.
+pub const ALLOWED_HOSTS: &[&str] = &["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"];
+
+/// A release as the GitHub API describes it (the fields the updater reads).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct Release {
+    pub tag_name: String,
+    pub name: Option<String>,
+    pub body: Option<String>,
+    pub published_at: Option<String>,
+    pub draft: Option<bool>,
+    pub prerelease: Option<bool>,
+    pub assets: Vec<Asset>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct Asset {
+    pub name: String,
+    pub size: u64,
+    pub browser_download_url: String,
+    pub digest: Option<String>,
+}
+
+/// Which build a device runs, as Android names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Abi {
+    Arm64,
+    ArmV7,
+    X86_64,
+}
+
+impl Abi {
+    /// `Build.SUPPORTED_ABIS[0]`, as the shell reports it.
+    pub fn from_android(s: &str) -> Option<Self> {
+        match s {
+            "arm64-v8a" => Some(Abi::Arm64),
+            "armeabi-v7a" | "armeabi" => Some(Abi::ArmV7),
+            "x86_64" | "x86" => Some(Abi::X86_64),
+            _ => None,
+        }
+    }
+
+    /// The ABI as the release's asset names carry it. The workflow names this beta line's
+    /// files `Rism-0.1-beta-arm64-v8a.apk`, so the full Android token is the matcher; the
+    /// legacy line's `-arm64-` shape still matches through [`Abi::android_token`]'s arm64-v8a
+    /// alternative in `is_allowed_asset`.
+    pub fn asset_token(self) -> &'static str {
+        match self {
+            Abi::Arm64 => "arm64-v8a",
+            Abi::ArmV7 => "armeabi-v7a",
+            Abi::X86_64 => "x86_64",
+        }
+    }
+
+    /// The ABI as Android names it (`Build.SUPPORTED_ABIS`).
+    pub fn android_token(self) -> &'static str {
+        match self {
+            Abi::Arm64 => "arm64-v8a",
+            Abi::ArmV7 => "armeabi-v7a",
+            Abi::X86_64 => "x86_64",
+        }
+    }
+}
+
+/// A version. Two shapes exist in this product's history:
+///
+/// * the legacy line `1.3.4-android.87` → core `[1, 3, 4]`, channel `android`, build `[87]`;
+/// * the beta line `0.1.0-beta.1` / display `0.1-beta` / `0.1-beta.2` → core `[0, 1, 0]`,
+///   channel `beta`, build `[1]` / `[]` / `[2]`.
+///
+/// The channels are ranked so an upgrade never walks backwards across lines: a beta is
+/// newer than anything of the legacy `android` line (which ended at `1.3.4-android.87`),
+/// a final (no channel) release outranks a beta of the same core numbers. Within a channel
+/// the core numbers decide (zero-padded, so `0.1.10` > `0.1.9`), then the build numbers
+/// (`android.100` > `android.99`; `0.1-beta.2` > `0.1-beta`). Unparseable input parses as
+/// nothing, and `None` never compares as an update.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Version {
+    pub numbers: Vec<u64>,
+    pub channel: Channel,
+    pub build: Vec<u64>,
+}
+
+/// The release line a version belongs to, ranked by recency of the product's history.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Channel {
+    /// The old `x.y.z-android.N` line: ranked lowest so beta.1 outranks it and no legacy
+    /// release can ever be offered as an "update" to a beta install.
+    LegacyAndroid,
+    /// The `0.1.0-beta.N` line (`0.1-beta` for the first one, whose counter is implicit).
+    Beta,
+    /// A final release (no pre-release segment): outranks a beta of the same core numbers.
+    Final,
+}
+
+impl Version {
+    pub fn parse(s: &str) -> Option<Self> {
+        let s = s.trim().trim_start_matches('v');
+        if s.is_empty() {
+            return None;
+        }
+        // Split the core numbers off the rest: `1.3.4-android.87`, `0.1.0-beta.1`, `0.1-beta`.
+        let (core, rest) = s.split_once('-').unwrap_or((s, ""));
+        let mut numbers: Vec<u64> = core
+            .split('.')
+            .map(|p| p.parse::<u64>().ok())
+            .collect::<Option<_>>()?;
+        if numbers.is_empty() {
+            return None;
+        }
+        // The rest is `-<channel>.<build...>` when a channel is named.
+        let (channel, mut build) = match rest.split_once('.') {
+            Some((name, builds)) => {
+                let channel = match name {
+                    "android" => Channel::LegacyAndroid,
+                    "beta" => Channel::Beta,
+                    _ => return None,
+                };
+                let build: Vec<u64> = builds
+                    .split('.')
+                    .map(|p| p.parse::<u64>().ok())
+                    .collect::<Option<Vec<u64>>>()?;
+                (channel, build)
+            }
+            // `1.3.4-android` (no build number) or a bare final version (`1.0`).
+            None => match rest {
+                "android" => (Channel::LegacyAndroid, Vec::new()),
+                "beta" => (Channel::Beta, Vec::new()),
+                "" => (Channel::Final, Vec::new()),
+                _ => return None,
+            },
+        };
+        // Normalize so one release's display and SemVer forms are the same version:
+        // a missing patch number is 0 (`0.1-beta` = `0.1.0-beta`), and the first beta's
+        // implicit counter is 1 (`0.1-beta` = `0.1.0-beta.1`).
+        if numbers.len() < 3 {
+            numbers.resize(3, 0);
+        }
+        if channel == Channel::Beta && build.is_empty() {
+            build.push(1);
+        }
+        Some(Version { numbers, channel, build })
+    }
+}
+
+impl PartialOrd for Version {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Version {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // The release line decides first: beta outranks the ended legacy line, a final
+        // release outranks a beta. Everything else is numbers.
+        if self.channel != other.channel {
+            return self.channel.cmp(&other.channel);
+        }
+        let n = self.numbers.len().max(other.numbers.len());
+        for i in 0..n {
+            // A version that stops early is the lower: 1.3 < 1.3.1.
+            let a = self.numbers.get(i).copied();
+            let b = other.numbers.get(i).copied();
+            match (a, b) {
+                (Some(x), Some(y)) if x != y => return x.cmp(&y),
+                (Some(_), None) => return Ordering::Greater,
+                (None, Some(_)) => return Ordering::Less,
+                _ => {}
+            }
+        }
+        // Same core numbers: the build number decides (a later build of the same release is
+        // newer). One without a build number is the release itself, i.e. older.
+        let m = self.build.len().max(other.build.len());
+        for i in 0..m {
+            let a = self.build.get(i).copied();
+            let b = other.build.get(i).copied();
+            match (a, b) {
+                (Some(x), Some(y)) if x != y => return x.cmp(&y),
+                (Some(_), None) => return Ordering::Greater,
+                (None, Some(_)) => return Ordering::Less,
+                _ => {}
+            }
+        }
+        Ordering::Equal
+    }
+}
+
+/// The asset this device should install from `release`, if it carries one: an APK whose name
+/// names this ABI, not a draft or a prerelease. `None` when there is nothing for this device.
+pub fn pick_asset(release: &Release, abi: Abi) -> Option<&Asset> {
+    if release.draft.unwrap_or(false) || release.prerelease.unwrap_or(false) {
+        return None;
+    }
+    release
+        .assets
+        .iter()
+        .find(|a| is_allowed_asset(a, abi))
+}
+
+fn is_allowed_asset(a: &Asset, abi: Abi) -> bool {
+    let name = a.name.to_ascii_lowercase();
+    // The tokens release assets have carried: the beta line names files with the full
+    // Android token (`-arm64-v8a-`), the legacy line with the short one (`-arm64-`).
+    // `arm64` never matches `armeabi-v7a`, and the other way round.
+    let mut tokens = vec![format!("-{}-", abi.asset_token()), format!("-{}-", abi.android_token())];
+    if abi == Abi::Arm64 {
+        tokens.push("-arm64-".to_string());
+    }
+    let names_abi = tokens.iter().any(|t| name.contains(t.as_str()));
+    name.ends_with(".apk") && names_abi && allowed_url(&a.browser_download_url)
+}
+
+/// Whether an update may be downloaded from `url`: HTTPS, and a host of the project's own
+/// release storage. Anything else (another repository, another owner, plain HTTP) is refused,
+/// whatever the API said.
+pub fn allowed_url(url: &str) -> bool {
+    let Ok(u) = url::Url::parse(url) else {
+        return false;
+    };
+    if u.scheme() != "https" {
+        return false;
+    }
+    let Some(host) = u.host_str() else {
+        return false;
+    };
+    let host = host.to_ascii_lowercase();
+    if host == "github.com" {
+        // Only this repository's releases.
+        return u.path().starts_with("/ip-rez/Rism/releases/download/");
+    }
+    ALLOWED_HOSTS.contains(&host.as_str())
+}
+
+/// A newer release, with the APK for this device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Update {
+    pub version: String,
+    pub notes: String,
+    pub published_at: Option<String>,
+    pub asset: Asset,
+}
+
+pub fn find_update(release: &Release, current: &str, abi: Abi) -> Option<Update> {
+    let latest = Version::parse(&release.tag_name)?;
+    let mine = Version::parse(current)?;
+    if latest <= mine {
+        return None;
+    }
+    let asset = pick_asset(release, abi)?;
+    Some(Update {
+        version: release.tag_name.trim_start_matches('v').to_string(),
+        notes: release.body.clone().unwrap_or_default(),
+        published_at: release.published_at.clone(),
+        asset: asset.clone(),
+    })
+}
+
+/// The bytes a size claim says: GitHub gives `digest: "sha256:<hex>"` on newer assets.
+pub fn expected_sha256(asset: &Asset) -> Option<String> {
+    asset
+        .digest
+        .as_deref()
+        .and_then(|d| d.strip_prefix("sha256:"))
+        .map(str::to_ascii_lowercase)
+        .filter(|h| h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+// ---- checking and downloading -----------------------------------------------------------------
+
+/// What a check found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Check {
+    /// The device has the newest version.
+    UpToDate,
+    /// A newer release, with an APK for this device.
+    Update(Box<Update>),
+    /// The check could not be made (offline, filtered, rate-limited). Quiet for an automatic
+    /// check; shown, with a way forward, for one the user asked for.
+    Unavailable(String),
+}
+
+/// The last check's answer, kept between launches: the `ETag` makes GitHub answer `304` for an
+/// unchanged release without spending a request of the rate limit.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Cache {
+    pub etag: Option<String>,
+    pub checked_at_ms: Option<u64>,
+    /// The update the last check found, if it did: one the app died before the user acted on
+    /// is offered again at the next start (a `304` re-emits it, too).
+    #[serde(default)]
+    pub last_found: Option<StoredUpdate>,
+}
+
+/// An update the cache remembers between starts: enough to offer it again (and to download
+/// it again) without another API request.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StoredUpdate {
+    pub version: String,
+    pub name: String,
+    pub size: u64,
+    pub url: String,
+    pub digest: Option<String>,
+}
+
+impl StoredUpdate {
+    pub fn of(version: String, asset: &Asset) -> Self {
+        Self {
+            version,
+            name: asset.name.clone(),
+            size: asset.size,
+            url: asset.browser_download_url.clone(),
+            digest: asset.digest.clone(),
+        }
+    }
+
+    /// Whether this remembered update is still newer than `current`.
+    pub fn still_newer_than(&self, current: &str) -> bool {
+        match (Version::parse(&self.version), Version::parse(current)) {
+            (Some(a), Some(b)) => a > b,
+            _ => false,
+        }
+    }
+
+    /// The update again, as a check found it.
+    pub fn to_update(&self) -> Update {
+        Update {
+            version: self.version.clone(),
+            notes: String::new(),
+            published_at: None,
+            asset: Asset {
+                name: self.name.clone(),
+                size: self.size,
+                browser_download_url: self.url.clone(),
+                digest: self.digest.clone(),
+            },
+        }
+    }
+}
+
+/// How long an automatic check's answer stands: at most one check a day.
+pub const AUTO_CHECK_EVERY_MS: u64 = 24 * 60 * 60 * 1000;
+
+/// Whether an automatic check is due (`now` in ms since the epoch).
+pub fn auto_check_due(cache: &Cache, now_ms: u64) -> bool {
+    match cache.checked_at_ms {
+        Some(at) => now_ms.saturating_sub(at) >= AUTO_CHECK_EVERY_MS,
+        None => true,
+    }
+}
+
+/// Asks GitHub for the latest release. `client` is the app's own (its TLS, its proxy).
+pub async fn check(
+    client: &reqwest::Client,
+    cache: &Cache,
+    current: &str,
+    abi: Abi,
+) -> (Check, Cache) {
+    let mut req = client
+        .get(RELEASES_API)
+        .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+        .header(reqwest::header::USER_AGENT, "Rism-Android-Updater");
+    if let Some(etag) = &cache.etag {
+        req = req.header(reqwest::header::IF_NONE_MATCH, etag);
+    }
+    let mut fresh = Cache::default();
+    let resp = match req.send().await {
+        Ok(r) => r,
+        Err(e) => return (Check::Unavailable(describe(&e)), cache.clone()),
+    };
+    let etag = resp
+        .headers()
+        .get(reqwest::header::ETAG)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    if resp.status() == reqwest::StatusCode::NOT_MODIFIED {
+        // The release is the one seen before, and it was no update then (or the user would
+        // have it): nothing new.
+        fresh = Cache {
+            etag: etag.or_else(|| cache.etag.clone()),
+            checked_at_ms: Some(now_ms()),
+            last_found: cache.last_found.clone(),
+        };
+        // An update found before (the app died first, or the user put it off) stands.
+        return match cache.last_found.as_ref() {
+            Some(found) if found.still_newer_than(current) => {
+                (Check::Update(Box::new(found.to_update())), fresh)
+            }
+            _ => (Check::UpToDate, fresh),
+        };
+    }
+    if resp.status() == reqwest::StatusCode::FORBIDDEN || resp.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        // GitHub's rate limit for anonymous callers: an hour, then it lifts. Say nothing
+        // about updates until then rather than "up to date".
+        return (Check::Unavailable("rate limited".into()), cache.clone());
+    }
+    if !resp.status().is_success() {
+        return (Check::Unavailable(format!("HTTP {}", resp.status())), cache.clone());
+    }
+    let release: Release = match resp.json().await {
+        Ok(r) => r,
+        Err(e) => return (Check::Unavailable(describe(&e)), cache.clone()),
+    };
+    fresh = Cache { etag, checked_at_ms: Some(now_ms()), last_found: None };
+    match find_update(&release, current, abi) {
+        Some(u) => {
+            fresh.last_found = Some(StoredUpdate::of(u.version.clone(), &u.asset));
+            (Check::Update(Box::new(u)), fresh)
+        }
+        None => (Check::UpToDate, fresh),
+    }
+}
+
+/// [`download`] for the tests: with the host the local stand-in server runs on.
+pub async fn download_for_test(
+    client: &reqwest::Client,
+    update: &Update,
+    dest: &std::path::Path,
+    on_progress: Progress,
+) -> Result<std::path::PathBuf, String> {
+    let host = reqwest::Url::parse(&update.asset.browser_download_url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_default();
+    let extra: Vec<&str> = vec![host.as_str()];
+    download_allowed_from(client, update, dest, on_progress, &extra).await
+}
+
+/// A network failure in words a person can act on.
+fn describe(e: &reqwest::Error) -> String {
+    if e.is_timeout() {
+        "timed out".into()
+    } else if e.is_connect() {
+        "no connection".into()
+    } else {
+        e.to_string()
+    }
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Downloads the update's APK to `dest` (a `.part` beside it, renamed when whole), reporting
+/// progress through `on_progress(downloaded, total)`. Verifies the size, and the sha256 when
+/// the release gives one, before the file is left in place: a tampered or truncated download
+/// is refused, never installed.
+pub type Progress = Box<dyn FnMut(u64, u64) + Send>;
+
+pub async fn download(
+    client: &reqwest::Client,
+    update: &Update,
+    dest: &std::path::Path,
+    on_progress: Progress,
+) -> Result<std::path::PathBuf, String> {
+    download_allowed_from(client, update, dest, on_progress, &[]).await
+}
+
+/// [`download`] with extra hosts the caller may take the APK from: none but the project's
+/// release storage, except in tests that stand in for it with a local server.
+pub async fn download_allowed_from(
+    client: &reqwest::Client,
+    update: &Update,
+    dest: &std::path::Path,
+    mut on_progress: Progress,
+    extra_hosts: &[&str],
+) -> Result<std::path::PathBuf, String> {
+    let trust = |url: &str| allowed_url(url) || extra_hosts.iter().any(|h| url.contains(&format!("://{h}/")) || url.contains(&format!("://{h}:")));
+    if !trust(&update.asset.browser_download_url) {
+        return Err("the update's address is not one Rism downloads from".into());
+    }
+    use tokio::io::AsyncWriteExt;
+    let mut part = dest.as_os_str().to_os_string();
+    part.push(".part");
+    let part = std::path::PathBuf::from(part);
+    let mut resp = client
+        .get(&update.asset.browser_download_url)
+        .header(reqwest::header::USER_AGENT, "Rism-Android-Updater")
+        .send()
+        .await
+        .map_err(|e| format!("could not reach the update: {}", describe(&e)))?;
+    // A redirect leaves github.com for its release storage: follow only to the allowed hosts.
+    if !trust(resp.url().as_str()) {
+        return Err(format!("the update came from an unexpected address: {}", resp.url()));
+    }
+    if !resp.status().is_success() {
+        return Err(format!("the update could not be downloaded (HTTP {})", resp.status()));
+    }
+    // What the download must add up to: the size the release declares (the API's), and else
+    // what the server says. A declared size wins: a server that answers with less, and says
+    // so, still gave less than the release.
+    let total = (update.asset.size > 0)
+        .then_some(update.asset.size)
+        .or(resp.content_length());
+    let mut file = tokio::fs::File::create(&part)
+        .await
+        .map_err(|e| format!("could not write the update: {e}"))?;
+    let mut downloaded: u64 = 0;
+    let mut hasher = Sha256::new();
+    loop {
+        let bytes = match reqwest::Response::chunk(&mut resp).await {
+            Ok(Some(b)) => b,
+            Ok(None) => break,
+            Err(e) => {
+                drop(file);
+                let _ = tokio::fs::remove_file(&part).await;
+                return Err(format!("the download stopped: {}", describe(&e)));
+            }
+        };
+        hasher.update(&bytes);
+        file.write_all(&bytes)
+            .await
+            .map_err(|e| format!("could not write the update: {e}"))?;
+        downloaded += bytes.len() as u64;
+        on_progress(downloaded, total.unwrap_or(0));
+    }
+    file.flush().await.map_err(|e| format!("could not write the update: {e}"))?;
+    drop(file);
+    if let Some(t) = total
+        && downloaded != t
+    {
+        let _ = tokio::fs::remove_file(&part).await;
+        return Err(format!("the download is incomplete: {} of {} bytes", downloaded, t));
+    }
+    if let Some(want) = expected_sha256(&update.asset) {
+        let got = hex::encode(hasher.finalize());
+        if got != want {
+            let _ = tokio::fs::remove_file(&part).await;
+            return Err("the update's checksum does not match: it was not installed".into());
+        }
+    }
+    tokio::fs::rename(&part, dest).await.map_err(|e| format!("could not keep the update: {e}"))?;
+    Ok(dest.to_path_buf())
+}
+
+use sha2::{Digest, Sha256};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn release(tag: &str, assets: Vec<Asset>) -> Release {
+        Release {
+            tag_name: tag.into(),
+            name: None,
+            body: Some("## What's new\n- HLS fix".into()),
+            published_at: Some("2026-12-21T16:00:00Z".into()),
+            draft: Some(false),
+            prerelease: Some(false),
+            assets,
+        }
+    }
+
+    fn asset(name: &str, url: &str) -> Asset {
+        Asset { name: name.into(), size: 29_000_000, browser_download_url: url.into(), digest: None }
+    }
+
+    const URL: &str = "https://github.com/ip-rez/Rism/releases/download/v1.3.4-android.88/Rism-v1.3.4-android.88-arm64-release.apk";
+
+    #[test]
+    fn versions_compare_by_number_not_text() {
+        let v = |s: &str| Version::parse(s).unwrap();
+        assert!(v("1.3.10") > v("1.3.9"), "10 > 9 as numbers");
+        assert!(v("1.3.4-android.100") > v("1.3.4-android.99"));
+        assert!(v("1.3.4-android.87") > v("1.3.4-android.86"), "a later build is newer");
+        assert!(v("1.4.0") > v("1.3.9-android.200"), "the version outranks the build");
+        assert!(v("1.3") < v("1.3.1"));
+        assert_eq!(v("v1.3.4-android.87"), v("1.3.4-android.87"), "a leading v is nothing");
+        assert!(Version::parse("").is_none() && Version::parse("x.y").is_none());
+    }
+
+    #[test]
+    fn the_beta_line_outranks_the_ended_legacy_line() {
+        let v = |s: &str| Version::parse(s).unwrap();
+        // The phase's core guarantee: the first beta is newer than the last legacy release.
+        assert!(v("0.1.0-beta.1") > v("1.3.4-android.87"));
+        assert!(v("0.1-beta") > v("1.3.4-android.87"), "the display form parses the same");
+        assert_eq!(v("0.1-beta"), v("0.1.0-beta.1"), "display and SemVer of one release are equal");
+        // Betas grow along their own line, counter implicit on the first.
+        assert!(v("0.1-beta.2") > v("0.1-beta"));
+        assert!(v("0.1.0-beta.2") > v("0.1.0-beta.1"));
+        assert!(v("0.1-beta.10") > v("0.1-beta.9"), "10 > 9 as numbers, not text");
+        // The same beta is never an update; a legacy release is never a downgrade offer.
+        assert_eq!(v("0.1-beta"), v("0.1-beta"));
+        assert!(v("1.3.4-android.88") < v("0.1-beta"), "no legacy release can follow a beta");
+        // A final release outranks a beta of the same core numbers.
+        assert!(v("0.1.0") > v("0.1.0-beta.9"));
+        // A named channel must be one we ship; anything else is unparseable.
+        assert!(Version::parse("0.1-nightly.1").is_none());
+        assert!(Version::parse("0.1-beta.x").is_none());
+    }
+
+    #[test]
+    fn the_devices_own_apk_is_picked() {
+        let r = release(
+            "v1.3.4-android.88",
+            vec![
+                asset("Rism-v1.3.4-android.88-arm64-release.apk", URL),
+                asset(
+                    "Rism-v1.3.4-android.88-armeabi-v7a-release.apk",
+                    "https://github.com/ip-rez/Rism/releases/download/v1.3.4-android.88/Rism-v1.3.4-android.88-armeabi-v7a-release.apk",
+                ),
+                asset(
+                    "Rism-v1.3.4-android.88-x86_64-release.apk",
+                    "https://github.com/ip-rez/Rism/releases/download/v1.3.4-android.88/Rism-v1.3.4-android.88-x86_64-release.apk",
+                ),
+                asset("Source code.zip", "https://github.com/ip-rez/Rism/archive/refs/tags/v1.3.4-android.88.zip"),
+            ],
+        );
+        assert!(pick_asset(&r, Abi::Arm64).unwrap().name.contains("-arm64-"));
+        assert!(pick_asset(&r, Abi::ArmV7).unwrap().name.contains("-armeabi-v7a-"));
+        assert!(pick_asset(&r, Abi::X86_64).unwrap().name.contains("-x86_64-"));
+    }
+
+    #[test]
+    fn an_arm64_device_never_gets_the_armeabi_apk() {
+        // "armeabi" is a substring of nothing here, but "arm64" must not match "armeabi".
+        let r = release(
+            "v1.3.4-android.88",
+            vec![asset(
+                "Rism-v1.3.4-android.88-armeabi-v7a-release.apk",
+                "https://github.com/ip-rez/Rism/releases/download/v/x-armeabi-v7a-release.apk",
+            )],
+        );
+        assert!(pick_asset(&r, Abi::Arm64).is_none(), "no arm64 APK in this release");
+    }
+
+    #[test]
+    fn no_update_for_the_same_or_an_older_version_no_downgrade() {
+        let r = release("v1.3.4-android.87", vec![asset("Rism-v1.3.4-android.87-arm64-release.apk", URL)]);
+        assert!(find_update(&r, "1.3.4-android.87", Abi::Arm64).is_none(), "the same version is no update");
+        assert!(find_update(&r, "1.3.4-android.88", Abi::Arm64).is_none(), "never a downgrade");
+        let newer = release("v1.3.4-android.88", vec![asset("Rism-v1.3.4-android.88-arm64-release.apk", URL)]);
+        let u = find_update(&newer, "1.3.4-android.87", Abi::Arm64).expect("an update");
+        assert_eq!(u.version, "1.3.4-android.88");
+        assert!(u.notes.contains("HLS fix"));
+        assert_eq!(u.published_at.as_deref(), Some("2026-12-21T16:00:00Z"));
+    }
+
+    #[test]
+    fn the_beta_release_is_the_update_for_a_legacy_install_and_never_the_other_way() {
+        let beta = release(
+            "v0.1.0-beta.1",
+            vec![
+                asset("Rism-0.1-beta-arm64-v8a.apk", "https://github.com/ip-rez/Rism/releases/download/v0.1.0-beta.1/Rism-0.1-beta-arm64-v8a.apk"),
+                asset("Rism-0.1-beta-armeabi-v7a.apk", "https://github.com/ip-rez/Rism/releases/download/v0.1.0-beta.1/Rism-0.1-beta-armeabi-v7a.apk"),
+                asset("Rism-0.1-beta-x86_64.apk", "https://github.com/ip-rez/Rism/releases/download/v0.1.0-beta.1/Rism-0.1-beta-x86_64.apk"),
+            ],
+        );
+        // A legacy install (the release still on phones today) is offered the beta.
+        let u = find_update(&beta, "1.3.4-android.87", Abi::Arm64).expect("beta offered to the legacy build");
+        assert_eq!(u.version, "0.1.0-beta.1");
+        assert!(u.asset.name.ends_with("-arm64-v8a.apk"));
+        assert_eq!(u.asset.size, 29_000_000);
+        // A beta install is up to date on it, and every later legacy release (none planned,
+        // but the rule must hold) is never offered as a downgrade.
+        assert!(find_update(&beta, "0.1-beta", Abi::Arm64).is_none(), "the same beta is no update");
+        assert!(find_update(&beta, "0.1.0-beta.1", Abi::Arm64).is_none());
+        let legacy_later = release("v1.3.4-android.99", vec![asset(
+            "Rism-v1.3.4-android.99-arm64-release.apk",
+            "https://github.com/ip-rez/Rism/releases/download/v1.3.4-android.99/Rism-v1.3.4-android.99-arm64-release.apk",
+        )]);
+        assert!(find_update(&legacy_later, "0.1-beta", Abi::Arm64).is_none(), "legacy line is never a downgrade offer");
+        // The next beta is offered to this beta, and only in the same direction.
+        let beta2 = release("v0.1.0-beta.2", vec![asset(
+            "Rism-0.1-beta.2-arm64-v8a.apk",
+            "https://github.com/ip-rez/Rism/releases/download/v0.1.0-beta.2/Rism-0.1-beta.2-arm64-v8a.apk",
+        )]);
+        assert!(find_update(&beta2, "0.1-beta", Abi::Arm64).is_some(), "beta.2 offered to beta.1");
+        assert!(find_update(&beta, "0.1-beta.2", Abi::Arm64).is_none(), "never beta.1 to a beta.2 install");
+    }
+
+    #[test]
+    fn drafts_prereleases_and_releases_without_this_abi_are_no_update() {
+        let mut r = release("v1.3.5-android.90", vec![asset("Rism-v1.3.5-android.90-arm64-release.apk", URL)]);
+        r.draft = Some(true);
+        assert!(find_update(&r, "1.3.4", Abi::Arm64).is_none());
+        r.draft = Some(false);
+        r.prerelease = Some(true);
+        assert!(find_update(&r, "1.3.4", Abi::Arm64).is_none());
+        r.prerelease = Some(false);
+        assert!(find_update(&r, "1.3.4", Abi::X86_64).is_none(), "no x86_64 build in it");
+    }
+
+    #[test]
+    fn only_the_projects_own_release_files_may_be_downloaded() {
+        assert!(allowed_url(URL));
+        assert!(allowed_url("https://objects.githubusercontent.com/anything/Rism.apk?token=x"));
+        assert!(allowed_url("https://release-assets.githubusercontent.com/x"));
+        // Another repository, another owner, a look-alike host, plain HTTP, a non-release path.
+        assert!(!allowed_url("https://github.com/evil/Rism/releases/download/v/x.apk"));
+        assert!(!allowed_url("https://github.com/ip-rez/Rism/blob/android-port/README.md"));
+        assert!(!allowed_url("http://github.com/ip-rez/Rism/releases/download/v/x.apk"));
+        assert!(!allowed_url("https://github.com.evil.net/ip-rez/Rism/releases/download/v/x.apk"));
+        assert!(!allowed_url("https://evil.net/x.apk"));
+        assert!(!allowed_url("not a url"));
+        // An asset that points elsewhere is never picked, whatever its name.
+        let r = release("v2.0.0", vec![asset("Rism-v2.0.0-arm64-release.apk", "https://evil.example/Rism.apk")]);
+        assert!(pick_asset(&r, Abi::Arm64).is_none());
+    }
+
+    #[test]
+    fn a_digest_is_read_when_it_is_a_sha256() {
+        let mut a = asset("x.apk", URL);
+        assert_eq!(expected_sha256(&a), None);
+        a.digest = Some(format!("sha256:{}", "ABCD".repeat(16)));
+        assert_eq!(expected_sha256(&a), Some("abcd".repeat(16)));
+        a.digest = Some("md5:abcd".into());
+        assert_eq!(expected_sha256(&a), None, "only sha256 counts");
+    }
+
+    #[test]
+    fn android_abi_names_map() {
+        assert_eq!(Abi::from_android("arm64-v8a"), Some(Abi::Arm64));
+        assert_eq!(Abi::from_android("armeabi-v7a"), Some(Abi::ArmV7));
+        assert_eq!(Abi::from_android("x86_64"), Some(Abi::X86_64));
+        assert_eq!(Abi::from_android("mips"), None);
+    }
+
+    #[test]
+    fn the_github_release_json_parses() {
+        let url = "https://github.com/ip-rez/Rism/releases/download/v1.3.4-android.87/Rism-v1.3.4-android.87-arm64-release.apk";
+        let json = serde_json::json!({
+            "tag_name": "v1.3.4-android.87",
+            "name": "Rism v1.3.4-android.87",
+            "body": "## Rism for Android (v1.3.4-android.87)\n- **arm64-v8a**: **28.1 MB**",
+            "published_at": "2026-12-21T10:00:00Z",
+            "draft": false,
+            "prerelease": false,
+            "assets": [{
+                "name": "Rism-v1.3.4-android.87-arm64-release.apk",
+                "size": 29_400_000,
+                "browser_download_url": url,
+                "digest": null
+            }]
+        });
+        let r: Release = serde_json::from_value(json).unwrap();
+        let u = find_update(&r, "1.3.4-android.86", Abi::Arm64).expect("an update");
+        assert_eq!(u.asset.browser_download_url, url);
+        assert_eq!(u.asset.size, 29_400_000);
+        assert!(u.notes.contains("28.1 MB"));
+    }
+
+    #[test]
+    fn an_automatic_check_runs_at_most_once_a_day() {
+        let cache = Cache::default();
+        assert!(auto_check_due(&cache, 1_000), "never checked: due");
+        let cache = Cache { etag: Some("W/\"abc\"".into()), checked_at_ms: Some(1_000_000), last_found: None };
+        assert!(!auto_check_due(&cache, 1_000_000 + 60_000), "a minute later: not due");
+        assert!(!auto_check_due(&cache, 1_000_000 + AUTO_CHECK_EVERY_MS - 1));
+        assert!(auto_check_due(&cache, 1_000_000 + AUTO_CHECK_EVERY_MS), "a day later: due");
+    }
+}

@@ -48,7 +48,7 @@ export const SECTIONS: Section[] = (
     { id: "advanced", label: tk("Advanced"), icon: "options" },
     { id: "shortcuts", label: tk("Keyboard shortcuts"), icon: "list" },
     { id: "statistics", label: tk("Statistics"), icon: "stats" },
-    { id: "about", label: tk("About Prism"), icon: "info" },
+    { id: "about", label: tk("About Rism"), icon: "info" },
   ] as Section[]
 ).filter((x) => !(x.id === "browser" && demoHost())); // the website's live demo has no browser to connect
 
@@ -189,14 +189,14 @@ function Group({ title, children }: { title?: string; children: ReactNode }) {
 }
 
 /**
- * A sound to play: Prism's (the built-in ones, or just "Prism's sound"), the user's own file
+ * A sound to play: Rism's (the built-in ones, or just "Rism's sound"), the user's own file
  * (shown by its name), or "Choose a file…" (#67). Picking one plays it; `onPick` gets the new
  * value and, for a newly chosen file, its path.
  */
 function SoundSelect({ label, kind, file, value, builtIn, onPick }: { label: string; kind: string; file: string; value: string; builtIn?: { value: string; label: string }[]; onPick: (v: string, file?: string) => void }) {
   const fileName = file.split(/[\\/]/).pop();
   const options = [
-    ...(builtIn ?? [{ value: "default", label: t("Prism's sound") }]),
+    ...(builtIn ?? [{ value: "default", label: t("Rism's sound") }]),
     ...(file ? [{ value: "custom", label: fileName ?? file }] : []),
     { value: "choose", label: t("Choose a file…") },
   ];
@@ -237,9 +237,9 @@ function SectionBody({ id, s }: { id: string; s: Settings }) {
       const noTray = s.general.hideTrayIcon;
       return (
         <>
-          <p className="lead">{t("How Prism starts and behaves in the background.")}</p>
+          <p className="lead">{t("How Rism starts and behaves in the background.")}</p>
           <Group title={t("Language")}>
-            <Row title={t("Language")} hint={t("Prism follows your system's language unless you pick one here")}>
+            <Row title={t("Language")} hint={t("Rism follows your system's language unless you pick one here")}>
               <Select
                 label={t("Language")}
                 value={s.general.language}
@@ -261,8 +261,8 @@ function SectionBody({ id, s }: { id: string; s: Settings }) {
             />
             <Toggle title={t("Start minimized")} value={s.general.startMinimized} onChange={(v) => save({ general: { startMinimized: v } })} />
             <Toggle
-              title={t("Continue downloads when Prism starts")}
-              hint={t("What was downloading or waiting in a queue when Prism closed starts again")}
+              title={t("Continue downloads when Rism starts")}
+              hint={t("What was downloading or waiting in a queue when Rism closed starts again")}
               value={s.downloads.continueOnStart ?? false}
               onChange={(v) => save({ downloads: { continueOnStart: v } })}
             />
@@ -279,23 +279,23 @@ function SectionBody({ id, s }: { id: string; s: Settings }) {
               />
             </Row>
             <Toggle
-              title={mac ? t("Close button keeps Prism in the menu bar") : t("Close button hides to the tray")}
+              title={mac ? t("Close button keeps Rism in the menu bar") : t("Close button hides to the tray")}
               hint={noTray ? t("Downloads keep running; quit with the power button in the toolbar") : mac ? t("Downloads keep running; quit from the menu bar icon") : t("Downloads keep running; quit from the tray menu")}
               value={s.general.closeToTray}
               onChange={(v) => save({ general: { closeToTray: v } })}
             />
             <Toggle
               title={mac ? t("Hide the menu bar icon") : t("Hide the tray icon")}
-              hint={mac ? t("No menu bar icon; start Prism again to open its window.") : t("No tray icon; start Prism again to open its window.")}
+              hint={mac ? t("No menu bar icon; start Rism again to open its window.") : t("No tray icon; start Rism again to open its window.")}
               value={s.general.hideTrayIcon}
               onChange={(v) => save({ general: { hideTrayIcon: v } })}
             />
             {mac && (
-              <Toggle title={t("Hide the Dock icon")} hint={t("While Prism waits in the menu bar. The icon is back while its window is open")} value={s.general.hideDockIcon} onChange={(v) => save({ general: { hideDockIcon: v } })} />
+              <Toggle title={t("Hide the Dock icon")} hint={t("While Rism waits in the menu bar. The icon is back while its window is open")} value={s.general.hideDockIcon} onChange={(v) => save({ general: { hideDockIcon: v } })} />
             )}
           </Group>
           <Group title={t("Updates")}>
-            <Toggle title={t("Check for updates automatically")} hint={t("Prism asks before installing; it restarts by itself and your downloads continue")} value={s.general.checkUpdates} onChange={(v) => save({ general: { checkUpdates: v } })} />
+            <Toggle title={t("Check for updates automatically")} hint={t("Rism asks before installing; it restarts by itself and your downloads continue")} value={s.general.checkUpdates} onChange={(v) => save({ general: { checkUpdates: v } })} />
           </Group>
           <Group title={t("Windows")}>
             <Toggle title={t("Show the Download File dialog")} hint={t("Off = new downloads start immediately with default settings")} value={s.general.showCaptureDialog} onChange={(v) => save({ general: { showCaptureDialog: v } })} />
@@ -377,7 +377,7 @@ function SectionBody({ id, s }: { id: string; s: Settings }) {
             </Row>
           </Group>
           <Group title={t("Engine")}>
-            <Row title={t("Connections per download")} hint={t("Prism splits files into this many segments (work-stealing keeps all busy)")}>
+            <Row title={t("Connections per download")} hint={t("Rism splits files into this many segments (work-stealing keeps all busy)")}>
               <NumberField value={s.downloads.defaultConnections} min={1} max={s.downloads.maxConnections} label={t("Connections per download")} onCommit={(v) => save({ downloads: { defaultConnections: v } })} width={90} />
             </Row>
             <Row title={t("Maximum connections")}>
@@ -418,7 +418,7 @@ function SectionBody({ id, s }: { id: string; s: Settings }) {
           <Row title={t("Read timeout")}>
             <NumberField value={s.connection.readTimeoutSecs} min={1} max={600} suffix="s" label={t("Read timeout")} onCommit={(v) => save({ connection: { readTimeoutSecs: v } })} width={90} />
           </Row>
-          <Row title={t("Connections per server")} hint={t("0 = no limit; Prism also learns limits servers enforce")}>
+          <Row title={t("Connections per server")} hint={t("0 = no limit; Rism also learns limits servers enforce")}>
             <NumberField value={s.connection.maxConnectionsPerHost} min={0} max={64} label={t("Connections per server")} onCommit={(v) => save({ connection: { maxConnectionsPerHost: v } })} width={90} />
           </Row>
           <Row title={t("User agent")} hint={t("Empty = a current Chrome user agent")}>
@@ -545,7 +545,7 @@ function SectionBody({ id, s }: { id: string; s: Settings }) {
       return (
         <>
           <Group title={t("Notifications")}>
-            <Toggle title={t("System notifications")} hint={t("When downloads finish or fail while Prism is in the background")} value={s.general.notifications} onChange={(v) => save({ general: { notifications: v } })} />
+            <Toggle title={t("System notifications")} hint={t("When downloads finish or fail while Rism is in the background")} value={s.general.notifications} onChange={(v) => save({ general: { notifications: v } })} />
           </Group>
           <Group title={t("Sounds")}>
             <Toggle title={t("Play sounds")} value={s.sounds.enabled} onChange={(v) => save({ sounds: { enabled: v } })} />
@@ -666,7 +666,7 @@ function SecondaryDownloadSetting({ preference }: { preference?: Settings["downl
 // ---- sections with more logic -------------------------------------------------------
 
 const ACCENTS = [
-  ["prism", "Prism", "#6461f2", "#5653ea"],
+  ["rism", "Rism", "#6461f2", "#5653ea"],
   ["cyan", tk("Cyan"), "#36c5e6", "#0b7fa0"],
   ["emerald", tk("Emerald"), "#2fc489", "#087f53"],
   ["amber", tk("Amber"), "#f2b54a", "#a86200"],
@@ -762,7 +762,7 @@ const COMPACT_BUTTON_FROM = "1.2.14";
 
 /**
  * The button the browser extension puts on videos (#215): the "Download" pill or a small round
- * Prism icon. An older extension doesn't know the small one, so it waits for the extension's
+ * Rism icon. An older extension doesn't know the small one, so it waits for the extension's
  * next update.
  */
 function VideoButtonLook({ s }: { s: Settings }) {
@@ -772,7 +772,7 @@ function VideoButtonLook({ s }: { s: Settings }) {
   const style = s.capture.videoButtonStyle === "compact" ? "compact" : "full";
   const cards = [
     ["full", t("Download button")],
-    ["compact", t("Small Prism icon")],
+    ["compact", t("Small Rism icon")],
   ] as const;
   return (
     <Group title={t("Button on videos")}>
@@ -814,7 +814,7 @@ function VideoButtonLook({ s }: { s: Settings }) {
 function Appearance({ s }: { s: Settings }) {
   const light = document.documentElement.dataset.theme === "light";
   // The custom accent starts from the preset in use, so picking "Custom" changes nothing yet.
-  const preset = ACCENTS.find(([id]) => id === (s.appearance.accent || "prism")) ?? ACCENTS[0];
+  const preset = ACCENTS.find(([id]) => id === (s.appearance.accent || "rism")) ?? ACCENTS[0];
   const custom = parseHex(s.appearance.customAccent) ?? (light ? preset[3] : preset[2]);
   const customOn = s.appearance.accent === "custom";
   const saved = s.appearance.savedColors ?? [];
@@ -825,7 +825,7 @@ function Appearance({ s }: { s: Settings }) {
   ] as const;
   return (
     <>
-      <p className="lead">{t("Changes apply instantly. Prism follows your system theme unless you pick one.")}</p>
+      <p className="lead">{t("Changes apply instantly. Rism follows your system theme unless you pick one.")}</p>
       <Group title={t("Theme")}>
         <div className="themes">
           {themes.map(([v, label, cls]) => (
@@ -851,7 +851,7 @@ function Appearance({ s }: { s: Settings }) {
       <Group title={t("Accent colour")}>
         <div className="accents">
           {ACCENTS.map(([id, label, dark, lightC]) => {
-            const on = (s.appearance.accent || "prism") === id;
+            const on = (s.appearance.accent || "rism") === id;
             return (
               <button key={id} type="button" className={`sw${on ? " on" : ""}`} data-accent-id={id} aria-pressed={on} style={{ ["--c" as string]: light ? lightC : dark }} onClick={() => save({ appearance: { accent: id } })}>
                 <b>{on && <Icon name="check" size={16} strokeWidth={2.5} />}</b>
@@ -892,7 +892,7 @@ function Appearance({ s }: { s: Settings }) {
         <Group title={t("Materials & motion")}>
           <Toggle title={t("Liquid glass")} hint={t("Frosted, translucent sidebar & toolbars")} value={!s.appearance.reduceTransparency} onChange={(v) => save({ appearance: { reduceTransparency: !v } })} />
           <Toggle title={t("Window material")} hint={IS_MAC ? t("Vibrancy behind the window (restart window)") : t("Mica / vibrancy behind the window (restart window)")} value={s.appearance.windowMaterial} onChange={(v) => save({ appearance: { windowMaterial: v } })} />
-          <Toggle title={t("System title bar")} hint={t("The system's own title bar and window frame instead of Prism's")} value={!!s.appearance.systemTitleBar} onChange={(v) => save({ appearance: { systemTitleBar: v } })} />
+          <Toggle title={t("System title bar")} hint={t("The system's own title bar and window frame instead of Rism's")} value={!!s.appearance.systemTitleBar} onChange={(v) => save({ appearance: { systemTitleBar: v } })} />
           <Row title={t("Motion")}>
             <Segmented
               size="sm"
@@ -908,7 +908,7 @@ function Appearance({ s }: { s: Settings }) {
           </Row>
         </Group>
         <Group title={t("Layout")}>
-          <Row title={t("Interface size")} hint={t("Zooms all of Prism's windows, apart from the system's display scaling")}>
+          <Row title={t("Interface size")} hint={t("Zooms all of Rism's windows, apart from the system's display scaling")}>
             <Select
               label={t("Interface size")}
               value={s.appearance.uiScale ?? 100}
@@ -1070,14 +1070,14 @@ export function IntegrationList({ status }: { status: IntegrationStatus | null }
     <div className="card">
       {status.browsers.map((b) => {
         const ok = b.registered && b.pointsToThisHost;
-        // A Flatpak or Snap browser is sandboxed: it can't start Prism's helper at all (#170).
+        // A Flatpak or Snap browser is sandboxed: it can't start Rism's helper at all (#170).
         if (b.installed && b.supported === false) {
           return (
             <div className="srow" key={b.browser}>
               <Icon name="browser" size={18} className="text-tertiary" />
               <div className="srow__txt">
                 <div className="srow__t1">{b.name ?? b.browser}</div>
-                <div className="srow__t2">{b.note?.startsWith("Snap") ? t("The Snap version can't reach Prism. Install the browser's .deb or .rpm package.") : t("The Flatpak version can't reach Prism. Install the browser's .deb or .rpm package.")}</div>
+                <div className="srow__t2">{b.note?.startsWith("Snap") ? t("The Snap version can't reach Rism. Install the browser's .deb or .rpm package.") : t("The Flatpak version can't reach Rism. Install the browser's .deb or .rpm package.")}</div>
               </div>
               <span className="badge">{t("Not supported")}</span>
             </div>
@@ -1088,7 +1088,7 @@ export function IntegrationList({ status }: { status: IntegrationStatus | null }
             <Icon name="browser" size={18} className={b.installed ? "" : "text-tertiary"} />
             <div className="srow__txt">
               <div className="srow__t1">{b.name ?? b.browser}</div>
-              <div className="srow__t2">{!b.installed ? t("Not installed") : ok ? t("Native messaging host registered") : b.registered ? t("Registered for another Prism copy") : t("Not registered")}</div>
+              <div className="srow__t2">{!b.installed ? t("Not installed") : ok ? t("Native messaging host registered") : b.registered ? t("Registered for another Rism copy") : t("Not registered")}</div>
             </div>
             {b.installed && (
               <span className={`badge ${ok ? "badge--success" : "badge--warning"}`}>
@@ -1117,13 +1117,13 @@ function BrowserIntegration() {
   };
   return (
     <>
-      <p className="lead">{t("The Prism extension hands downloads and videos to this app through a native messaging host.")}</p>
+      <p className="lead">{t("The Rism extension hands downloads and videos to this app through a native messaging host.")}</p>
       <div className={`banner ${status?.extensionConnected && !status.extensionOutdated ? "banner--ok" : "banner--warn"}`}>
         <Icon name={status?.extensionConnected && !status.extensionOutdated ? "status-completed" : "warning"} size={18} />
         <div>
           <b>
             {status?.extensionOutdated
-              ? t("The browser runs an older extension ({version}, Prism is {appVersion})", { version: status.extensionVersion ?? "", appVersion: status.appVersion ?? "" })
+              ? t("The browser runs an older extension ({version}, Rism is {appVersion})", { version: status.extensionVersion ?? "", appVersion: status.appVersion ?? "" })
               : status?.extensionConnected
                 ? `${t("Extension connected")}${status.extensionVersion ? ` · ${status.extensionVersion}` : ""}`
                 : t("Extension not seen recently")}
@@ -1131,8 +1131,8 @@ function BrowserIntegration() {
           <div className="t-small">
             {status?.extensionOutdated
               ? status.extensionInstallType === "development"
-                ? t("This one was added by hand and doesn't update by itself. Prism's extension is now in the Chrome Web Store: remove this one and add it from the store (steps below).")
-                : t("Browsers don't reload an unpacked extension's files by themselves. Click ↻ Reload next to Prism on the extensions page, or restart the browser; if it stays old, remove it and load it again from the folder below.")
+                ? t("This one was added by hand and doesn't update by itself. Rism's extension is now in the Chrome Web Store: remove this one and add it from the store (steps below).")
+                : t("Browsers don't reload an unpacked extension's files by themselves. Click ↻ Reload next to Rism on the extensions page, or restart the browser; if it stays old, remove it and load it again from the folder below.")
               : status?.lastSeen
                 ? (
                     <span data-tip={t("{date} · The extension checks in about once a minute while the browser is open, also when nothing is downloading.", { date: formatDate(status.lastSeen) })}>
@@ -1174,7 +1174,7 @@ function Models({ s }: { s: Settings }) {
   return (
     <>
       <Group title={t("Hugging Face")}>
-        <Row title={t("Download a model")} hint={t("Find a model by its name, a link or a search. Prism picks the files worth downloading and they download one after another, each over many connections.")}>
+        <Row title={t("Download a model")} hint={t("Find a model by its name, a link or a search. Rism picks the files worth downloading and they download one after another, each over many connections.")}>
           <button type="button" className="btn" onClick={() => void attempt(api.openWindow("model"))}>
             <Icon name="model" size={15} /> {t("Open…")}
           </button>
@@ -1330,7 +1330,7 @@ function Video({ s }: { s: Settings }) {
             ]}
           />
         </Row>
-        <Toggle title={t("Accelerate with Prism’s engine")} hint={t("Multi-connection download of direct formats, then merge with ffmpeg")} value={s.video.accelerate} onChange={(v) => save({ video: { accelerate: v } })} />
+        <Toggle title={t("Accelerate with Rism’s engine")} hint={t("Multi-connection download of direct formats, then merge with ffmpeg")} value={s.video.accelerate} onChange={(v) => save({ video: { accelerate: v } })} />
         <Row title={t("Cookies from browser")} hint={t("Lets yt-dlp access age-restricted / member videos. On Windows, Chrome and Edge lock their cookies while open: Firefox works best")}>
           <Select
             label={t("Cookies from browser")}
@@ -1346,7 +1346,7 @@ function Video({ s }: { s: Settings }) {
         <Toggle title={t("Number playlist videos")} hint={t("Starts each file name with the video's position in the playlist: 01 - Title")} value={s.video.numberPlaylistVideos} onChange={(v) => save({ video: { numberPlaylistVideos: v } })} />
       </Group>
       <Group title={t("Custom tool paths")}>
-        <Row title="yt-dlp" hint={t("Empty = managed by Prism")}>
+        <Row title="yt-dlp" hint={t("Empty = managed by Rism")}>
           <TextField value={s.video.ytdlpPath} onCommit={(v) => save({ video: { ytdlpPath: v } })} label={t("yt-dlp path")} mono placeholder={t("Managed")} />
         </Row>
         <Row title="ffmpeg" hint={t("Empty = managed / system")}>
@@ -1385,7 +1385,7 @@ function Advanced({ s }: { s: Settings }) {
   const date = new Date().toISOString().slice(0, 10);
   const json = [{ name: "JSON", extensions: ["json"] }];
   const exp = async (kind: "list" | "settings" | "diagnostics") => {
-    const name = kind === "list" ? `prism-downloads-${date}.json` : kind === "settings" ? `prism-settings-${date}.json` : `prism-diagnostics-${date}.zip`;
+    const name = kind === "list" ? `rism-downloads-${date}.json` : kind === "settings" ? `rism-settings-${date}.json` : `rism-diagnostics-${date}.zip`;
     const path = await pickSavePath(name, kind === "diagnostics" ? [{ name: "Zip", extensions: ["zip"] }] : json);
     if (!path) return;
     const job = kind === "list" ? api.exportList(path) : kind === "settings" ? api.exportSettings(path) : api.exportDiagnostics(path);
@@ -1483,8 +1483,8 @@ function CodeRow({ title, hint, code }: { title: string; hint?: ReactNode; code:
   );
 }
 
-/** AI agents (MCP) and scripts (the command line) control Prism through its helper program
- *  (prism-native-host), once the user lets them (#232). */
+/** AI agents (MCP) and scripts (the command line) control Rism through its helper program
+ *  (rism-native-host), once the user lets them (#232). */
 function Automation({ s }: { s: Settings }) {
   const [host, setHost] = useState<string | null>(null);
   useEffect(() => {
@@ -1493,19 +1493,19 @@ function Automation({ s }: { s: Settings }) {
       () => undefined,
     );
   }, []);
-  const path = host || "prism-native-host";
-  const mcp = JSON.stringify({ mcpServers: { prism: { command: path, args: ["mcp"] } } }, null, 2).replace(/\[\s+"mcp"\s+\]/, '["mcp"]');
+  const path = host || "rism-native-host";
+  const mcp = JSON.stringify({ mcpServers: { rism: { command: path, args: ["mcp"] } } }, null, 2).replace(/\[\s+"mcp"\s+\]/, '["mcp"]');
   const examples = [
-    "prism-native-host add https://example.com/file.zip --wait",
-    "prism-native-host list --status active",
-    "prism-native-host limit 2M",
-    "prism-native-host help commands",
+    "rism-native-host add https://example.com/file.zip --wait",
+    "rism-native-host list --status active",
+    "rism-native-host limit 2M",
+    "rism-native-host help commands",
   ].join("\n");
   return (
     <>
       <Group>
         <Toggle
-          title={t("Let AI agents and scripts use Prism")}
+          title={t("Let AI agents and scripts use Rism")}
           hint={t("They can add downloads, follow them, and pause, resume or take them off the list. Files are never deleted.")}
           value={!!s.automation?.enabled}
           onChange={(v) => save({ automation: { enabled: v } })}
@@ -1513,11 +1513,11 @@ function Automation({ s }: { s: Settings }) {
       </Group>
       <Group title={t("AI agents (MCP)")}>
         <CodeRow title={t("MCP server")} hint={t("Add this to your agent's MCP settings (Claude, Cursor, VS Code and other apps with MCP).")} code={mcp} />
-        <CodeRow title="Claude Code" code={`claude mcp add prism -- "${path}" mcp`} />
+        <CodeRow title="Claude Code" code={`claude mcp add rism -- "${path}" mcp`} />
         <Row title={t("What agents can do")} hint={t("Download files, videos and magnet links, follow downloads and wait for them, pause, resume, take them off the list, start queues, set a speed limit and read statistics.")} />
       </Group>
       <Group title={t("Command line")}>
-        <CodeRow title={t("Program")} hint={t("Prism's helper program, also used by the browser extension")} code={path} />
+        <CodeRow title={t("Program")} hint={t("Rism's helper program, also used by the browser extension")} code={path} />
         <CodeRow title={t("Examples")} hint={t("Run them with the program's full path, or from its folder.")} code={examples} />
       </Group>
     </>
@@ -1568,7 +1568,7 @@ function About() {
   return (
     <div className="about">
       <BrandTile size={72} />
-      <h2>Prism</h2>
+      <h2>Rism</h2>
       <p className="text-secondary">{t("Version {version}", { version })}</p>
       <div className="inline" style={{ justifyContent: "center" }}>
         <button type="button" className="btn" onClick={() => void checkForUpdates(true)}>
@@ -1580,7 +1580,7 @@ function About() {
       </div>
       <p className="lead">{t("One beam, many rays. A fast multi-connection download manager with browser integration, video downloading, queues, a scheduler and a site grabber.")}</p>
       <button type="button" className="linkbtn about__star" onClick={() => void openUrl(REPO_URL)}>
-        {t("Prism is open source. Star it on GitHub")}
+        {t("Rism is open source. Star it on GitHub")}
       </button>
       <p className="t-small text-tertiary">{t("Inter and JetBrains Mono are used under the SIL Open Font License. yt-dlp, ffmpeg and librqbit are separate projects under their own licenses.")}</p>
     </div>

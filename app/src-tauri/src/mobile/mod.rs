@@ -1,8 +1,8 @@
 //! Mobile (Android) Tauri shell — the counterpart of the desktop shell in
-//! `crate::desktop`, compiled exclusively on Android targets (see ANDROID_PORT.md,
-//! obstacle map A1–A12 and the Step 5 log).
+//! `crate::desktop`, compiled exclusively on Android targets (the port's obstacle
+//! map and step log live in the project's private development notebook).
 //!
-//! It starts `prism_core::manager::Core` in the app's private data dir, forwards core
+//! It starts `rism_core::manager::Core` in the app's private data dir, forwards core
 //! events to the webview and registers the core commands the React UI invokes. Desktop
 //! shell features (tray, secondary windows, extension integration, updater, clipboard,
 //! torrent session) are deliberately absent here.
@@ -10,7 +10,7 @@
 pub mod commands;
 pub mod updater;
 
-use prism_core::manager::{Core, CoreOptions};
+use rism_core::manager::{Core, CoreOptions};
 use tauri::{Emitter, Manager};
 
 /// Milliseconds-since-boot style run id the UI keeps across window recreations (the
@@ -173,7 +173,7 @@ pub fn run_shell() {
         }
     };
 
-    // Prism's per-user data lives in the app's private dir on Android; guarantee an absolute
+    // Rism's per-user data lives in the app's private dir on Android; guarantee an absolute
     // path and configure the writable Android download directory before Core starts so
     // category subfolders (Programs, Video, …) are never created relative to '/'.
     let data_dir = app
@@ -194,9 +194,9 @@ pub fn run_shell() {
     let download_dir = commands::ensure_writable_download_dir(app.handle());
     // SAFETY: called once during single-threaded mobile shell startup before Core/spawn.
     unsafe {
-        std::env::set_var(prism_core::paths::DOWNLOAD_DIR_ENV, &download_dir);
+        std::env::set_var(rism_core::paths::DOWNLOAD_DIR_ENV, &download_dir);
         std::env::set_var(
-            prism_core::paths::STAGING_DIR_ENV,
+            rism_core::paths::STAGING_DIR_ENV,
             data_dir.join("staging"),
         );
         // Rust's `temp_dir()` is `/data/local/tmp` on Android, which an app cannot write to. A
@@ -209,7 +209,7 @@ pub fn run_shell() {
     }
     tracing::info!(
         "Rism {} starting (Android shell); default download dir = {}",
-        prism_core::APP_VERSION,
+        rism_core::APP_VERSION,
         download_dir.display()
     );
 
@@ -245,7 +245,7 @@ pub fn run_shell() {
     app.run(|_app_handle, _event| {});
 }
 
-/// Forward `prism-core` events to every window on the `core` channel (the desktop
+/// Forward `rism-core` events to every window on the `core` channel (the desktop
 /// shell's tray/notification side effects are desktop-only; B1/B5 add mobile ones).
 fn spawn_event_forwarder(app: tauri::AppHandle, core: Core) {
     let mut rx = core.subscribe();
@@ -260,7 +260,7 @@ fn spawn_event_forwarder(app: tauri::AppHandle, core: Core) {
         #[cfg(target_os = "android")]
         let mut active_count: usize = 0;
         #[cfg(target_os = "android")]
-        let mut latest_progress: std::collections::HashMap<String, prism_core::model::Progress> =
+        let mut latest_progress: std::collections::HashMap<String, rism_core::model::Progress> =
             std::collections::HashMap::new();
 
         loop {
@@ -268,7 +268,7 @@ fn spawn_event_forwarder(app: tauri::AppHandle, core: Core) {
                 Ok(event) => {
                     #[cfg(target_os = "android")]
                     match &event {
-                        prism_core::events::CoreEvent::Progress(list) => {
+                        rism_core::events::CoreEvent::Progress(list) => {
                             for p in list {
                                 latest_progress.insert(p.id.clone(), p.clone());
                             }
@@ -308,13 +308,13 @@ fn spawn_event_forwarder(app: tauri::AppHandle, core: Core) {
                                 }
                             }
                         }
-                        prism_core::events::CoreEvent::Completed(item) => {
+                        rism_core::events::CoreEvent::Completed(item) => {
                             latest_progress.remove(&item.id);
                             // A torrent still seeding keeps its files open in the session: moving
                             // them into MediaStore (a copy, then a delete of the original) would
                             // pull them out from under it. It is not published; it stays where the
                             // session wrote it (Download/Rism or the app's own dir).
-                            let seeding = item.kind == prism_core::model::ItemKind::Torrent
+                            let seeding = item.kind == rism_core::model::ItemKind::Torrent
                                 && app.state::<Core>().settings().downloads.seed_after_complete;
                             let published = if seeding {
                                 None
@@ -357,12 +357,12 @@ fn spawn_event_forwarder(app: tauri::AppHandle, core: Core) {
                                 if let Some(dir) = pub_path.parent() {
                                     if let Ok(updated) = core.update_item(
                                         &item.id,
-                                        prism_core::manager::ItemPatch {
+                                        rism_core::manager::ItemPatch {
                                             save_dir: Some(dir.to_path_buf()),
                                             ..Default::default()
                                         },
                                     ) {
-                                        let _ = app.emit("core", &prism_core::events::CoreEvent::ItemUpdated(updated));
+                                        let _ = app.emit("core", &rism_core::events::CoreEvent::ItemUpdated(updated));
                                     }
                                 }
                             }
@@ -402,7 +402,7 @@ fn spawn_event_forwarder(app: tauri::AppHandle, core: Core) {
                                 .await;
                             }
                         }
-                        prism_core::events::CoreEvent::Failed(item) => {
+                        rism_core::events::CoreEvent::Failed(item) => {
                             latest_progress.remove(&item.id);
                             commands::mobile_notify_download_finished(
                                 &item.id,
@@ -431,7 +431,7 @@ fn spawn_event_forwarder(app: tauri::AppHandle, core: Core) {
                                 .await;
                             }
                         }
-                        prism_core::events::CoreEvent::ItemUpdated(item) => {
+                        rism_core::events::CoreEvent::ItemUpdated(item) => {
                             if !item.status.is_active() {
                                 latest_progress.remove(&item.id);
                                 active_count = latest_progress.len();
@@ -454,7 +454,7 @@ fn spawn_event_forwarder(app: tauri::AppHandle, core: Core) {
                                 }
                             }
                         }
-                        prism_core::events::CoreEvent::ItemsRemoved(ids) => {
+                        rism_core::events::CoreEvent::ItemsRemoved(ids) => {
                             for id in ids {
                                 latest_progress.remove(id);
                             }
@@ -488,7 +488,7 @@ fn spawn_event_forwarder(app: tauri::AppHandle, core: Core) {
                     if let Some(state) = app.try_state::<Core>() {
                         let _ = app.emit(
                             "core",
-                            &prism_core::events::CoreEvent::ItemsAdded(state.inner().bootstrap().items),
+                            &rism_core::events::CoreEvent::ItemsAdded(state.inner().bootstrap().items),
                         );
                     }
                     continue;
@@ -499,7 +499,7 @@ fn spawn_event_forwarder(app: tauri::AppHandle, core: Core) {
     });
 }
 
-/// Log to `<data dir>/logs/prism-mobile.log` (logcat only shows stdout/stderr, which no
+/// Log to `<data dir>/logs/rism-mobile.log` (logcat only shows stdout/stderr, which no
 /// one reads in release); the file is what "Export diagnostics" will collect later.
 fn init_logging(data_dir: &std::path::Path) {
     let file_writer = tracing_appender::rolling::daily(data_dir.join("logs"), "rism-mobile.log");

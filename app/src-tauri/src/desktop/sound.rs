@@ -1,7 +1,7 @@
-//! Linux (#41, #45, #49): Prism's sounds play through the system's own player (PipeWire,
+//! Linux (#41, #45, #49): Rism's sounds play through the system's own player (PipeWire,
 //! PulseAudio or ALSA) instead of in the windows. WebKitGTK plays audio with GStreamer inside a
 //! window's web process, and on some systems the windows stopped updating and took no clicks
-//! right when a download finished or failed or a queue ended: the moments Prism plays a sound,
+//! right when a download finished or failed or a queue ended: the moments Rism plays a sound,
 //! from every open window at once. Here a sound plays once, in a process of its own, and a
 //! player that hangs can't take a window with it.
 //!
@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 /// one after another in Settings doesn't play them over each other.
 static LATEST: AtomicU64 = AtomicU64::new(0);
 
-/// A sound of the user's own plays this long at most (#190); Prism's own are shorter.
+/// A sound of the user's own plays this long at most (#190); Rism's own are shorter.
 pub const CUSTOM_MAX: Duration = Duration::from_secs(5);
 
 /// The sounds, as in app/public/sounds (the windows' copies are inside the app, not on disk).
@@ -56,8 +56,8 @@ const SOUNDS: &[(&str, &[u8])] = &[
         include_bytes!("../../../public/sounds/complete-pop.wav"),
     ),
     (
-        "complete-prism",
-        include_bytes!("../../../public/sounds/complete-prism.wav"),
+        "complete-rism",
+        include_bytes!("../../../public/sounds/complete-rism.wav"),
     ),
     (
         "complete-snap",
@@ -106,10 +106,10 @@ fn players(path: &Path, volume: f32) -> Vec<(&'static str, Vec<String>)> {
     ]
 }
 
-/// Writes the sound next to Prism's data the first time it's needed.
+/// Writes the sound next to Rism's data the first time it's needed.
 fn sound_path(name: &str) -> Option<PathBuf> {
     let bytes = SOUNDS.iter().find(|(n, _)| *n == name)?.1;
-    let dir = prism_core::paths::data_dir().join("sounds");
+    let dir = rism_core::paths::data_dir().join("sounds");
     let path = dir.join(format!("{name}.wav"));
     let current = std::fs::metadata(&path).is_ok_and(|m| m.len() == bytes.len() as u64);
     if !current {
@@ -122,7 +122,7 @@ fn sound_path(name: &str) -> Option<PathBuf> {
 }
 
 /// Plays `kind`'s sound on a thread of its own: the first player that is installed and plays it.
-/// A file of the user's own (#67) plays first; if no player can play it, Prism's sound does.
+/// A file of the user's own (#67) plays first; if no player can play it, Rism's sound does.
 pub fn play(kind: &str, complete_sound: &str, volume: f32, custom: Option<PathBuf>) {
     let name = sound_file(kind, complete_sound);
     let volume = if volume.is_finite() {
@@ -158,7 +158,7 @@ fn play_file(path: &Path, volume: f32, turn: u64, cap: Option<Duration>) -> bool
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         // The system's player with the system's libraries, not the AppImage's (#343).
-        prism_core::platform::use_system_env(&mut cmd);
+        rism_core::platform::use_system_env(&mut cmd);
         let child = cmd.spawn();
         let Ok(mut child) = child else {
             continue; // not installed

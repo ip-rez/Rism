@@ -1,5 +1,5 @@
-// Types mirroring prism-core (serde camelCase). Keep in sync with
-// crates/prism-core/src/{model,settings,events}.rs.
+// Types mirroring rism-core (serde camelCase). Keep in sync with
+// crates/core/src/{model,settings,events}.rs.
 
 export type ItemKind = "http" | "ftp" | "hls" | "dash" | "video" | "torrent";
 export type Status =
@@ -26,7 +26,7 @@ export interface MediaInfo {
   section?: VideoSection | null;
 }
 
-/** A part of a video, in seconds from its start (`prism_video::Section`). */
+/** A part of a video, in seconds from its start (`rism_video::Section`). */
 export interface VideoSection {
   start: number;
   end: number;
@@ -212,7 +212,7 @@ export interface Settings {
     launchAtStartup: boolean;
     startMinimized: boolean;
     closeToTray: boolean;
-    /** No icon in the notification area; starting Prism again brings the window back. */
+    /** No icon in the notification area; starting Rism again brings the window back. */
     hideTrayIcon: boolean;
     showCaptureDialog: boolean;
     skipDialogForCategorized: boolean;
@@ -230,7 +230,7 @@ export interface Settings {
     removeDeletedFiles: boolean;
     /** Finished downloads leave the list after this many days (0 = never, #224). */
     removeFinishedAfterDays?: number;
-    /** macOS: no Dock icon while Prism waits in the menu bar. */
+    /** macOS: no Dock icon while Rism waits in the menu bar. */
     hideDockIcon: boolean;
   };
   appearance: {
@@ -245,13 +245,13 @@ export interface Settings {
     motion: "system" | "full" | "reduced";
     reduceTransparency: boolean;
     windowMaterial: boolean;
-    /** The system's title bar and frame instead of Prism's (#236). */
+    /** The system's title bar and frame instead of Rism's (#236). */
     systemTitleBar?: boolean;
     visibleColumns: string[];
     /** Just the download list: no sidebar, details pane or tips. */
     compactView: boolean;
     showCategories: boolean;
-    /** The list Prism opens on (#213). */
+    /** The list Rism opens on (#213). */
     startView?: "all" | "unfinished";
     /** Toolbar buttons hidden in Settings › Appearance (ids from `TOOLBAR_TOOLS`). */
     hiddenTools?: string[];
@@ -273,7 +273,7 @@ export interface Settings {
     speedLimiterEnabled: boolean;
     /** Limits offered by the status bar's Limit menu, fastest first. */
     speedPresets?: number[];
-    /** Start again what was running when Prism closed (#213). */
+    /** Start again what was running when Rism closed (#213). */
     continueOnStart?: boolean;
     /** Folders downloads were saved to lately, newest first (#212). */
     recentDirs?: string[];
@@ -314,7 +314,7 @@ export interface Settings {
     minSizeKb: number;
     bypassKey: "alt" | "ctrl" | "shift" | "none";
     videoButton: boolean;
-    /** The extension's button on videos: the "Download" pill or a small round Prism icon (#215). */
+    /** The extension's button on videos: the "Download" pill or a small round Rism icon (#215). */
     videoButtonStyle?: "full" | "compact";
     videoMinDurationSecs: number;
   };
@@ -326,13 +326,13 @@ export interface Settings {
     volume: number;
     /** "classic", a built-in complete-<id>, or "custom" for customComplete. */
     completeSound: string;
-    /** Sound files of one's own ("" = Prism's sound). */
+    /** Sound files of one's own ("" = Rism's sound). */
     customComplete: string;
     customFailed: string;
     customQueue: string;
   };
   clipboard: { monitor: boolean; ask: boolean };
-  /** AI agents (MCP) and scripts may control Prism (#232); missing in settings from before 1.3.0. */
+  /** AI agents (MCP) and scripts may control Rism (#232); missing in settings from before 1.3.0. */
   automation?: { enabled: boolean };
   grabber: { defaultDepth: number; maxPages: number; concurrentRequests: number; respectRobots: boolean };
   antivirus: {
@@ -347,7 +347,7 @@ export interface Settings {
     ffmpegPath: string;
     autoUpdate: boolean;
     preferredHeight: number;
-    /** "av1", "vp9", "h264", or "" for Prism's usual order (#152). */
+    /** "av1", "vp9", "h264", or "" for Rism's usual order (#152). */
     preferredCodec?: string;
     container: string;
     audioFormat: string;
@@ -417,7 +417,7 @@ export interface ZipFile {
   /** Unpacked size. */
   size: number;
   encrypted: boolean;
-  /** Prism can download just this file (stored or deflated, not encrypted). */
+  /** Rism can download just this file (stored or deflated, not encrypted). */
   extractable: boolean;
 }
 

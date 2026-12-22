@@ -4,16 +4,32 @@ import { t } from "../lib/i18n";
 import { create } from "zustand";
 import type { UpdateInfo } from "../lib/api";
 
-/** `a` is a later Android release than `b`: `1.3.4-android.100` > `1.3.4-android.99`, and
- * `1.4.0` > `1.3.9-android.200` (the version outranks the build). The same rule as the
- * core's, so the UI and the device never disagree about what is newer. */
+/** `a` is a later release than `b`, by the same rule as the core's (`rism_core::updater`):
+ * the release line decides first (a beta outranks the ended legacy `android` line, a final
+ * release outranks a beta), then the core numbers zero-padded (`0.1.10` > `0.1.9`), then the
+ * build numbers (`android.100` > `android.99`; `0.1-beta.2` > `0.1-beta`). Shapes:
+ * `1.3.4-android.87`, `0.1.0-beta.1`, `0.1-beta`, `0.1-beta.2`, `1.0`. */
 export function androidVersionNewer(a: string, b: string): boolean {
+  const CHANNEL_RANK: Record<string, number> = { android: 0, beta: 1, "": 2 };
   const parse = (v: string) => {
-    const [core = "", build = ""] = v.trim().replace(/^v/, "").split("-android.");
-    return {
-      numbers: core.split(".").map((n) => Number.parseInt(n, 10) || 0),
-      build: build.split(".").map((n) => Number.parseInt(n, 10) || 0),
-    };
+    const s = v.trim().replace(/^v/, "");
+    const dash = s.indexOf("-");
+    const core = dash === -1 ? s : s.slice(0, dash);
+    const rest = dash === -1 ? "" : s.slice(dash + 1);
+    const dot = rest.indexOf(".");
+    const name = dot === -1 ? rest : rest.slice(0, dot);
+    const builds = dot === -1 ? "" : rest.slice(dot + 1);
+    if (!(name in CHANNEL_RANK)) return null;
+    const numbers = core.split(".").map((n) => Number.parseInt(n, 10));
+    if (numbers.some((n) => !Number.isFinite(n))) return null;
+    const build = builds === "" ? [] : builds.split(".").map((n) => Number.parseInt(n, 10));
+    if (builds !== "" && build.some((n) => !Number.isFinite(n))) return null;
+    // Normalize so one release's display and SemVer forms are the same version: a missing
+    // patch number is 0 (`0.1-beta` = `0.1.0-beta`), and the first beta's implicit counter
+    // is 1 (`0.1-beta` = `0.1.0-beta.1`).
+    while (numbers.length < 3) numbers.push(0);
+    if (CHANNEL_RANK[name] === CHANNEL_RANK.beta && build.length === 0) build.push(1);
+    return { channel: CHANNEL_RANK[name], numbers, build };
   };
   const cmp = (x: number[], y: number[]) => {
     for (let i = 0; i < Math.max(x.length, y.length); i++) {
@@ -24,6 +40,8 @@ export function androidVersionNewer(a: string, b: string): boolean {
   };
   const p = parse(a);
   const q = parse(b);
+  if (!p || !q) return false;
+  if (p.channel !== q.channel) return p.channel > q.channel;
   return cmp(p.numbers, q.numbers) > 0 || (cmp(p.numbers, q.numbers) === 0 && cmp(p.build, q.build) > 0);
 }
 

@@ -90,7 +90,7 @@ describe("Foreground service lifecycle (bugfix7)", () => {
     expect((mod().match(/active_count == 0 && service_running && !core\.has_pending_work\(\)/g) ?? []).length).toBe(4);
     // The predicate is "work on its way" (a job present, or an item queued) — NOT "resumable":
     // a paused item with bytes must not pin a stale "Downloading" notification forever.
-    const core = read("../../../crates/prism-core/src/manager/mod.rs");
+    const core = read("../../../crates/core/src/manager/mod.rs");
     const body = core.slice(core.indexOf("pub fn has_pending_work"), core.indexOf("pub fn item("));
     expect(body).toMatch(/!st\.jobs\.is_empty\(\)/);
     expect(body).toMatch(/Status::Queued/);

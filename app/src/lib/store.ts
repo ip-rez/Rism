@@ -248,7 +248,7 @@ export function applyAppearance(s: Settings) {
   void api.setBarsTheme(theme === "dark").catch(() => undefined);
   // A custom accent sets the same tokens a preset does, on the root itself.
   const custom = a.accent === "custom" ? parseHex(a.customAccent) : null;
-  root.dataset.accent = custom ? "custom" : a.accent || "prism";
+  root.dataset.accent = custom ? "custom" : a.accent || "rism";
   setCustomAccent(root, custom, theme === "light" ? "light" : "dark");
   root.dataset.density = a.density;
   root.classList.toggle("no-blur", a.reduceTransparency);
@@ -309,7 +309,7 @@ export function playSound(kind: string, completeSound?: string) {
   const custom = customSoundFile(s.sounds, kind, complete);
   if (!custom) return builtIn();
   // A file of one's own (#67): read through the app (the window can't open local files), and
-  // Prism's sound when it can't be read or played.
+  // Rism's sound when it can't be read or played.
   const src = (customCache[custom] ??= api.readSoundFile(custom).then((b) => URL.createObjectURL(new Blob([b]))));
   src.then(
     (url) => {

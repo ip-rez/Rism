@@ -24,7 +24,7 @@ describe("Android stream quality picker (phase 2)", () => {
     expect(registered("list_stream_variants"));
   });
 
-  it("delegates to the core's manifest probe (parsed and fixture-tested in prism-core), never re-parsing in the shell", () => {
+  it("delegates to the core's manifest probe (parsed and fixture-tested in rism-core), never re-parsing in the shell", () => {
     const body = commandBody("list_stream_variants");
     expect(body).toMatch(/core\.stream_variants\(/);
     expect(body).not.toMatch(/reqwest|parse_playlist|<MPD|EXTM3U/);
@@ -50,16 +50,16 @@ describe("The capture decision carries the picked quality", () => {
   });
 });
 
-describe("The soak scripts (kept as manual instruments; not in CI)", () => {
+describe("The emulator scripts (kept as manual instruments; not in CI)", () => {
   // From app/src/mobile/ the repo root is three levels up.
-  const soak = read("../../../.github/scripts/soak-test.sh");
-  const start = read("../../../.github/scripts/start-soak-server.sh");
+  const emulatorRun = read("../../../scripts/emulator-run.sh");
+  const start = read("../../../scripts/emulator-server.sh");
   const workflow = read("../../../.github/workflows/android-ci.yml");
 
-  it("CI is one build job only: no soak, no smoke (owner's orders 2026-12-21/22)", () => {
-    expect(workflow).not.toMatch(/soak-test:/);
-    expect(workflow).not.toMatch(/start-soak-server\.sh/);
-    expect(workflow).not.toMatch(/smoke/i);
+  it("CI is one build job only: no emulator job, no second job (owner's orders 2026-12-21/22)", () => {
+    expect(workflow).not.toMatch(/emulator-run:/);
+    expect(workflow).not.toMatch(/emulator-server\.sh/);
+    expect(workflow).not.toMatch(/smoke/i); // the deleted launch-smoke job stays gone
     expect(workflow).toMatch(/^  build:/m);
     // No second job exists at all: the entries under the workflow's top-level `jobs:` key.
     const jobsStart = workflow.indexOf('\njobs:');
@@ -69,30 +69,30 @@ describe("The soak scripts (kept as manual instruments; not in CI)", () => {
     expect(jobs).toEqual(['build']);
   });
 
-  it("the start script still forwards extra args, for a manual soak run", () => {
+  it("the start script still forwards extra args, for a manual emulator run", () => {
     expect(start).toMatch(/--seed "\$SEED" "\$@"/);
   });
 
-  it("the soak adds the stream after the file soak passed, through the same Add sheet", () => {
+  it("the run adds the stream after the file phase passed, through the same Add sheet", () => {
     // The code marker of the phase (the header comment at the top mentions the phrase too).
-    const at = soak.indexOf("# ---- HLS phase (roadmap 2/3)");
+    const at = emulatorRun.indexOf("# ---- HLS phase (roadmap 2/3)");
     expect(at).toBeGreaterThan(-1);
-    const passMarker = soak.indexOf('log "PASS: soak survived pause/resume');
+    const passMarker = emulatorRun.indexOf('log "PASS: emulator run survived pause/resume');
     expect(at).toBeGreaterThan(passMarker);
-    expect(soak).toContain('HLS_URL="http://10.0.2.2:$PORT/hls/master.m3u8"');
-    expect(soak.slice(at)).toMatch(/input text "\$HLS_URL"/);
+    expect(emulatorRun).toContain('HLS_URL="http://10.0.2.2:$PORT/hls/master.m3u8"');
+    expect(emulatorRun.slice(at)).toMatch(/input text "\$HLS_URL"/);
   });
 
   it("the oracle is the 1080p variant: 30 segments of 256 KiB, under Video/", () => {
-    expect(soak).toContain("HLS_BYTES=$((30 * 256 * 1024))");
-    const at = soak.indexOf("# ---- HLS phase (roadmap 2/3)");
-    expect(soak.slice(at)).toMatch(/size mismatch: got \$hsize want \$HLS_BYTES/);
-    expect(soak.slice(at)).toMatch(/\*\/Video\/\*/);
+    expect(emulatorRun).toContain("HLS_BYTES=$((30 * 256 * 1024))");
+    const at = emulatorRun.indexOf("# ---- HLS phase (roadmap 2/3)");
+    expect(emulatorRun.slice(at)).toMatch(/size mismatch: got \$hsize want \$HLS_BYTES/);
+    expect(emulatorRun.slice(at)).toMatch(/\*\/Video\/\*/);
   });
 
   it("the stream phase samples liveness and PSS and fails on a fatal logcat signature", () => {
-    const at = soak.indexOf("# ---- HLS phase (roadmap 2/3)");
-    const phase = soak.slice(at);
+    const at = emulatorRun.indexOf("# ---- HLS phase (roadmap 2/3)");
+    const phase = emulatorRun.slice(at);
     expect(phase).toMatch(/alive_check "hls t=\$\{ht\}s" "\$pid2"/);
     expect(phase).toMatch(/sample_pss "hls\+\$ht" "\$pid2"/);
     expect(phase).toMatch(/FATAL_RE/);
@@ -101,36 +101,36 @@ describe("The soak scripts (kept as manual instruments; not in CI)", () => {
   it("the live logcat capture outlives the stream phase, so its crash check sees the stream's own log", () => {
     // Run #83's follow-up: `stop_live_logcat` ran BEFORE the HLS phase, freezing the log the
     // phase's crash check reads. It must run after the phase's PASS line.
-    const passAt = soak.indexOf('log "PASS: HLS stream downloaded');
-    const stopAt = soak.lastIndexOf("\n  stop_live_logcat\n");
+    const passAt = emulatorRun.indexOf('log "PASS: HLS stream downloaded');
+    const stopAt = emulatorRun.lastIndexOf("\n  stop_live_logcat\n");
     expect(passAt).toBeGreaterThan(-1);
     expect(stopAt).toBeGreaterThan(passAt);
   });
 
   it("a fatal signature counts only for Rism's own process, never for the test harness (run #84)", () => {
     // `uiautomator dump` died with "FATAL EXCEPTION: UiAutomation" while Rism was alive; the plain
-    // grep failed the soak. Every FATAL_RE use now goes through fatal-in-app.py with the app's pid.
-    expect(soak).not.toMatch(/grep -E "\$FATAL_RE"\s+"\$OUT_DIR/);
-    expect((soak.match(/fatal-in-app\.py/g) ?? []).length).toBeGreaterThanOrEqual(3);
-    expect(soak).toMatch(/hits=\$\(fatal_lines "\$expect_pid" \| head -n 5/);
+    // grep failed the emulatorRun. Every FATAL_RE use now goes through fatal-in-app.py with the app's pid.
+    expect(emulatorRun).not.toMatch(/grep -E "\$FATAL_RE"\s+"\$OUT_DIR/);
+    expect((emulatorRun.match(/fatal-in-app\.py/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    expect(emulatorRun).toMatch(/hits=\$\(fatal_lines "\$expect_pid" \| head -n 5/);
   });
 
   it("the phase's crash check is anchored on its own marker and fails when the marker is missing", () => {
-    const at = soak.indexOf("# ---- HLS phase (roadmap 2/3)");
-    const phase = soak.slice(at);
-    expect(phase.indexOf('log -t rism-soak-marker "hls-start"')).toBeLessThan(phase.indexOf("HLS: adding"));
+    const at = emulatorRun.indexOf("# ---- HLS phase (roadmap 2/3)");
+    const phase = emulatorRun.slice(at);
+    expect(phase.indexOf('log -t rism-emulator-marker "hls-start"')).toBeLessThan(phase.indexOf("HLS: adding"));
     expect(phase).toMatch(/grep -n "hls-start" "\$OUT_DIR\/logcat-live\.txt"/);
     expect(phase).toMatch(/cannot be trusted" 74/);
   });
 });
 
-describe("The soak detects the Add URL sheet by a sheet-only label (run #86)", () => {
+describe("The emulator run detects the Add URL sheet by a sheet-only label (run #86)", () => {
   it("'the sheet closed' looks for the Address label, which only the sheet shows; never 'Add URL', which is also the FAB", () => {
     // `find_node "Add URL" 2` had always been a vacuous pass (the 2 was an invalid mode). With a
     // real timeout it finds the FAB after the sheet closes and reports the sheet as still open.
-    const soak = read("../../../.github/scripts/soak-test.sh");
-    expect(soak).not.toMatch(/find_node "Add URL" [0-9]+ >\/dev\/null 2>&1 (&&|\|\|)/);
-    const closed = soak.match(/find_node "Address" [0-9]+ >\/dev\/null 2>&1/g) ?? [];
+    const emulatorRun = read("../../../scripts/emulator-run.sh");
+    expect(emulatorRun).not.toMatch(/find_node "Add URL" [0-9]+ >\/dev\/null 2>&1 (&&|\|\|)/);
+    const closed = emulatorRun.match(/find_node "Address" [0-9]+ >\/dev\/null 2>&1/g) ?? [];
     expect(closed.length).toBe(2);
   });
 });

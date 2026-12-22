@@ -34,36 +34,36 @@ base = {"AndroidManifest.xml": PKG}
 
 cases = []
 # 1. a valid single-ABI APK passes and reports its ABI
-p = ok({**base, "lib/arm64-v8a/libprism_app.so": b"\x7fELF" + b"0" * 100})
-assert va.verify(p, "libprism_app", "app.rism.manager", CAP)[0] == "arm64-v8a", "valid arm64 APK"
+p = ok({**base, "lib/arm64-v8a/librism_app.so": b"\x7fELF" + b"0" * 100})
+assert va.verify(p, "librism_app", "app.rism.manager", CAP)[0] == "arm64-v8a", "valid arm64 APK"
 # 1b. a differently named lib is rejected (the name is an exact match, not a suffix)
-p = make(Path(tmp), "otherlib.apk", {**base, "lib/arm64-v8a/libprism_app_extra.so": b"x"})
+p = make(Path(tmp), "otherlib.apk", {**base, "lib/arm64-v8a/librism_app_extra.so": b"x"})
 try:
-    va.verify(p, "libprism_app", "app.rism.manager", CAP); raise AssertionError("wrong lib name accepted")
+    va.verify(p, "librism_app", "app.rism.manager", CAP); raise AssertionError("wrong lib name accepted")
 except SystemExit as e:
     assert "is missing" in str(e), e
 # 2. two ABI dirs in one APK
-p = make(Path(tmp), "two.apk", {**base, "lib/arm64-v8a/libprism_app.so": b"x", "lib/x86_64/libprism_app.so": b"x"})
+p = make(Path(tmp), "two.apk", {**base, "lib/arm64-v8a/librism_app.so": b"x", "lib/x86_64/librism_app.so": b"x"})
 try:
-    va.verify(p, "libprism_app", "app.rism.manager", CAP); raise AssertionError("two ABIs accepted")
+    va.verify(p, "librism_app", "app.rism.manager", CAP); raise AssertionError("two ABIs accepted")
 except SystemExit as e:
     assert "exactly one ABI" in str(e), e
 # 3. missing native lib
 p = make(Path(tmp), "nolib.apk", {**base, "lib/armeabi-v7a/other.so": b"x"})
 try:
-    va.verify(p, "libprism_app", "app.rism.manager", CAP); raise AssertionError("missing lib accepted")
+    va.verify(p, "librism_app", "app.rism.manager", CAP); raise AssertionError("missing lib accepted")
 except SystemExit as e:
-    assert "libprism_app.so is missing" in str(e), e
+    assert "librism_app.so is missing" in str(e), e
 # 4. wrong package id
-p = make(Path(tmp), "pkg.apk", {"AndroidManifest.xml": b"dev.prism.manager", "lib/x86_64/libprism_app.so": b"x"})
+p = make(Path(tmp), "pkg.apk", {"AndroidManifest.xml": b"dev.rism.manager", "lib/x86_64/librism_app.so": b"x"})
 try:
-    va.verify(p, "libprism_app", "app.rism.manager", CAP); raise AssertionError("wrong package accepted")
+    va.verify(p, "librism_app", "app.rism.manager", CAP); raise AssertionError("wrong package accepted")
 except SystemExit as e:
     assert "package id" in str(e), e
 # 5. over the size cap
-p = make(Path(tmp), "big.apk", {**base, "lib/x86_64/libprism_app.so": b"x" * 64})
+p = make(Path(tmp), "big.apk", {**base, "lib/x86_64/librism_app.so": b"x" * 64})
 try:
-    va.verify(p, "libprism_app", "app.rism.manager", 32); raise AssertionError("oversize accepted")
+    va.verify(p, "librism_app", "app.rism.manager", 32); raise AssertionError("oversize accepted")
 except SystemExit as e:
     assert "over the" in str(e), e
 print("OK verify-apks: 6/6 cases")

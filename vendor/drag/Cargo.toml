@@ -1,5 +1,5 @@
 # drag 2.1.1 (https://github.com/crabnebula-dev/drag-rs) with the fix of drag-rs pull request #101:
-# files on network shares and mapped network drives can be dragged on Windows (Prism #245).
+# files on network shares and mapped network drives can be dragged on Windows (Rism #245).
 # Used through [patch.crates-io] in the workspace manifest; drop it once a release has the fix.
 
 [package]

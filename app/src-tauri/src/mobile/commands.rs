@@ -1,17 +1,17 @@
-//! `invoke` commands exposed to the mobile UI. Thin wrappers over `prism_core::manager::Core`,
+//! `invoke` commands exposed to the mobile UI. Thin wrappers over `rism_core::manager::Core`,
 //! mirroring `crate::desktop::commands` so the React UI can use the same `api` layer
 //! unchanged; desktop-only commands keep the same names and answer with the same shapes
-//! but report their feature as unavailable (see ANDROID_PORT.md, Step 5).
+//! but report their feature as unavailable (desktop-only capability).
 
 use crate::mobile::APP_RUN_ID;
-use prism_core::events::{BatchInfo, CaptureInfo, VideoCapture};
-use prism_core::grabber::GrabberConfig;
-use prism_core::manager::{
+use rism_core::events::{BatchInfo, CaptureInfo, VideoCapture};
+use rism_core::grabber::GrabberConfig;
+use rism_core::manager::{
     BatchDecision, Bootstrap, CaptureDecision, Core, ItemDetails, ItemPatch, NewItem, StartMode,
     VideoDecision,
 };
-use prism_core::model::{self, *};
-use prism_core::settings::Settings;
+use rism_core::model::{self, *};
+use rism_core::settings::Settings;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, State};
@@ -27,7 +27,7 @@ fn err(e: impl std::fmt::Display) -> String {
 
 /// Fallback private files dir when Tauri's path resolver yields a non-absolute path.
 pub(crate) fn android_files_dir() -> PathBuf {
-    let fallback = prism_core::paths::default_download_dir();
+    let fallback = rism_core::paths::default_download_dir();
     if fallback.is_absolute() {
         return fallback;
     }
@@ -116,8 +116,8 @@ fn ensure_core_download_dir(core: &Core) {
     let current_str = current.to_string_lossy();
     let norm = current_str.trim_end_matches(['/', '\\']);
     let stale = norm.ends_with("/Documents/Rism")
-        || norm.ends_with("/Documents/Prism")
-        || norm.ends_with("/Download/Prism")
+        || norm.ends_with("/Documents/Rism")
+        || norm.ends_with("/Download/Rism")
         || norm.ends_with("/files/Download")
         || norm.ends_with("/files/Downloads")
         || norm.ends_with("/files/Rism");
@@ -128,7 +128,7 @@ fn ensure_core_download_dir(core: &Core) {
             let _ = std::fs::create_dir_all(&fallback);
             unsafe {
                 std::env::set_var(
-                    prism_core::paths::DOWNLOAD_DIR_ENV,
+                    rism_core::paths::DOWNLOAD_DIR_ENV,
                     fallback.to_string_lossy().as_ref(),
                 );
             }
@@ -158,7 +158,7 @@ fn android_default_dir() -> PathBuf {
         }
         return PathBuf::from("/storage/emulated/0/Download/Rism");
     }
-    prism_core::paths::default_download_dir()
+    rism_core::paths::default_download_dir()
 }
 
 #[tauri::command]
@@ -182,7 +182,7 @@ pub async fn update_settings(
         let validated = validate_writable_dir(std::path::Path::new(dir_str))?;
         unsafe {
             std::env::set_var(
-                prism_core::paths::DOWNLOAD_DIR_ENV,
+                rism_core::paths::DOWNLOAD_DIR_ENV,
                 validated.to_string_lossy().as_ref(),
             );
         }
@@ -234,7 +234,7 @@ pub async fn add_url(core: State<'_, Core>, args: AddUrlArgs) -> CmdResult<Captu
         file_name: args.file_name.filter(|f| !f.is_empty()),
         ..Default::default()
     };
-    Ok(core.capture(n, prism_core::events::CaptureSource::Manual))
+    Ok(core.capture(n, rism_core::events::CaptureSource::Manual))
 }
 
 #[tauri::command]
@@ -251,7 +251,7 @@ pub async fn confirm_capture(
     let mut decision = decision;
     if let Some(dir) = &decision.save_dir {
         let norm = dir.to_string_lossy().trim_end_matches(['/', '\\']).to_string();
-        let stale_suffix = ["/Documents/Rism", "/Documents/Prism", "/Download/Prism", "/files/Rism", "/files/Download"]
+        let stale_suffix = ["/Documents/Rism", "/Documents/Rism", "/Download/Rism", "/files/Rism", "/files/Download"]
             .into_iter()
             .find(|s| norm.ends_with(s));
         if let Some(suffix) = stale_suffix {
@@ -288,7 +288,7 @@ pub async fn reprobe_capture(
 pub async fn zip_contents(
     core: State<'_, Core>,
     id: String,
-) -> CmdResult<Vec<prism_core::manager::ZipFile>> {
+) -> CmdResult<Vec<rism_core::manager::ZipFile>> {
     core.zip_contents(&id).await.map_err(err)
 }
 
@@ -317,10 +317,10 @@ pub async fn batch_from_pattern(core: State<'_, Core>, pattern: String) -> CmdRe
 
 #[tauri::command]
 pub async fn batch_from_text(core: State<'_, Core>, text: String) -> CmdResult<BatchInfo> {
-    let entries: Vec<prism_core::events::BatchEntry> = text
+    let entries: Vec<rism_core::events::BatchEntry> = text
         .split_whitespace()
         .filter(|t| t.contains("://") || t.starts_with("magnet:"))
-        .map(|u| prism_core::events::BatchEntry {
+        .map(|u| rism_core::events::BatchEntry {
             url: u.to_string(),
             ..Default::default()
         })
@@ -390,7 +390,7 @@ pub async fn cancel_video(core: State<'_, Core>, id: String) -> CmdResult<()> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamArgs {
-    stream: prism_core::events::SniffedStream,
+    stream: rism_core::events::SniffedStream,
     page_url: Option<String>,
     title: Option<String>,
 }
@@ -408,11 +408,11 @@ pub async fn list_stream_variants(
     core: State<'_, Core>,
     url: String,
     kind: Option<String>,
-) -> CmdResult<Vec<prism_engine::VariantInfo>> {
+) -> CmdResult<Vec<rism_engine::VariantInfo>> {
     let kind = match kind.as_deref() {
-        Some("hls") => prism_engine::MediaKind::Hls,
-        Some("dash") => prism_engine::MediaKind::Dash,
-        _ => prism_engine::MediaKind::Auto,
+        Some("hls") => rism_engine::MediaKind::Hls,
+        Some("dash") => rism_engine::MediaKind::Dash,
+        _ => rism_engine::MediaKind::Auto,
     };
     core.stream_variants(&url, kind)
         .await
@@ -424,15 +424,15 @@ pub async fn list_stream_variants(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TorrentFiles {
-    meta: prism_torrent::TorrentMeta,
+    meta: rism_torrent::TorrentMeta,
     selected: Vec<usize>,
 }
 
 #[tauri::command]
 pub async fn inspect_torrent(
     core: State<'_, Core>,
-    source: prism_torrent::TorrentSource,
-) -> CmdResult<prism_torrent::TorrentMeta> {
+    source: rism_torrent::TorrentSource,
+) -> CmdResult<rism_torrent::TorrentMeta> {
     core.inspect_torrent(source)
         .await
         .map_err(|e| format!("{e:#}"))
@@ -461,7 +461,7 @@ pub async fn set_torrent_files(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddTorrentArgs {
-    source: prism_torrent::TorrentSource,
+    source: rism_torrent::TorrentSource,
     name: String,
     size: Option<u64>,
     only_files: Option<Vec<usize>>,
@@ -488,7 +488,7 @@ pub async fn add_torrent(core: State<'_, Core>, args: AddTorrentArgs) -> CmdResu
 /// path under scoped storage), so Kotlin reads the bytes and hands them over base64-encoded.
 /// A plain path that does exist is read directly.
 #[tauri::command]
-pub async fn read_torrent_file(path: String) -> CmdResult<prism_torrent::TorrentSource> {
+pub async fn read_torrent_file(path: String) -> CmdResult<rism_torrent::TorrentSource> {
     let bytes = match path.as_str() {
         p if p.starts_with("content://") => {
             #[cfg(target_os = "android")]
@@ -508,7 +508,7 @@ pub async fn read_torrent_file(path: String) -> CmdResult<prism_torrent::Torrent
         }
         p => tokio::fs::read(p).await.map_err(err)?,
     };
-    Ok(prism_torrent::TorrentSource::File(bytes))
+    Ok(rism_torrent::TorrentSource::File(bytes))
 }
 
 // ----- list & items --------------------------------------------------------------------------
@@ -520,7 +520,7 @@ pub async fn set_pinned(core: State<'_, Core>, ids: Vec<String>, pinned: bool) -
 }
 
 #[tauri::command]
-pub async fn statistics(core: State<'_, Core>) -> CmdResult<prism_core::stats::Statistics> {
+pub async fn statistics(core: State<'_, Core>) -> CmdResult<rism_core::stats::Statistics> {
     core.statistics().map_err(err)
 }
 
@@ -645,7 +645,7 @@ pub async fn extract_item(core: State<'_, Core>, id: String) -> CmdResult<()> {
         return Err("not a finished ZIP".into());
     }
     let path = item.path();
-    let dir = tokio::task::spawn_blocking(move || prism_core::unzip::extract_zip(&path))
+    let dir = tokio::task::spawn_blocking(move || rism_core::unzip::extract_zip(&path))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("{e:#}"))?;
@@ -749,7 +749,7 @@ pub async fn delete_category(core: State<'_, Core>, id: String) -> CmdResult<Vec
 #[tauri::command]
 pub async fn grabber_projects(
     core: State<'_, Core>,
-) -> CmdResult<Vec<prism_core::model::GrabberProject>> {
+) -> CmdResult<Vec<rism_core::model::GrabberProject>> {
     Ok(core.grabber_projects())
 }
 
@@ -759,7 +759,7 @@ pub async fn start_grabber(
     project_id: Option<String>,
     name: String,
     config: GrabberConfig,
-) -> CmdResult<prism_core::model::GrabberProject> {
+) -> CmdResult<rism_core::model::GrabberProject> {
     core.start_grabber(project_id, name, config).map_err(err)
 }
 
@@ -832,7 +832,7 @@ pub async fn export_diagnostics(core: State<'_, Core>, path: PathBuf) -> CmdResu
 // ----- Hugging Face models (#29) -------------------------------------------------------------
 
 #[tauri::command]
-pub async fn hf_context(core: State<'_, Core>) -> CmdResult<prism_core::huggingface::Context> {
+pub async fn hf_context(core: State<'_, Core>) -> CmdResult<rism_core::huggingface::Context> {
     Ok(core.hf_context())
 }
 
@@ -840,7 +840,7 @@ pub async fn hf_context(core: State<'_, Core>) -> CmdResult<prism_core::huggingf
 pub async fn hf_repo(
     core: State<'_, Core>,
     input: String,
-) -> CmdResult<prism_core::huggingface::Repo> {
+) -> CmdResult<rism_core::huggingface::Repo> {
     core.hf_repo(&input).await.map_err(err)
 }
 
@@ -848,25 +848,25 @@ pub async fn hf_repo(
 pub async fn hf_search(
     core: State<'_, Core>,
     query: String,
-) -> CmdResult<Vec<prism_core::huggingface::Hit>> {
+) -> CmdResult<Vec<rism_core::huggingface::Hit>> {
     core.hf_search(&query).await.map_err(err)
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HfPresentArgs {
-    kind: prism_core::huggingface::RepoKind,
+    kind: rism_core::huggingface::RepoKind,
     id: String,
     sha: String,
     folder: PathBuf,
-    files: Vec<prism_core::huggingface::RepoFile>,
+    files: Vec<rism_core::huggingface::RepoFile>,
 }
 
 #[tauri::command]
 pub async fn hf_present(
     core: State<'_, Core>,
     args: HfPresentArgs,
-) -> CmdResult<prism_core::huggingface::Present> {
+) -> CmdResult<rism_core::huggingface::Present> {
     let core = core.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         core.hf_present(args.kind, &args.id, &args.sha, &args.folder, &args.files)
@@ -878,7 +878,7 @@ pub async fn hf_present(
 #[tauri::command]
 pub async fn hf_add(
     core: State<'_, Core>,
-    args: prism_core::huggingface::AddModel,
+    args: rism_core::huggingface::AddModel,
 ) -> CmdResult<usize> {
     core.hf_add(args).map_err(err)
 }
@@ -889,24 +889,24 @@ pub async fn hf_add(
 pub async fn media_inspect(
     core: State<'_, Core>,
     paths: Vec<PathBuf>,
-) -> CmdResult<Vec<prism_core::media::MediaInfo>> {
+) -> CmdResult<Vec<rism_core::media::MediaInfo>> {
     Ok(core.media_inspect(paths).await)
 }
 
 #[tauri::command]
 pub fn media_plan(
     core: State<'_, Core>,
-    files: Vec<prism_core::media::MediaInfo>,
+    files: Vec<rism_core::media::MediaInfo>,
     target_bytes: u64,
-) -> Vec<prism_core::media::ShrinkPlan> {
+) -> Vec<rism_core::media::ShrinkPlan> {
     core.media_plan(&files, target_bytes)
 }
 
 #[tauri::command]
 pub async fn media_start(
     core: State<'_, Core>,
-    request: prism_core::media::MediaRequest,
-) -> CmdResult<Vec<prism_core::media::MediaJob>> {
+    request: rism_core::media::MediaRequest,
+) -> CmdResult<Vec<rism_core::media::MediaJob>> {
     core.media_start(request).map_err(err)
 }
 
@@ -916,12 +916,12 @@ pub fn media_cancel(core: State<'_, Core>, id: String) {
 }
 
 #[tauri::command]
-pub fn media_jobs(core: State<'_, Core>) -> Vec<prism_core::media::MediaJob> {
+pub fn media_jobs(core: State<'_, Core>) -> Vec<rism_core::media::MediaJob> {
     core.media_jobs()
 }
 
 #[tauri::command]
-pub fn media_clear(core: State<'_, Core>) -> Vec<prism_core::media::MediaJob> {
+pub fn media_clear(core: State<'_, Core>) -> Vec<rism_core::media::MediaJob> {
     core.media_clear()
 }
 
@@ -966,7 +966,7 @@ fn with_extension_state(mut status: serde_json::Value, core: &Core) -> serde_jso
     status["extensionVersion"] = serde_json::json!(core.extension_version());
     status["extensionInstallType"] = serde_json::json!(core.extension_install_type());
     status["extensionOutdated"] = serde_json::json!(core.extension_outdated());
-    status["appVersion"] = serde_json::json!(prism_core::APP_VERSION);
+    status["appVersion"] = serde_json::json!(rism_core::APP_VERSION);
     status
 }
 
@@ -996,8 +996,8 @@ pub async fn open_extension_store(app: AppHandle, browser: String) -> CmdResult<
 
 fn store_url(browser: &str) -> String {
     match browser {
-        "firefox" => "https://addons.mozilla.org/firefox/addon/prism-download-manager/".into(),
-        _ => "https://chromewebstore.google.com/detail/prism-download-manager/".into(),
+        "firefox" => "https://addons.mozilla.org/firefox/addon/rism-download-manager/".into(),
+        _ => "https://chromewebstore.google.com/detail/rism-download-manager/".into(),
     }
 }
 
@@ -1069,7 +1069,7 @@ pub async fn main_window_starts_visible() -> CmdResult<bool> {
     Ok(true)
 }
 
-/// Identifies this run of Prism, so the UI can keep choices that last until Prism quits.
+/// Identifies this run of Rism, so the UI can keep choices that last until Rism quits.
 #[tauri::command]
 pub fn app_run_id() -> u64 {
     APP_RUN_ID.get().copied().unwrap_or(1)
@@ -1131,7 +1131,7 @@ pub async fn read_sound_file(
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
-    if !prism_core::settings::SOUND_FILE_EXTENSIONS.contains(&ext.as_str()) {
+    if !rism_core::settings::SOUND_FILE_EXTENSIONS.contains(&ext.as_str()) {
         return Err("not an audio file".into());
     }
     let len = std::fs::metadata(&p).map_err(|e| e.to_string())?.len();
@@ -1198,7 +1198,7 @@ pub async fn quit_app(app: AppHandle) {
 
 #[tauri::command]
 pub async fn free_space(path: PathBuf) -> CmdResult<Option<u64>> {
-    let direct = prism_core::platform::available_space(&path);
+    let direct = rism_core::platform::available_space(&path);
     if direct.is_some() {
         return Ok(direct);
     }
@@ -1363,7 +1363,7 @@ pub(crate) fn android_updater_info() -> Option<AndroidUpdaterInfo> {
     }
 }
 
-/// `prism_engine`'s Android updater info as the bridge reports it.
+/// `rism_engine`'s Android updater info as the bridge reports it.
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AndroidUpdaterInfo {
@@ -1408,8 +1408,8 @@ pub(crate) fn android_open_file(path: &std::path::Path, mime: &str) -> String {
 }
 
 /// The files a filed torrent left, each with its category (`item.request["filed"]`), when the
-/// core filed one: see `prism_core::manager::torrent_sort`.
-pub fn filed_files(item: &prism_core::model::DownloadItem) -> Option<Vec<(String, PathBuf)>> {
+/// core filed one: see `rism_core::manager::torrent_sort`.
+pub fn filed_files(item: &rism_core::model::DownloadItem) -> Option<Vec<(String, PathBuf)>> {
     let list = item.request.as_ref()?.get("filed")?.as_array()?;
     let files: Vec<(String, PathBuf)> = list
         .iter()
@@ -1674,7 +1674,7 @@ fn apply_appearance(app: &AppHandle, settings: &Settings) {
     use tauri::Emitter;
     let _ = app.emit(
         "core",
-        &prism_core::events::CoreEvent::SettingsChanged(Box::new(settings.clone())),
+        &rism_core::events::CoreEvent::SettingsChanged(Box::new(settings.clone())),
     );
 }
 
@@ -1945,7 +1945,7 @@ mod android_jni {
     pub fn resolve_default_download_dir() -> String {
         with_env(|env, ctx| call_static_string(env, ctx, "resolveDefaultDownloadDir"))
             .unwrap_or_else(|| {
-                prism_core::paths::default_download_dir()
+                rism_core::paths::default_download_dir()
                     .to_string_lossy()
                     .to_string()
             })

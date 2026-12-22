@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-const PRISM = "M24.4 9.6a3 3 0 0 1 5.2 0l20.3 37.3a3 3 0 0 1-2.6 4.4H6.7a3 3 0 0 1-2.6-4.4z";
+const RISM = "M24.4 9.6a3 3 0 0 1 5.2 0l20.3 37.3a3 3 0 0 1-2.6 4.4H6.7a3 3 0 0 1-2.6-4.4z";
 const RAYS: [string, string, string][] = [
   ["#ff7f8f", "M41 31.5L61 16", "9 3.5 6 3.5 60"],
   ["#f2c14e", "M41.6 32.6L62 25", "6 3.5 10 3.5 60"],
@@ -9,7 +9,7 @@ const RAYS: [string, string, string][] = [
   ["#8b7bff", "M42 36.6L61 51.5", "10 3.5 7 3.5 60"],
 ];
 
-/** The Prism mark (assets/brand/logo-mark*.svg). `glass="white"` for dark tiles, `"indigo"` works anywhere. */
+/** The Rism mark (assets/brand/logo-mark*.svg). `glass="white"` for dark tiles, `"indigo"` works anywhere. */
 export function LogoMark({ size = 22, glass = "white" }: { size?: number; glass?: "white" | "indigo" }) {
   const id = useId().replace(/:/g, "");
   const white = glass === "white";
@@ -56,7 +56,7 @@ export function LogoMark({ size = 22, glass = "white" }: { size?: number; glass?
       {RAYS.map(([c, d, da]) => (
         <path key={c} d={d} stroke={c} strokeWidth="3.4" strokeLinecap="round" strokeDasharray={da} />
       ))}
-      <path d={PRISM} fill={`url(#${id}g)`} stroke={`url(#${id}r)`} strokeWidth="2" />
+      <path d={RISM} fill={`url(#${id}g)`} stroke={`url(#${id}r)`} strokeWidth="2" />
       <path d="M11.5 34.6L41.2 33.8" stroke="#fff" strokeOpacity={white ? 0.55 : 0.7} strokeWidth="2" strokeLinecap="round" />
       <path d="M22.6 14.2L9.4 38.6" stroke="#fff" strokeOpacity={white ? 0.7 : 0.85} strokeWidth="1.4" strokeLinecap="round" />
     </svg>

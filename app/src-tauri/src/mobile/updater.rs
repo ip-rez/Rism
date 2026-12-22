@@ -1,6 +1,6 @@
 //! The in-app updater on Android: check GitHub's latest release, download the APK for this
 //! device, verify it, and hand it to the installer. Which version, which APK, which address
-//! and the download's verification are `prism_core::updater`; this is the glue to the device:
+//! and the download's verification are `rism_core::updater`; this is the glue to the device:
 //! its ABI and version, the events the UI shows, the cache between checks, and the installer.
 
 use std::path::PathBuf;
@@ -9,8 +9,8 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use prism_core::updater::{self, Abi, Cache, Check, Update};
-use prism_core::manager::Core;
+use rism_core::updater::{self, Abi, Cache, Check, Update};
+use rism_core::manager::Core;
 
 use crate::mobile::commands::CmdResult;
 
@@ -50,14 +50,11 @@ impl UpdaterState {
 fn device(app: &AppHandle) -> Option<(Abi, String)> {
     let info = crate::mobile::commands::android_updater_info()?;
     let abi = Abi::from_android(info.abi.as_str())?;
-    // The tag of the release a build came from (`1.3.4-android.87`): the version name, and
-    // the build number when the name is the plain version.
-    let current = if info.version_name.contains("-android.") {
-        info.version_name
-    } else {
-        format!("{}-android.{}", info.version_name, info.version_code)
-    };
-    Some((abi, current))
+    // The version name as the build carries it (`0.1-beta`, or a legacy `1.3.4-android.87`
+    // on an install that has not yet moved to the beta line). It is passed through
+    // unchanged: the beta line's build number lives in `versionCode` (a separate monotonic
+    // counter), not in the name, and the version comparison understands both shapes.
+    Some((abi, info.version_name))
 }
 
 /// Where the last check's answer is kept, so a day's automatic checks cost one API request.
@@ -91,7 +88,7 @@ pub async fn check(app: AppHandle) -> CmdResult<Option<UpdateInfo>> {
     let Some((abi, current)) = device(&app) else {
         return Err("unknown_device".into());
     };
-    let Ok(client) = prism_engine::app_http_client() else {
+    let Ok(client) = rism_engine::app_http_client() else {
         return Err("check_failed:no client".into());
     };
     let cache = load_cache(&app);
@@ -140,7 +137,7 @@ pub async fn download(app: AppHandle) -> CmdResult<String> {
         *g += 1;
         *g
     };
-    let Ok(client) = prism_engine::app_http_client() else {
+    let Ok(client) = rism_engine::app_http_client() else {
         return Err("download_failed:no client".into());
     };
     let emitter = app.clone();

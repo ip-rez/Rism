@@ -137,7 +137,7 @@ export function Sidebar() {
       <div className="brand" data-tauri-drag-region>
         <BrandTile size={28} />
         <span className="brand__name" data-tauri-drag-region>
-          Prism
+          Rism
         </span>
         <button
           type="button"
@@ -323,7 +323,7 @@ function SideFooter() {
         className="side-foot__status"
         onClick={() => useUi.getState().openSheet({ kind: "settings", section: "browser" })}
         aria-label={rail ? t("Browser integration") : undefined}
-        data-tip={ok ? t("The browser extension is connected") : closed ? t("Prism connects when your browser is open") : t("Set up browser integration")}
+        data-tip={ok ? t("The browser extension is connected") : closed ? t("Rism connects when your browser is open") : t("Set up browser integration")}
       >
         <Icon name="browser" size={15} />
         <span className="ellipsis">

@@ -2,8 +2,8 @@
 //!
 //! The autostart plugin registers `$APPIMAGE` when there is one and the running binary
 //! otherwise. An extracted AppImage has no `$APPIMAGE`, so the entry pointed at
-//! `AppDir/usr/bin/prism`, which skips `AppRun`: at login WebKitGTK then looked for its helper
-//! processes in the wrong place and Prism crashed. The entry is pointed at `AppRun` instead.
+//! `AppDir/usr/bin/rism`, which skips `AppRun`: at login WebKitGTK then looked for its helper
+//! processes in the wrong place and Rism crashed. The entry is pointed at `AppRun` instead.
 
 use std::path::Path;
 #[cfg(target_os = "linux")]
@@ -27,7 +27,7 @@ fn extracted_apprun() -> Option<(PathBuf, PathBuf)> {
         .then_some((appdir, apprun))
 }
 
-/// Point the login entry at `AppRun` when Prism runs from an extracted AppImage. Call it after
+/// Point the login entry at `AppRun` when Rism runs from an extracted AppImage. Call it after
 /// the autostart entry was created; it leaves every other install alone.
 #[cfg(target_os = "linux")]
 pub fn fix_autostart_entry(app_name: &str) {
@@ -109,19 +109,19 @@ mod tests {
     #[test]
     fn entry_points_at_apprun() {
         let exec = exec_line(
-            Path::new("/home/me/Apps/Prism AppDir"),
-            Path::new("/home/me/Apps/Prism AppDir/AppRun"),
+            Path::new("/home/me/Apps/Rism AppDir"),
+            Path::new("/home/me/Apps/Rism AppDir/AppRun"),
         );
         assert_eq!(
             exec,
-            r#"Exec=env "APPDIR=/home/me/Apps/Prism AppDir" "/home/me/Apps/Prism AppDir/AppRun" --background"#
+            r#"Exec=env "APPDIR=/home/me/Apps/Rism AppDir" "/home/me/Apps/Rism AppDir/AppRun" --background"#
         );
         assert_eq!(quote(r#"a"b$c%d\e"#), r#""a\\"b\\$c%%d\\\\e""#);
 
-        let entry = "[Desktop Entry]\nType=Application\nName=Prism\nExec=/x/usr/bin/prism --background\nTerminal=false";
+        let entry = "[Desktop Entry]\nType=Application\nName=Rism\nExec=/x/usr/bin/rism --background\nTerminal=false";
         let fixed = with_exec(entry, &exec).unwrap();
         assert!(fixed.contains(&exec));
-        assert!(!fixed.contains("usr/bin/prism"));
+        assert!(!fixed.contains("usr/bin/rism"));
         assert!(fixed.starts_with("[Desktop Entry]\n") && fixed.ends_with("Terminal=false"));
         // Already fixed: nothing to write.
         assert_eq!(with_exec(&fixed, &exec), None);

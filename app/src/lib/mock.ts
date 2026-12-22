@@ -167,7 +167,7 @@ function demoParam(name: string): string | null {
 
 const settings: Settings = {
   general: { launchAtStartup: true, startMinimized: false, closeToTray: true, hideTrayIcon: false, showCaptureDialog: true, skipDialogForCategorized: false, showProgressWindow: false, progressWindowInBackgroundOnly: false, showCompletionDialog: true, completionWindowInBackgroundOnly: false, notifications: true, confirmDelete: true, useTrash: true, checkUpdates: true, language: "", removeDeletedFiles: false, hideDockIcon: false },
-  appearance: { theme: (demoParam("theme") as "dark" | "light" | null) ?? "system", accent: "prism", density: demoParam("density") === "compact" ? "compact" : "comfortable", motion: "system", reduceTransparency: false, windowMaterial: false, visibleColumns: ["name", "size", "status", "progress", "speed", "eta", "added"], compactView: demoParam("compact") === "1", showCategories: true },
+  appearance: { theme: (demoParam("theme") as "dark" | "light" | null) ?? "system", accent: "rism", density: demoParam("density") === "compact" ? "compact" : "comfortable", motion: "system", reduceTransparency: false, windowMaterial: false, visibleColumns: ["name", "size", "status", "progress", "speed", "eta", "added"], compactView: demoParam("compact") === "1", showCategories: true },
   downloads: { defaultDir: "C:\\Users\\you\\Downloads", useCategoryFolders: true, defaultConnections: 8, maxConnections: 32, conflict: "ask", maxRetries: 20, maxSimultaneous: 0, speedLimit: 5 * MB, speedLimiterEnabled: false, verifyChecksums: true, autoStart: true, useServerTimestamp: false, markOfTheWeb: true, secondaryAction: { type: "later" } },
   connection: { userAgent: "", connectTimeoutSecs: 15, readTimeoutSecs: 30, httpVersion: "http1", maxConnectionsPerHost: 0 },
   proxy: { mode: "system", address: "", username: "", password: "", bypass: [], torrents: false },
@@ -526,7 +526,7 @@ function demoMediaFile(path: string): MediaFile {
   return base;
 }
 
-/** A short copy of prism_video::media::shrink::plan, for the demo's estimates. */
+/** A short copy of rism_video::media::shrink::plan, for the demo's estimates. */
 function demoPlan(f: MediaFile, target: number): ShrinkPlan {
   const plan: ShrinkPlan = { verdict: "ok", ext: f.kind === "video" ? "mp4" : f.kind === "audio" ? (f.ext === "m4a" ? "m4a" : "mp3") : f.hasAlpha ? "webp" : "jpg" };
   if (f.kind === "other") return { ...plan, ext: f.ext, verdict: "unknown" };
@@ -677,7 +677,7 @@ const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
     queues,
     settings,
     grabberProjects,
-    dataDir: "C:\\Users\\you\\AppData\\Roaming\\Prism",
+    dataDir: "C:\\Users\\you\\AppData\\Roaming\\Rism",
     captures: [],
   }),
   update_settings: ({ patch }) => {
@@ -796,7 +796,7 @@ const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
       section?: { start: number; end: number };
     };
     // The last request, for checks in the demo.
-    (globalThis as { __prismLastVideo?: unknown }).__prismLastVideo = d;
+    (globalThis as { __rismLastVideo?: unknown }).__rismLastVideo = d;
     const list = d.entries.length ? d.entries.map((e) => (typeof e === "string" ? { url: e, title: null } : e)) : [{ url: d.pageUrl, title: d.title }];
     const ext = d.choice.kind === "audio" ? "mp3" : (d.options?.container ?? "mp4");
     // A part is named like the core names it: "Title (1m23s–2m45s).mp4".
@@ -1050,8 +1050,8 @@ const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
       emitApp("update-progress", [i * 800_000, 16_000_000]);
     }
   },
-  extension_dir: () => "C:\\Program Files\\Prism\\extension",
-  extension_folder: ({ firefox }) => `C:\\Users\\you\\AppData\\Local\\Prism\\extension\\${firefox ? "firefox" : "chromium"}`,
+  extension_dir: () => "C:\\Program Files\\Rism\\extension",
+  extension_folder: ({ firefox }) => `C:\\Users\\you\\AppData\\Local\\Rism\\extension\\${firefox ? "firefox" : "chromium"}`,
   open_browser: () => {
     // Demo: pretend the user installs the extension a few seconds after the page opens.
     if (!mockExtSeen) setTimeout(() => (mockExtSeen = Date.now()), 6000);
@@ -1132,7 +1132,7 @@ const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
     deno: { tool: "deno", source: "managed", version: "2.9.7", path: "…\tools\deno.exe" },
   }),
   integration_status: () => ({
-    hostPath: "C:\\Program Files\\Prism\\prism-native-host.exe",
+    hostPath: "C:\\Program Files\\Rism\\rism-native-host.exe",
     extensionConnected: mockExtSeen > 0,
     extensionVersion: mockExtSeen > 0 ? (demoParam("oldext") ? "1.0.0" : "1.2.11") : null,
     extensionInstallType: mockExtSeen > 0 ? (demoParam("exttype") ?? (mockExtFromStore ? "normal" : "development")) : null,
@@ -1155,7 +1155,7 @@ const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
     ).map(([browser, name, installed, registered]) => ({ browser, name, installed, supported: true, registered, pointsToThisHost: registered, manifestPath: null })),
   }),
   free_space: () => 412 * GB,
-  data_dir: () => "C:\\Users\\you\\AppData\\Roaming\\Prism",
+  data_dir: () => "C:\\Users\\you\\AppData\\Roaming\\Rism",
   pause_items: ({ ids }) => setStatus(ids as string[], "paused"),
   start_items: ({ ids }) => setStatus(ids as string[], "downloading"),
   pause_all: () => setStatus(Object.values(items).filter((i) => i.status === "downloading").map((i) => i.id), "paused"),

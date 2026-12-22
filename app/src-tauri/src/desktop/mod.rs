@@ -12,9 +12,9 @@ pub mod tray;
 pub mod updates;
 pub mod windows;
 
-use prism_core::events::{CaptureSource, CoreEvent};
-use prism_core::manager::{Core, CoreOptions, NewItem};
-use prism_core::settings::Settings;
+use rism_core::events::{CaptureSource, CoreEvent};
+use rism_core::manager::{Core, CoreOptions, NewItem};
+use rism_core::settings::Settings;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
@@ -23,7 +23,7 @@ pub(crate) static QUITTING: AtomicBool = AtomicBool::new(false);
 pub(crate) static STARTED_IN_BACKGROUND: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn main() {
-    // Linux: WebKitGTK picks its renderer itself (#36, #41, #44). Prism 1.1.8–1.2.2 forced the
+    // Linux: WebKitGTK picks its renderer itself (#36, #41, #44). Rism 1.1.8–1.2.2 forced the
     // previous one (WEBKIT_DISABLE_DMABUF_RENDERER=1) for less memory, which left windows empty,
     // half drawn or no longer redrawn on KDE Plasma (Intel), Hyprland (AMD) and XWayland. A
     // WEBKIT_DISABLE_DMABUF_RENDERER set by the user still applies, as for any WebKitGTK app.
@@ -36,9 +36,9 @@ pub(crate) fn main() {
         || (args.len() == 1 && packaged::started_by_startup_task());
     STARTED_IN_BACKGROUND.store(background, std::sync::atomic::Ordering::Relaxed);
     let _log_guard = init_logging();
-    match prism_core::platform::desktop_session() {
-        Some(session) => tracing::info!(%session, "Prism {} starting", prism_core::APP_VERSION),
-        None => tracing::info!("Prism {} starting", prism_core::APP_VERSION),
+    match rism_core::platform::desktop_session() {
+        Some(session) => tracing::info!(%session, "Rism {} starting", rism_core::APP_VERSION),
+        None => tracing::info!("Rism {} starting", rism_core::APP_VERSION),
     }
     // Release builds have no console: make sure a panic always reaches the log file.
     let default_hook = std::panic::take_hook();
@@ -71,7 +71,7 @@ pub(crate) fn main() {
         .plugin({
             use tauri_plugin_window_state::StateFlags;
             // Position, size and maximized only: restoring "visible" would show the main window
-            // at login or with Start minimized whenever it was open when Prism last quit, and
+            // at login or with Start minimized whenever it was open when Rism last quit, and
             // "decorated" would put back a frame an older version saved (#79).
             let mut state = tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::all() - StateFlags::VISIBLE - StateFlags::DECORATIONS)
@@ -90,7 +90,7 @@ pub(crate) fn main() {
         .setup(move |app| {
             let handle = app.handle().clone();
             let core = tauri::async_runtime::block_on(Core::start(CoreOptions::default()))
-                .map_err(|e| format!("Prism failed to start: {e:#}"))?;
+                .map_err(|e| format!("Rism failed to start: {e:#}"))?;
             app.manage(core.clone());
             tray::create(&handle)?;
             #[cfg(target_os = "macos")]
@@ -122,7 +122,7 @@ pub(crate) fn main() {
                 windows::apply_zoom(&handle, settings.appearance.ui_zoom());
                 windows::restore_main(&handle, &main);
                 // "Start minimized" and autostart keep the window closed, hidden tray icon or
-                // not: starting Prism again brings the window back (single instance).
+                // not: starting Rism again brings the window back (single instance).
                 let show = settings.general.starts_with_main_window(background);
                 if show && windows::SHOW_ON_CREATE {
                     // macOS: WKWebView doesn't paint into a hidden window. Linux (#30): a hidden
@@ -158,7 +158,7 @@ pub(crate) fn main() {
             core.arm_wake_timers();
             // Fetch yt-dlp/deno (and ffmpeg if there is no system copy) in the background so the
             // first "Download video" click doesn't wait for a tool download. yt-dlp is then
-            // brought up to date once a day while Prism runs: sites change faster than Prism
+            // brought up to date once a day while Rism runs: sites change faster than Rism
             // restarts (#324).
             if settings.video.auto_update {
                 let c = core.clone();
@@ -180,7 +180,7 @@ pub(crate) fn main() {
         })
         .on_window_event(|window, event| {
             // The main window's theme changed (Windows switched between light and dark, or
-            // Prism's theme now follows it): the Mica behind it switches too (it was picked only
+            // Rism's theme now follows it): the Mica behind it switches too (it was picked only
             // when the window opened).
             if window.label() == "main"
                 && let WindowEvent::ThemeChanged(_) = event
@@ -198,8 +198,8 @@ pub(crate) fn main() {
                     windows::update_dock(window.app_handle(), false);
                     windows::release_main_later(window.app_handle());
                 } else {
-                    // "Close button hides to the tray" is off: the close button quits Prism (it
-                    // used to close just the window and leave Prism running with no way back).
+                    // "Close button hides to the tray" is off: the close button quits Rism (it
+                    // used to close just the window and leave Rism running with no way back).
                     let app = window.app_handle().clone();
                     tauri::async_runtime::spawn(async move { quit(&app).await });
                 }
@@ -323,17 +323,17 @@ pub(crate) fn main() {
             updates::install_update,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Prism");
+        .expect("error while building Rism");
 
     app.run(|app, event| {
-        // Prism lives in the tray: closing the last window must not exit.
+        // Rism lives in the tray: closing the last window must not exit.
         if let RunEvent::ExitRequested { api, code, .. } = &event
             && code.is_none()
             && !QUITTING.load(Ordering::SeqCst)
         {
             api.prevent_exit();
         }
-        // macOS: clicking the Dock icon (or `open -a Prism`) brings back the hidden main window.
+        // macOS: clicking the Dock icon (or `open -a Rism`) brings back the hidden main window.
         #[cfg(target_os = "macos")]
         if let RunEvent::Reopen { .. } = &event {
             windows::show_main(app);
@@ -342,7 +342,7 @@ pub(crate) fn main() {
     });
 }
 
-/// macOS app menu: the standard menu plus "Show Prism" (⌘0), so the main window can always be
+/// macOS app menu: the standard menu plus "Show Rism" (⌘0), so the main window can always be
 /// reached even when the menu-bar icon is hidden.
 #[cfg(target_os = "macos")]
 fn mac_menu(app: &AppHandle) -> tauri::Result<()> {
@@ -351,7 +351,7 @@ fn mac_menu(app: &AppHandle) -> tauri::Result<()> {
     if let Some(first) = menu.items()?.into_iter().next()
         && let Some(sub) = first.as_submenu()
     {
-        let show = MenuItem::with_id(app, "show-main", "Show Prism", true, Some("CmdOrCtrl+0"))?;
+        let show = MenuItem::with_id(app, "show-main", "Show Rism", true, Some("CmdOrCtrl+0"))?;
         sub.insert(&show, 1)?;
         sub.insert(&PredefinedMenuItem::separator(app)?, 2)?;
     }
@@ -370,7 +370,7 @@ pub async fn quit(app: &AppHandle) {
         return;
     }
     if let Some(core) = app.try_state::<Core>() {
-        // "Continue downloads when Prism starts" (#213): remember what is running, as an update does.
+        // "Continue downloads when Rism starts" (#213): remember what is running, as an update does.
         if core.settings().downloads.continue_on_start {
             core.shutdown_for_restart().await;
         } else {
@@ -416,7 +416,7 @@ pub fn apply_shell_settings(app: &AppHandle, settings: &Settings) {
     tray::sync_visibility(app, settings.general.hide_tray_icon);
 }
 
-/// Whether Prism's startup entry is turned off in Task Manager or Settings › Apps › Startup.
+/// Whether Rism's startup entry is turned off in Task Manager or Settings › Apps › Startup.
 /// Windows keeps that choice beside the Run entry; the first byte is odd when it's off.
 #[cfg(windows)]
 fn startup_turned_off_in_windows(app: &AppHandle) -> bool {
@@ -472,21 +472,21 @@ fn windows_build() -> Option<u32> {
 /// Dark or light Mica behind the window. With the theme following the system, it follows what
 /// Windows uses (#21: a light Windows used to get the dark Mica under the light theme).
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-fn mica_dark(theme: prism_core::settings::Theme, system: Option<tauri::Theme>) -> bool {
+fn mica_dark(theme: rism_core::settings::Theme, system: Option<tauri::Theme>) -> bool {
     match theme {
-        prism_core::settings::Theme::Light => false,
-        prism_core::settings::Theme::Dark => true,
-        prism_core::settings::Theme::System => !matches!(system, Some(tauri::Theme::Light)),
+        rism_core::settings::Theme::Light => false,
+        rism_core::settings::Theme::Dark => true,
+        rism_core::settings::Theme::System => !matches!(system, Some(tauri::Theme::Light)),
     }
 }
 
-/// The theme a window is told to keep: Prism's own, or none to follow the system.
+/// The theme a window is told to keep: Rism's own, or none to follow the system.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-fn window_theme(theme: prism_core::settings::Theme) -> Option<tauri::Theme> {
+fn window_theme(theme: rism_core::settings::Theme) -> Option<tauri::Theme> {
     match theme {
-        prism_core::settings::Theme::Light => Some(tauri::Theme::Light),
-        prism_core::settings::Theme::Dark => Some(tauri::Theme::Dark),
-        prism_core::settings::Theme::System => None,
+        rism_core::settings::Theme::Light => Some(tauri::Theme::Light),
+        rism_core::settings::Theme::Dark => Some(tauri::Theme::Dark),
+        rism_core::settings::Theme::System => None,
     }
 }
 
@@ -510,9 +510,9 @@ pub(crate) fn apply_window_material(window: &tauri::WebviewWindow, settings: &Se
                 );
             }
         }
-        // The window keeps Prism's theme. Left to follow Windows, it took the system's back on
+        // The window keeps Rism's theme. Left to follow Windows, it took the system's back on
         // every settings broadcast (one comes after waking from sleep), which turned the Mica
-        // light under Prism's dark theme, or dark under the light one (#174).
+        // light under Rism's dark theme, or dark under the light one (#174).
         let _ = window.set_theme(window_theme(settings.appearance.theme));
         if settings.appearance.window_material {
             let dark = mica_dark(settings.appearance.theme, window.theme().ok());
@@ -553,7 +553,7 @@ fn open_targets(argv: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Linux desktops may hand a file over as a `file://` URL (the launcher's `Exec=prism %U`).
+/// Linux desktops may hand a file over as a `file://` URL (the launcher's `Exec=rism %U`).
 fn local_path(arg: &str) -> Option<String> {
     if !arg.starts_with("file://") {
         return None;
@@ -582,7 +582,7 @@ fn handle_args(app: &AppHandle, argv: &[String]) {
 }
 
 /// Linux (#40): glibc gives threads that allocate their own memory arenas, and memory freed in
-/// them rarely goes back to the system, so a download with 32 connections left Prism holding a
+/// them rarely goes back to the system, so a download with 32 connections left Rism holding a
 /// few times what it used. Two arenas are plenty (measured: same speed, half the peak).
 fn limit_malloc_arenas() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -646,8 +646,8 @@ fn spawn_event_forwarder(app: AppHandle, core: Core) {
 }
 
 /// A file of a Hugging Face model downloading in its queue (no window per file).
-fn in_model_queue(item: &prism_core::model::DownloadItem) -> bool {
-    item.queue_id.as_deref() == Some(prism_core::huggingface::QUEUE_ID)
+fn in_model_queue(item: &rism_core::model::DownloadItem) -> bool {
+    item.queue_id.as_deref() == Some(rism_core::huggingface::QUEUE_ID)
 }
 
 /// At most this many completion dialogs, and as many progress windows, are open at once. Site
@@ -712,7 +712,7 @@ fn maybe_open_progress_window(
     app: &AppHandle,
     settings: &Settings,
     opened_progress: &mut std::collections::HashSet<String>,
-    item: &prism_core::model::DownloadItem,
+    item: &rism_core::model::DownloadItem,
 ) {
     if item.status.is_active() {
         if settings.general.show_progress_window
@@ -727,7 +727,7 @@ fn maybe_open_progress_window(
             }
         }
     } else if opened_progress.remove(&item.id)
-        && item.status == prism_core::model::Status::Completed
+        && item.status == rism_core::model::Status::Completed
     {
         // The completion dialog takes over; no reason to leave the popup open too.
         windows::close_progress(app, &item.id);
@@ -863,8 +863,8 @@ fn side_effects(
             }
         }
         CoreEvent::MediaJob(job) => {
-            // A long conversion that finished while nobody was looking at Prism.
-            use prism_core::media::{JobState, MediaOp};
+            // A long conversion that finished while nobody was looking at Rism.
+            use rism_core::media::{JobState, MediaOp};
             let took = job.finished_at.zip(job.started_at).map(|(b, a)| b - a);
             let looking = app
                 .webview_windows()
@@ -935,7 +935,7 @@ fn side_effects(
             } else {
                 let entries = urls
                     .iter()
-                    .map(|u| prism_core::events::BatchEntry {
+                    .map(|u| rism_core::events::BatchEntry {
                         url: u.clone(),
                         ..Default::default()
                     })
@@ -974,11 +974,11 @@ fn side_effects(
 
 fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
     use tracing_subscriber::{EnvFilter, fmt, prelude::*};
-    let dir = prism_core::paths::logs_dir();
+    let dir = rism_core::paths::logs_dir();
     std::fs::create_dir_all(&dir).ok()?;
     let appender = tracing_appender::rolling::Builder::new()
         .rotation(tracing_appender::rolling::Rotation::DAILY)
-        .filename_prefix("prism")
+        .filename_prefix("rism")
         .filename_suffix("log")
         .max_log_files(7)
         .build(&dir)
@@ -987,9 +987,9 @@ fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
     // The UDP tracker client's only warning is a failed recv_from, which it skips and carries on.
     // On Windows that is every ICMP port unreachable from a tracker that is down (os error
     // 10054): several lines a minute for one dead tracker.
-    let filter = EnvFilter::try_from_env("PRISM_LOG").unwrap_or_else(|_| {
+    let filter = EnvFilter::try_from_env("RISM_LOG").unwrap_or_else(|_| {
         EnvFilter::new(
-            "info,prism_core=info,prism_engine=info,hyper=warn,reqwest=warn,librqbit=warn,\
+            "info,rism_core=info,rism_engine=info,hyper=warn,reqwest=warn,librqbit=warn,\
              librqbit_tracker_comms::tracker_comms_udp=error",
         )
     });
@@ -1004,7 +1004,7 @@ fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
 #[cfg(test)]
 mod tests {
     use super::{Burst, mica_dark, open_targets};
-    use prism_core::settings::Theme;
+    use rism_core::settings::Theme;
     use std::time::{Duration, Instant};
 
     #[test]
@@ -1033,7 +1033,7 @@ mod tests {
     }
 
     fn args(list: &[&str]) -> Vec<String> {
-        std::iter::once("prism")
+        std::iter::once("rism")
             .chain(list.iter().copied())
             .map(String::from)
             .collect()

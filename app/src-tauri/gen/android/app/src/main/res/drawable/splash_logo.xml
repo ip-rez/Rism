@@ -4,7 +4,7 @@
     android:height="96dp"
     android:viewportWidth="96"
     android:viewportHeight="96">
-    <!-- Rounded obsidian crystal tile with Rism violet-cyan prism mark -->
+    <!-- Rounded obsidian crystal tile with Rism violet-cyan rism mark -->
     <path
         android:fillColor="#171B2C"
         android:strokeColor="#66FFFFFF"

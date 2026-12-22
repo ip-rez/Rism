@@ -5,7 +5,7 @@ The flavor name Tauri/Gradle picks is an implementation detail; the APK's `lib/<
 are the truth. For each APK under an outputs directory this checks:
 
   * exactly one ABI directory, and it is one of the expected ones;
-  * that directory holds the app's native library (`<lib-name>.so`, e.g. `libprism_app`);
+  * that directory holds the app's native library (`<lib-name>.so`, e.g. `librism_app`);
   * no other ABI slipped in;
   * the binary AndroidManifest names the expected package (and not a stale one);
   * the size is under the cap.

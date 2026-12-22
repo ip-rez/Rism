@@ -3,7 +3,7 @@ import type { IntegrationStatus } from "./api";
 /**
  * Settings › Browser integration offers Repair when no extension has connected, the browser
  * runs an older one, or any installed browser's helper registration is missing or belongs to
- * another Prism copy (its row says "Needs repair") — also while another browser is connected.
+ * another Rism copy (its row says "Needs repair") — also while another browser is connected.
  */
 export function needsRepair(status: IntegrationStatus | null): boolean {
   if (!status?.extensionConnected || status.extensionOutdated) return true;

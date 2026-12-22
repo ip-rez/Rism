@@ -15,7 +15,7 @@ const read = (rel: string) => process.getBuiltinModule("node:fs").readFileSync(n
 
 const commands = read("../../src-tauri/src/mobile/commands.rs");
 const shell = read("../../src-tauri/src/mobile/mod.rs");
-const jobs = read("../../../crates/prism-core/src/manager/jobs.rs");
+const jobs = read("../../../crates/core/src/manager/jobs.rs");
 
 /** The body of the `#[tauri::command]` function named `name`, including its preceding attributes. */
 const commandSource = (name: string) => {

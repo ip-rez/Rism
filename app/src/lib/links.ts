@@ -2,8 +2,8 @@
 
 import { inTauri } from "./api";
 
-/** Prism on GitHub. */
-export const REPO_URL = "https://github.com/FortoGraphy/prism-download-manager";
+/** Rism on GitHub. */
+export const REPO_URL = "https://github.com/ip-rez/Rism";
 
 export async function openUrl(url: string) {
   if (inTauri) {

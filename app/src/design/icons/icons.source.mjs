@@ -1,5 +1,5 @@
 // =============================================================================
-// Prism icon source — the single source of truth for the icon set.
+// Rism icon source — the single source of truth for the icon set.
 // 24×24 grid · 1.75 stroke · round caps & joins · currentColor.
 // Keylines: circle r=9 (3–21), square 16 (4–20), portrait 14×17, landscape 18×14.
 // Live area 2–22; stroke edges stay ≥ 1.5 px from the canvas edge.
@@ -249,7 +249,7 @@ export const groups = {
     grid: [r(4, 4, 6.75, 6.75, 2), r(13.25, 4, 6.75, 6.75, 2), r(4, 13.25, 6.75, 6.75, 2), r(13.25, 13.25, 6.75, 6.75, 2)],
     sidebar: [r(3, 4.5, 18, 15, 2.5), p("M9.5 4.5v15")],
     "x-circle": [RING, p("M9 9l6 6M15 9l-6 6")],
-    prism: [p(roundedPoly([[10, 4.25], [16.25, 18.5], [3.75, 18.5]], 1.3)), p("M1.75 14L6 12.6"), p("M14.6 11.4L21.5 8.5M15.3 13.3H21.5M16 15.2l5.5 2.8")],
+    rism: [p(roundedPoly([[10, 4.25], [16.25, 18.5], [3.75, 18.5]], 1.3)), p("M1.75 14L6 12.6"), p("M14.6 11.4L21.5 8.5M15.3 13.3H21.5M16 15.2l5.5 2.8")],
     // Tools: one format into another (two opposing arrows) …
     convert: [p("M4.5 8.25h14.5M15.25 4.5L19 8.25l-3.75 3.75"), p("M19.5 15.75H5M8.75 12L5 15.75l3.75 3.75")],
     // … and a file made smaller (corners pulled in).

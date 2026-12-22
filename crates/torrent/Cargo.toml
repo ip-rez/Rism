@@ -1,0 +1,24 @@
+[package]
+name = "rism-torrent"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+rust-version.workspace = true
+description = "BitTorrent / magnet support for Rism (librqbit wrapper)."
+
+[dependencies]
+# `rust-tls` hashes with aws-lc-rs (already compiled for Android by rustls) instead of
+# `crypto-hash`, which pulls OpenSSL and does not cross-compile for Android (obstacle B7).
+# librqbit-core's own default is `sha1-crypto-hash`, so nothing may re-enable it: it is
+# disabled in the workspace with `default-features = false` and re-derived here.
+librqbit = { version = "9", default-features = false, features = ["rust-tls"] }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+bytes = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+sha1 = { workspace = true }

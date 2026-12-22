@@ -1,4 +1,4 @@
-// The Tools (convert, make smaller, ZIP): types mirroring prism_video::media / prism_core::media,
+// The Tools (convert, make smaller, ZIP): types mirroring rism_video::media / rism_core::media,
 // the size presets, which formats a file can become, and texts for estimates and problems.
 
 import type { IconName } from "../design/icons/names";
@@ -22,7 +22,7 @@ export type MediaProblem =
   | "converter"
   | "failed";
 
-/** One file as the Tools see it (`prism_video::media::MediaInfo`); echo it back to mediaPlan. */
+/** One file as the Tools see it (`rism_video::media::MediaInfo`); echo it back to mediaPlan. */
 export interface MediaFile {
   path: string;
   name: string;
@@ -218,7 +218,7 @@ export function problemText(p: MediaProblem, ctx?: { size?: number; target?: Med
     case "noSpace":
       return t("The disk is full.");
     case "access":
-      return t("Prism can’t save next to the original (no permission).");
+      return t("Rism can’t save next to the original (no permission).");
     case "missing":
       return t("The file isn’t there any more.");
     case "encoder":

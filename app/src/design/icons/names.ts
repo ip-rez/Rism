@@ -92,7 +92,7 @@ export const ICON_NAMES = [
   "playlist",
   "plus",
   "power",
-  "prism",
+  "rism",
   "programs",
   "properties",
   "proxy",
@@ -153,7 +153,7 @@ export const ICON_GROUPS = {
   categories: ["all", "video", "music", "documents", "programs", "compressed", "images", "other", "folder", "custom-folder", "unfinished", "finished", "queue", "grabber-project", "trash"],
   files: ["file", "file-video", "file-audio", "file-image", "file-archive", "file-document", "file-pdf", "file-exe", "file-code", "file-font", "disk-image", "torrent"],
   status: ["status-downloading", "status-paused", "status-queued", "status-completed", "status-error", "status-scheduled", "status-verifying", "status-merging", "status-waiting"],
-  actions: ["folder-open", "open-file", "copy", "link", "refresh-url", "retry", "download-again", "move", "rename", "properties", "checksum", "shield", "power", "sleep", "lock", "lock-closed", "lock-open", "key", "sound", "sound-off", "clipboard", "browser", "terminal", "puzzle", "globe", "proxy", "hard-drive", "activity", "stats", "bolt", "calendar", "clock", "history", "eye", "user", "bell", "tag", "star", "list", "grid", "sidebar", "x-circle", "prism", "convert", "shrink"],
+  actions: ["folder-open", "open-file", "copy", "link", "refresh-url", "retry", "download-again", "move", "rename", "properties", "checksum", "shield", "power", "sleep", "lock", "lock-closed", "lock-open", "key", "sound", "sound-off", "clipboard", "browser", "terminal", "puzzle", "globe", "proxy", "hard-drive", "activity", "stats", "bolt", "calendar", "clock", "history", "eye", "user", "bell", "tag", "star", "list", "grid", "sidebar", "x-circle", "rism", "convert", "shrink"],
   window: ["chevron-down", "chevron-up", "chevron-left", "chevron-right", "chevrons-up-down", "chevrons-right", "arrow-down", "arrow-up", "arrow-left", "arrow-right", "close", "minimize", "maximize", "restore", "pin", "mini-mode", "sun", "moon", "monitor", "check", "plus", "minus", "info", "warning", "play", "external", "drag-handle", "sort-asc", "sort-desc"],
   media: ["magnet", "subtitle", "hdr", "music-note", "playlist", "thumbnail", "picture-in-picture", "pipette"],
 } as const satisfies Record<string, readonly IconName[]>;

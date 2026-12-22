@@ -1,9 +1,10 @@
 # Third-party components
 
-Rism is MIT-licensed open-source software, originally derived from [Prism Download Manager](https://github.com/FortoGraphy/prism-download-manager) (MIT).
-It is built on the open-source components listed below. All are under permissive licenses, or
-weak-copyleft (MPL-2.0) licenses that allow redistribution in binary form, and every one of them
-retains its copyright notice here and in its source repository.
+Rism (Copyright (c) 2026 Rez (ip-rez), proprietary — see [LICENSE](LICENSE)) is built on the
+open-source components listed below. All are under permissive licenses, or weak-copyleft
+(MPL-2.0) licenses that allow redistribution in binary form, and every one of them retains its
+copyright notice here and in its source repository. These licenses apply to the components
+themselves; they do not change Rism's own license.
 
 This list covers what the **Android APK actually ships**. It was derived from `Cargo.lock` and
 `app/package-lock.json` with `cargo metadata --filter-platform aarch64-linux-android`, so
@@ -53,7 +54,7 @@ Production dependencies of the Android front-end. The Vite build tree-shakes wha
 | tslib | 2.8.1 | 0BSD | https://github.com/Microsoft/tslib |
 | zustand | 5.0.15 | MIT | https://github.com/pmndrs/zustand |
 
-## Rust crates linked into the APK (385)
+## Rust crates linked into the APK (384)
 
 Normal dependencies of the Android target, as resolved for `aarch64-linux-android`.
 
@@ -278,7 +279,6 @@ Normal dependencies of the Android target, as resolved for `aarch64-linux-androi
 | powerfmt | 0.2.1 | MIT OR Apache-2.0 | https://github.com/jhpratt/powerfmt |
 | ppv-lite86 | 0.2.21 | MIT OR Apache-2.0 | https://github.com/cryptocorrosion/cryptocorrosion |
 | precomputed-hash | 0.1.1 | MIT | https://github.com/emilio/precomputed-hash |
-| prism-video | 1.3.4 | MIT |  |
 | proc-macro-crate | 3.5.0 | MIT OR Apache-2.0 | https://github.com/bkchr/proc-macro-crate |
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | https://github.com/dtolnay/proc-macro2 |
 | psl-types | 2.0.11 | MIT/Apache-2.0 | https://github.com/addr-rs/psl-types |

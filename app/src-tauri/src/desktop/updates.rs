@@ -3,7 +3,7 @@
 
 use std::sync::atomic::Ordering;
 
-use prism_core::manager::Core;
+use rism_core::manager::Core;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::UpdaterExt;
@@ -73,7 +73,7 @@ pub async fn install_update(app: AppHandle) -> CmdResult<()> {
         .check()
         .await
         .map_err(|e| e.to_string())?
-        .ok_or("Prism is up to date.")?;
+        .ok_or("Rism is up to date.")?;
     tracing::info!("downloading update {}", update.version);
     let mut received = 0u64;
     let bytes = update
@@ -118,7 +118,7 @@ async fn install_and_restart(
 }
 
 /// Starts the new version with its window open. The update was installed from the window, but a
-/// restart passes on this run's arguments, and a Prism that started at login has `--background`:
+/// restart passes on this run's arguments, and a Rism that started at login has `--background`:
 /// on a Mac the new version then came up with only its Dock icon. Done on the main thread, as
 /// Tauri's own restart does (its tray icons must be dropped there).
 fn restart_with_window(app: &AppHandle) -> ! {

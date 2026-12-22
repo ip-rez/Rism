@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Prism — Base layer
+   Rism — Base layer
    Reset · typography · scrollbars · focus · selection · materials
    (.glass / .glass-strong / .glass-subtle / .solid / .no-blur) · progress
    shimmer · reduced motion / transparency.
@@ -309,7 +309,7 @@ table { border-collapse: collapse; border-spacing: 0; }
       rgb(255 255 255 / 0.42) 50%,
       rgb(255 255 255 / 0) 100%);
   transform: translateX(-100%);
-  animation: prism-shimmer var(--dur-shimmer) var(--ease-in-out) infinite;
+  animation: rism-shimmer var(--dur-shimmer) var(--ease-in-out) infinite;
   will-change: transform;
 }
 .progress[data-state="paused"]    { --_fill: rgb(var(--warning-rgb) / 0.85); }
@@ -319,34 +319,34 @@ table { border-collapse: collapse; border-spacing: 0; }
 .progress[data-state="indeterminate"] .progress__fill {
   transform: none;
   width: 35%;
-  animation: prism-indeterminate 1.4s var(--ease-in-out) infinite;
+  animation: rism-indeterminate 1.4s var(--ease-in-out) infinite;
 }
 
-@keyframes prism-shimmer {
+@keyframes rism-shimmer {
   0%   { transform: translateX(-100%); }
   100% { transform: translateX(260%); }
 }
-@keyframes prism-indeterminate {
+@keyframes rism-indeterminate {
   0%   { transform: translateX(-110%); }
   100% { transform: translateX(300%); }
 }
 /* Soft breathing dot for "downloading" status glyphs. */
-@keyframes prism-pulse {
+@keyframes rism-pulse {
   0%, 100% { opacity: 1; }
   50%      { opacity: 0.45; }
 }
 /* Generic entrances used by dialogs / popovers / toasts. */
-@keyframes prism-pop-in {
+@keyframes rism-pop-in {
   from { opacity: 0; transform: translateY(4px) scale(0.98); }
   to   { opacity: 1; transform: none; }
 }
-@keyframes prism-fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes prism-spin { to { transform: rotate(360deg); } }
+@keyframes rism-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rism-spin { to { transform: rotate(360deg); } }
 
-.anim-pop-in  { animation: prism-pop-in var(--dur-base) var(--ease-out) both; }
-.anim-fade-in { animation: prism-fade-in var(--dur-fast) var(--ease-standard) both; }
-.anim-pulse   { animation: prism-pulse var(--dur-pulse) var(--ease-in-out) infinite; }
-.anim-spin    { animation: prism-spin 0.9s linear infinite; }
+.anim-pop-in  { animation: rism-pop-in var(--dur-base) var(--ease-out) both; }
+.anim-fade-in { animation: rism-fade-in var(--dur-fast) var(--ease-standard) both; }
+.anim-pulse   { animation: rism-pulse var(--dur-pulse) var(--ease-in-out) infinite; }
+.anim-spin    { animation: rism-spin 0.9s linear infinite; }
 
 /* --------------------------------------------------------------------------
    6. Misc utilities

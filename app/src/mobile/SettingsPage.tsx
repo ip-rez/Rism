@@ -23,7 +23,7 @@ import { useMobileUi } from "./mobileStore";
 
 
 const ACCENTS = [
-  { id: "prism", color: "#7c6cff" },
+  { id: "rism", color: "#7c6cff" },
   { id: "cyan", color: "#2fcbe6" },
   { id: "emerald", color: "#2ed3a9" },
   { id: "amber", color: "#f2c14e" },
@@ -370,10 +370,10 @@ export function SettingsPage({ onRefresh }: { onRefresh: () => Promise<void> }) 
               </button>
             ))}
           </div>
-          <SettingRow icon="prism" title={t("Accent colour")} />
+          <SettingRow icon="rism" title={t("Accent colour")} />
           <div className="m-swatches" style={{ paddingTop: 0 }}>
             {ACCENTS.map((acc) => {
-              const active = (a.accent || "prism") === acc.id;
+              const active = (a.accent || "rism") === acc.id;
               return (
                 <button
                   key={acc.id}

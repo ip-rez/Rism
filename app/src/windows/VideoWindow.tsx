@@ -59,7 +59,7 @@ function audioRow(c: VideoChoice): VideoChoice {
 }
 type Extent = "whole" | "part";
 
-/** The video's id where its address has it (prism-core `video_id`: YouTube links). */
+/** The video's id where its address has it (rism-core `video_id`: YouTube links). */
 function videoId(pageUrl: string): string | undefined {
   let u: URL;
   try {
@@ -77,7 +77,7 @@ function videoId(pageUrl: string): string | undefined {
 
 /**
  * The name a single video gets without one typed, minus the extension: the name template from
- * Settings (prism-core `render_name_template` and `sanitize_name`). Only shown in the name
+ * Settings (rism-core `render_name_template` and `sanitize_name`). Only shown in the name
  * field; an unchanged name isn't sent, so the core still decides it.
  */
 function videoFileStem(template: string, title: string, pageUrl: string): string {
@@ -86,7 +86,7 @@ function videoFileStem(template: string, title: string, pageUrl: string): string
   let out = title;
   if (tpl) {
     out = tpl.replaceAll("%(title)s", () => title).replaceAll("%(id)s", () => videoId(pageUrl) ?? "");
-    // Fields Prism doesn't know, and the brackets they leave empty.
+    // Fields Rism doesn't know, and the brackets they leave empty.
     for (let start = out.indexOf("%("); start >= 0; start = out.indexOf("%(")) {
       const end = out.indexOf(")s", start);
       if (end < 0) break;
@@ -154,7 +154,7 @@ export default function VideoWindow({ id }: { id: string }) {
   const container = (["mp4", "mkv", "webm"] as const).find((c) => c === settings?.video.container) ?? "mp4";
   const containerName = container === "webm" ? "WebM" : container.toUpperCase();
 
-  // A tool Prism downloads before it can read the formats (first use, #172): its progress.
+  // A tool Rism downloads before it can read the formats (first use, #172): its progress.
   const [fetching, setFetching] = useState<{ tool: string; downloaded: number; total?: number | null } | null>(null);
   useEffect(() => {
     let off: (() => void) | undefined;

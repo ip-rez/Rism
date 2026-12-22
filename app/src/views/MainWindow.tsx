@@ -39,14 +39,14 @@ export function MainWindow() {
   const rail = useUi((s) => s.sidebarCollapsed);
 
   useEffect(() => {
-    // Shown after the first paint, unless Prism started in the background (autostart) or
+    // Shown after the first paint, unless Rism started in the background (autostart) or
     // "Start minimized" is on: then it waits in the tray.
     const show = () => requestAnimationFrame(() => requestAnimationFrame(() => void win.show()));
     api.mainWindowStartsVisible().then((visible) => visible !== false && show(), show);
   }, []);
 
   // Settings › General › "Remove downloads whose files were deleted": checked again whenever the
-  // window comes to the front (files are usually deleted while Prism is in the background).
+  // window comes to the front (files are usually deleted while Rism is in the background).
   useEffect(() => {
     let last = 0;
     const check = () => {
@@ -127,7 +127,7 @@ export function MainWindow() {
   );
 }
 
-/** Marks finished downloads whose file was moved or deleted outside Prism (#225): checked soon
+/** Marks finished downloads whose file was moved or deleted outside Rism (#225): checked soon
  * after opening, when the window comes back to the front, and every minute while it's shown. */
 function useMissingFiles() {
   useEffect(() => {

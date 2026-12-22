@@ -1,4 +1,4 @@
-// Subtitle languages as the core picks them (`prism_video::plan::lang_matches`): `all`, a prefix
+// Subtitle languages as the core picks them (`rism_video::plan::lang_matches`): `all`, a prefix
 // with `.*` (`en.*`), or a language with its variants (`pt` matches `pt-BR`).
 
 export function langMatches(pattern: string, lang: string): boolean {

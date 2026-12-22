@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""soak-test.sh's find_node, against the real UI dump of CI run #85.
+"""The emulator script's find_node (scripts/), against the real UI dump of CI run #85.
 find_node used to be `find_node TEXT [MODE]`: a numeric second argument (the author's "wait N
 seconds") was read as the match mode and matched nothing, so `find_node "Open" 60` failed
 unconditionally (run #85), and the negative checks `find_node "Pause" 2` passed vacuously.
@@ -13,11 +13,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 XML = HERE / "fixtures" / "ui-run85-completed-card.xml"
-SOAK = HERE / "soak-test.sh"
+# The manual emulator script lives in scripts/ (CI itself carries no emulator job).
+FINDER = HERE.parents[1] / "scripts" / "emulator-run.sh"
 
 
 def find_node_body() -> str:
-    src = SOAK.read_text(encoding="utf-8")
+    src = FINDER.read_text(encoding="utf-8")
     start = src.index("find_node() {")
     end = src.index("\n}\n", start) + 3
     return src[start:end]
@@ -57,7 +58,7 @@ def main() -> int:
     # 3. A missing node times out (rc 1) instead of matching nothing instantly: poll at least twice.
     rc, out = run("Definitely Not There", "2")
     assert rc == 1 and out == "", "absent node -> rc 1"
-    # 4. The negative soak checks are real now: Pause/Resume absent on a completed list.
+    # 4. The negative checks are real now: Pause/Resume absent on a completed list.
     assert run("Pause", "2")[0] == 1 and run("Resume", "2")[0] == 1
     # 5. Appears late: the node shows up on a later poll (the relaunch renders after the splash).
     late = xml.replace('text="Open"', 'text="Pending"', 1)

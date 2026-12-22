@@ -248,8 +248,8 @@ export default function DetailsWindow({ id, simple }: { id: string; simple?: boo
   );
 }
 
-const FEWER_KEY = "prism.details.fewer";
-const HEIGHT_KEY = "prism.details.height";
+const FEWER_KEY = "rism.details.fewer";
+const HEIGHT_KEY = "rism.details.height";
 /** The smallest size of each kind with every detail shown (as in `src-tauri/src/windows.rs`). */
 const FULL_MIN: Record<string, [number, number]> = { details: [640, 480], progress: [640, 340] };
 

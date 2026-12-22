@@ -10,7 +10,7 @@
 # tauri-build generates these on every compile; capabilities reference them only by schema URL
 /app/src-tauri/gen/schemas/
 /app/src-tauri/target
-*.prismpart
+*.rismpart
 .DS_Store
 Thumbs.db
 /.vite

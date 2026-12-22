@@ -73,7 +73,7 @@ const makeSettings = (): Settings => ({
   },
   appearance: {
     theme: "system",
-    accent: "prism",
+    accent: "rism",
     density: "comfortable",
     motion: "system",
     reduceTransparency: false,

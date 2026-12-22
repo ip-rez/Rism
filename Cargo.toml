@@ -1,21 +1,26 @@
 [workspace]
 resolver = "3"
 members = [
-  "crates/prism-engine",
-  "crates/prism-core",
-  "crates/prism-testserver",
-  "crates/prism-video",
-  "crates/prism-torrent",
+  "crates/engine",
+  "crates/core",
+  "crates/testserver",
+  "crates/video",
+  "crates/torrent",
   "app/src-tauri",
 ]
 # Patched third-party crates (see their Cargo.toml), built as dependencies only.
 exclude = ["vendor/drag"]
 
 [workspace.package]
-version = "1.3.4"
+# Version mapping (the ONE documented place): SemVer here = the release line.
+# Display version (Android versionName, README, Settings) drops the trailing ".1" of the
+# beta counter: 0.1.0-beta.1 displays as `0.1-beta`; 0.1.0-beta.2 → `0.1-beta.2`;
+# tag `v0.1.0-beta.1`. A future final line is e.g. 1.0.0 → display `1.0`.
+version = "0.1.0-beta.1"
 edition = "2024"
-license = "MIT"
-authors = ["Prism contributors"]
+license-file = "LICENSE"
+publish = false
+authors = ["Rez (ip-rez)"]
 rust-version = "1.88"
 
 [workspace.dependencies]
@@ -40,9 +45,9 @@ tempfile = "3"
 sha2 = "0.11"
 sha1 = "0.11"
 md-5 = "0.11"
-prism-engine = { path = "crates/prism-engine" }
-prism-core = { path = "crates/prism-core" }
-prism-video = { path = "crates/prism-video" }
+rism-engine = { path = "crates/engine" }
+rism-core = { path = "crates/core" }
+rism-video = { path = "crates/video" }
 
 [profile.release]
 opt-level = "s"

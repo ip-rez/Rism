@@ -1,4 +1,4 @@
-// The website's live demo (prismdl.site/demo/): the main window and every dialog run in their own
+// The demo host (only active when the UI runs in a plain browser frame): the main window and every dialog run in their own
 // frame on one page, and all of them use the main frame's demo backend, so a download added in
 // the Add URL frame shows up in the main window's list. Never active inside Tauri.
 
@@ -6,7 +6,7 @@ import { inTauri } from "./api";
 
 type Backend = typeof import("./mock");
 
-/** What the demo page (`site/demo/index.html`) puts on its window as `__prismDemoHost`. */
+/** What a demo page puts on its window as `__rismDemoHost`. */
 export interface DemoHost {
   /** Opens a window: `hash` is the route, e.g. `addurl` or `details/demo3`. */
   open(hash: string): void;
@@ -19,7 +19,7 @@ export interface DemoHost {
 export function demoHost(): DemoHost | null {
   if (inTauri || typeof window === "undefined" || window.parent === window) return null;
   try {
-    return ((window.parent as unknown as { __prismDemoHost?: DemoHost }).__prismDemoHost) ?? null;
+    return ((window.parent as unknown as { __rismDemoHost?: DemoHost }).__rismDemoHost) ?? null;
   } catch {
     return null; // another site framed the page
   }
@@ -72,7 +72,7 @@ export async function demoBackend(): Promise<Backend> {
 function withWindows(backend: Backend, host: DemoHost): Backend {
   const invoke = (async (cmd: string, args: Record<string, unknown> = {}) => {
     switch (cmd) {
-      // the demo is always the newest Prism: no update banner, no "What's new"
+      // the demo is always the newest Rism: no update banner, no "What's new"
       case "check_update":
         return null;
       case "open_window":

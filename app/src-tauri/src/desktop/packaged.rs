@@ -1,8 +1,8 @@
 //! Microsoft Store installs (MSIX). Windows gives a packaged app an identity, and three things
 //! work differently for it:
 //!
-//! * the Store updates the app, so Prism's own updater stays off;
-//! * "Launch at startup" is the manifest's startup task (`PrismStartup`): a packaged app's
+//! * the Store updates the app, so Rism's own updater stays off;
+//! * "Launch at startup" is the manifest's startup task (`RismStartup`): a packaged app's
 //!   writes to the `Run` registry key would only be visible to itself;
 //! * browsers start the native host through its app execution alias, a path that stays the
 //!   same across updates (the package folder's name changes with every version);
@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 /// Startup task id declared in the MSIX manifest.
 #[cfg(windows)]
-const STARTUP_TASK: &str = "PrismStartup";
+const STARTUP_TASK: &str = "RismStartup";
 
 /// Whether this process runs from an MSIX package (the Microsoft Store build).
 #[cfg(windows)]
@@ -40,7 +40,7 @@ pub fn is_packaged() -> bool {
     false
 }
 
-/// The package family name (`FortoGraphy.PrismDownloadManager_tr8991nh6e36e`).
+/// The MSIX package family name (a wire identifier of the desktop store package; opaque).
 #[cfg(windows)]
 fn family_name() -> Option<String> {
     use windows_sys::Win32::Foundation::ERROR_SUCCESS;
@@ -92,8 +92,8 @@ fn redirected(path: &Path, roaming: &Path, local_cache: &Path) -> Option<PathBuf
     Some(local_cache.join("Roaming").join(rest))
 }
 
-/// The data folder as File Explorer sees it. A packaged app's own files under `%APPDATA%\Prism`
-/// are kept in the package's `LocalCache\Roaming\Prism`, so that is the folder to show and
+/// The data folder as File Explorer sees it. A packaged app's own files under `%APPDATA%\Rism`
+/// are kept in the package's `LocalCache\Roaming\Rism`, so that is the folder to show and
 /// open. Unchanged outside a package, or when that folder isn't there.
 pub fn shown_data_dir(dir: &Path) -> PathBuf {
     let roaming = std::env::var_os("APPDATA").map(PathBuf::from);
@@ -112,7 +112,7 @@ pub fn host_alias() -> Option<PathBuf> {
     let alias = PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
         .join("Microsoft")
         .join("WindowsApps")
-        .join("prism-native-host.exe");
+        .join("rism-native-host.exe");
     // An alias is a reparse point that can't be followed like a file, so `exists()` is false.
     std::fs::symlink_metadata(&alias).is_ok().then_some(alias)
 }
@@ -215,17 +215,17 @@ mod tests {
         let roaming = Path::new(r"C:\Users\u\AppData\Roaming");
         let cache = Path::new(r"C:\Users\u\AppData\Local\Packages\P_x\LocalCache");
         assert_eq!(
-            redirected(&roaming.join("Prism"), roaming, cache),
-            Some(cache.join("Roaming").join("Prism"))
+            redirected(&roaming.join("Rism"), roaming, cache),
+            Some(cache.join("Roaming").join("Rism"))
         );
-        assert_eq!(redirected(Path::new(r"D:\Prism"), roaming, cache), None);
+        assert_eq!(redirected(Path::new(r"D:\Rism"), roaming, cache), None);
     }
 
     #[test]
     fn outside_a_package_nothing_moves() {
         assert!(!is_packaged());
         assert!(native_messaging_dir().is_none());
-        let dir = Path::new(r"C:\Users\u\AppData\Roaming\Prism");
+        let dir = Path::new(r"C:\Users\u\AppData\Roaming\Rism");
         assert_eq!(shown_data_dir(dir), dir);
     }
 }

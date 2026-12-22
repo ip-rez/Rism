@@ -4,7 +4,7 @@
 import { formatClock } from "./format";
 import type { VideoSection } from "./types";
 
-/** A chapter of the video (`prism_video::Chapter`). */
+/** A chapter of the video (`rism_video::Chapter`). */
 export interface VideoChapter {
   start: number;
   end: number;

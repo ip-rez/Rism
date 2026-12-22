@@ -52,7 +52,7 @@ export interface Toast {
   action?: { label: string; run: () => void };
 }
 
-const LS = "prism.ui";
+const LS = "rism.ui";
 
 interface Persisted {
   bottomOpen: boolean;

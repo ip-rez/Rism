@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner-v3.webp" alt="Rism — a fast, open-source download manager and download accelerator for Android: up to 32 connections per file, pause and resume that survive a reboot, torrent and magnet links, no ads" width="100%" />
+<img src="docs/assets/banner-v3.webp" alt="Rism — a fast download manager and download accelerator for Android: up to 32 connections per file, pause and resume that survive a reboot, torrent and magnet links, no ads" width="100%" />
 
 <p>
   An <strong>Android download manager</strong> and download accelerator with a Rust engine: up to <strong>32 connections</strong> per file, pause and resume that survive a reboot, <strong>torrent and magnet</strong> support, and <strong>HLS/DASH</strong> streams. No ads.
@@ -11,7 +11,7 @@
     <img alt="Latest release" src="https://img.shields.io/github/v/release/ip-rez/Rism?display_name=tag&sort=semver&style=flat-square&labelColor=151822&color=7c6cff" />
   </a>
   <a href="LICENSE">
-    <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3dd68c?style=flat-square&labelColor=151822" />
+    <img alt="License: proprietary, all rights reserved" src="https://img.shields.io/badge/license-All%20rights%20reserved-f87171?style=flat-square&labelColor=151822" />
   </a>
   <img alt="Android 7.0 and up, three ABIs" src="https://img.shields.io/badge/Android-7.0%2B%20%C2%B7%203%20ABIs-2fcbe6?style=flat-square&logo=android&logoColor=white&labelColor=151822" />
   <img alt="APK size 20 to 31 MB depending on ABI" src="https://img.shields.io/badge/APK-20%E2%80%9331%20MB-5cc8f0?style=flat-square&labelColor=151822" />
@@ -117,8 +117,8 @@ Real screens from the Android build with a sample download list. File names and 
   Tap Share in Chrome, Firefox, or Telegram and pick Rism, or paste a copied link.
 </td>
 <td>
-  <img src="docs/assets/icon-opensource.webp" alt="" width="34" />&nbsp;&nbsp;<strong>Small, open, 17 languages</strong><br/>
-  A Rust engine in a 20–31 MB APK. MIT-licensed, no ads, no trackers, full right-to-left layout.
+  <img src="docs/assets/icon-opensource.webp" alt="" width="34" />&nbsp;&nbsp;<strong>Small, private, 17 languages</strong><br/>
+  A Rust engine in a 20–31 MB APK. No ads, no trackers, no account, full right-to-left layout.
 </td>
 </tr>
 </table>
@@ -134,9 +134,10 @@ Real screens from the Android build with a sample download list. File names and 
 
 ## Download and install
 
-1. Get the APK from [**GitHub Releases**](https://github.com/ip-rez/Rism/releases/latest). The current release is `v1.3.4-android.87`: **arm64-v8a** 28.3 MB for modern phones, **armeabi-v7a** 20.0 MB for older 32-bit devices, **x86_64** 30.7 MB for emulators and Chromebooks.
+1. Get the APK from [**GitHub Releases**](https://github.com/ip-rez/Rism/releases/latest). The current release is the first beta, `v0.1.0-beta.1`: **arm64-v8a**, **armeabi-v7a**, and **x86_64** APKs are published per ABI (`Rism-0.1-beta-<abi>.apk`).
 2. Open it on a phone or tablet running **Android 7.0 or newer** and allow **Install unknown apps** when Android asks.
 3. Copy a link in any app, or use **Share** and pick **Rism**, then tap **Start download**.
+4. Updating is built in: **Settings &rarr; About &rarr; Check for updates** downloads the next release and installs it over the running app — your downloads, categories, and settings stay.
 
 Rism is not on Google Play or any other store. GitHub Releases is the only official source. It asks for notifications on Android 13+ and for install permission the first time you open an APK from the list, and never for photos, media, or all-files access: on Android 10+ it saves through the system Downloads collection.
 
@@ -156,8 +157,8 @@ Rism is a multi-connection file downloader that also handles torrents, not a vid
 
 | | **Rism** | ADM | 1DM | Gopeed |
 |---|:---:|:---:|:---:|:---:|
-| **License** | MIT | Proprietary | Proprietary | GPL-3.0 |
-| **Open source** | Yes | No | No | Yes |
+| **License** | Proprietary | Proprietary | Proprietary | GPL-3.0 |
+| **Source published** | Yes, for inspection | No | No | Yes |
 | **Ads** | None | Yes | Yes | None |
 | **Parts per download** | 1&ndash;32 | 16 | Not published | Not published |
 | **Engine** | Rust | Java | Java | Go |
@@ -166,7 +167,7 @@ Rism is a multi-connection file downloader that also handles torrents, not a vid
 | **Video-site extraction** | No | No | Yes | No |
 | **Torrent / magnet** | Yes | Yes | Yes | Yes |
 
-ADM and 1DM are long-standing download managers on Google Play with 100M+ and 50M+ installs, and both ship a browser and a torrent downloader; 1DM adds video-site extraction. Rism has no built-in browser and no video-site extraction yet. Pick Rism for a small, ad-free, MIT-licensed downloader for direct links and torrents, or one of the others if you need those extras today. Sources: [ADM on Google Play](https://play.google.com/store/apps/details?id=com.dv.adm), [1DM on Google Play](https://play.google.com/store/apps/details?id=idm.internet.download.manager), [Gopeed on GitHub](https://github.com/GopeedLab/gopeed).
+ADM and 1DM are long-standing download managers on Google Play with 100M+ and 50M+ installs, and both ship a browser and a torrent downloader; 1DM adds video-site extraction. Rism has no built-in browser and no video-site extraction yet. Pick Rism for a small, ad-free downloader for direct links and torrents, or one of the others if you need those extras today. Sources: [ADM on Google Play](https://play.google.com/store/apps/details?id=com.dv.adm), [1DM on Google Play](https://play.google.com/store/apps/details?id=idm.internet.download.manager), [Gopeed on GitHub](https://github.com/GopeedLab/gopeed).
 
 ---
 
@@ -202,7 +203,7 @@ Rism follows your system language. Switch any time in **Settings &rarr; General 
 <details>
 <summary><strong>Is Rism free, and is it really open source?</strong></summary>
 <br/>
-Yes. The MIT License covers the whole app, and the source is on GitHub. There is no paid tier, no pro version, and no advertising.
+Rism is free to install and use from this repository's Releases, and the source is published here for inspection. It is not open-source in the license sense: copying, modifying, or redistributing the code or the APKs is reserved (see [LICENSE](LICENSE)). There is no paid tier, no pro version, and no advertising.
 </details>
 
 <details>
@@ -286,7 +287,7 @@ Shipped:
 Planned, not in the app yet:
 
 - [ ] Video-site extraction
-- [ ] F-Droid packaging
+- [ ] More granular stream output options
 
 ---
 
@@ -304,4 +305,4 @@ Found a bug or want a translation? Read [CONTRIBUTING.md](CONTRIBUTING.md) and o
 
 ## License
 
-Released under the [MIT License](LICENSE). Originally derived from [Prism Download Manager](https://github.com/FortoGraphy/prism-download-manager) (MIT). Third-party notices are in [THIRD_PARTY.md](THIRD_PARTY.md).
+Rism is © 2026 Rez (ip-rez). It is free to download and use; copying, modifying, or redistributing the code or the APKs needs prior written permission — see [LICENSE](LICENSE). The third-party components Rism builds on keep their own licenses, documented in [THIRD_PARTY.md](THIRD_PARTY.md).

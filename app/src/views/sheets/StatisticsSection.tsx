@@ -1,4 +1,4 @@
-// Settings › Statistics: how much Prism downloaded, on which days, from which sites and of what
+// Settings › Statistics: how much Rism downloaded, on which days, from which sites and of what
 // kind. Totals the core keeps on this computer (stats.rs): a download counts once it finishes,
 // and removing it from the list later keeps it counted.
 
@@ -81,7 +81,7 @@ export function StatisticsSection() {
 
   return (
     <>
-      <p className="lead">{t("How much Prism downloaded, when, and from where. Counted on this computer only.")}</p>
+      <p className="lead">{t("How much Rism downloaded, when, and from where. Counted on this computer only.")}</p>
       <div className="stiles">
         {tiles.map(([label, v]) => (
           <div key={label} className="stile card">

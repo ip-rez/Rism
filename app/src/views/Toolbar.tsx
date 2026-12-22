@@ -97,7 +97,7 @@ export function Toolbar() {
       <span className="spacer" data-tauri-drag-region />
       <SearchBox />
       {/* Without a tray icon its Quit is gone, so the window has one (#60). */}
-      {noTray && <IconButton icon="power" label={t("Quit Prism")} onClick={() => void api.quit()} />}
+      {noTray && <IconButton icon="power" label={t("Quit Rism")} onClick={() => void api.quit()} />}
       {/* Settings is the gear at the bottom of the sidebar; without the sidebar it's here. */}
       {compact && <IconButton icon="options" label={t("Settings")} kbd="Ctrl ," onClick={() => ui().openSheet({ kind: "settings" })} />}
       <Caption />

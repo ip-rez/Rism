@@ -1,6 +1,6 @@
 //! Browser integration: native messaging host registration and status.
 
-use prism_native_host::registration::{self, Browser, Locations, RegisterOptions};
+use rism_native_host::registration::{self, Browser, Locations, RegisterOptions};
 use std::path::{Component, PathBuf, Prefix};
 use tauri::{AppHandle, Manager};
 
@@ -8,9 +8,9 @@ use tauri::{AppHandle, Manager};
 pub fn bundled_host_path() -> PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
     let name = if cfg!(windows) {
-        "prism-native-host.exe"
+        "rism-native-host.exe"
     } else {
-        "prism-native-host"
+        "rism-native-host"
     };
     exe.parent()
         .map(|d| d.join(name))
@@ -27,8 +27,8 @@ pub fn host_path() -> PathBuf {
     }
     let bundled = bundled_host_path();
     if let Some(appimage) = std::env::var_os("APPIMAGE") {
-        let data = prism_core::paths::data_dir();
-        let stable = data.join("bin").join("prism-native-host");
+        let data = rism_core::paths::data_dir();
+        let stable = data.join("bin").join("rism-native-host");
         let copy = || -> std::io::Result<()> {
             std::fs::create_dir_all(data.join("bin"))?;
             let needs_copy = std::fs::metadata(&stable).map(|m| m.len()).ok()
@@ -84,8 +84,8 @@ pub fn status() -> serde_json::Value {
         "hostExists": host_present(&host),
         "hostPath": host,
         "browsers": browsers,
-        "extensionId": prism_native_host::CHROME_EXTENSION_ID,
-        "firefoxExtensionId": prism_native_host::FIREFOX_EXTENSION_ID,
+        "extensionId": rism_native_host::CHROME_EXTENSION_ID,
+        "firefoxExtensionId": rism_native_host::FIREFOX_EXTENSION_ID,
     })
 }
 
@@ -134,15 +134,15 @@ fn file_dialog_path(path: PathBuf) -> PathBuf {
 }
 
 /// Where the browser loads the extension from when not straight from the app's resources:
-/// * macOS: a folder inside Prism.app can't be picked comfortably in the browser's file dialog;
+/// * macOS: a folder inside Rism.app can't be picked comfortably in the browser's file dialog;
 /// * AppImage: the resources sit under the AppImage's mount point (`/tmp/.mount_XXXXXX`), which
-///   changes on every run, so the browser would lose the extension once Prism restarts.
+///   changes on every run, so the browser would lose the extension once Rism restarts.
 ///
 /// Both keep a copy in the data dir that the app refreshes when an update changes it.
 fn extension_copy_root() -> Option<PathBuf> {
     let copy = cfg!(target_os = "macos")
         || (cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_some());
-    copy.then(|| prism_core::paths::data_dir().join("extension"))
+    copy.then(|| rism_core::paths::data_dir().join("extension"))
 }
 
 /// Refresh the extension copies that exist (see `extension_copy_root`) on every start, so an
@@ -166,14 +166,14 @@ pub fn open_browser(browser: &str) -> Result<(), String> {
     launch(browser, None).map_err(|e| format!("Could not start the browser: {e}"))
 }
 
-/// Prism's extension in the Chrome Web Store (Chrome, Edge, Brave, Opera, Vivaldi, Chromium).
-pub const EXTENSION_STORE_URL: &str = "https://chromewebstore.google.com/detail/prism-download-manager/mmcdeiglkbfbicdjboocmhehodogilfl";
+/// Rism's extension in the Chrome Web Store (Chrome, Edge, Brave, Opera, Vivaldi, Chromium).
+pub const EXTENSION_STORE_URL: &str = "https://chromewebstore.google.com/detail/rism-download-manager/mmcdeiglkbfbicdjboocmhehodogilfl";
 
-/// Prism's add-on in Firefox Add-ons (Firefox, Zen, Waterfox).
+/// Rism's add-on in Firefox Add-ons (Firefox, Zen, Waterfox).
 pub const FIREFOX_ADDON_URL: &str =
-    "https://addons.mozilla.org/firefox/addon/prism-download-manager/";
+    "https://addons.mozilla.org/firefox/addon/rism-download-manager/";
 
-/// Where `browser` gets Prism's extension: Firefox Add-ons for Firefox, Zen and Waterfox, else the Chrome
+/// Where `browser` gets Rism's extension: Firefox Add-ons for Firefox, Zen and Waterfox, else the Chrome
 /// Web Store.
 pub fn store_url(browser: &str) -> &'static str {
     if matches!(browser, "firefox" | "zen" | "waterfox") {
@@ -285,7 +285,7 @@ fn launch(browser: &str, url: Option<&str>) -> std::io::Result<()> {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
         // The browser with the system's libraries, not the AppImage's (#343).
-        prism_core::platform::use_system_env(&mut cmd);
+        rism_core::platform::use_system_env(&mut cmd);
         match cmd.spawn() {
             Ok(mut child) => {
                 // Reap it (a browser that hands the URL to a running instance exits at once).
@@ -345,18 +345,18 @@ mod tests {
 
         for (input, expected) in [
             (
-                r"\\?\C:\Prism 日本語\extension\chromium",
-                r"C:\Prism 日本語\extension\chromium",
+                r"\\?\C:\Rism 日本語\extension\chromium",
+                r"C:\Rism 日本語\extension\chromium",
             ),
             (
-                r"\\?\UNC\server\share\Prism\extension\firefox",
-                r"\\server\share\Prism\extension\firefox",
+                r"\\?\UNC\server\share\Rism\extension\firefox",
+                r"\\server\share\Rism\extension\firefox",
             ),
             (
-                r"C:\Prism\extension\chromium",
-                r"C:\Prism\extension\chromium",
+                r"C:\Rism\extension\chromium",
+                r"C:\Rism\extension\chromium",
             ),
-            (r"\\?\Volume{1234}\Prism", r"\\?\Volume{1234}\Prism"),
+            (r"\\?\Volume{1234}\Rism", r"\\?\Volume{1234}\Rism"),
         ] {
             assert_eq!(
                 file_dialog_path(PathBuf::from(input)),
@@ -400,7 +400,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let mount = |id: &str| {
             tmp.path()
-                .join(format!(".mount_{id}/usr/lib/Prism/extension/chromium"))
+                .join(format!(".mount_{id}/usr/lib/Rism/extension/chromium"))
         };
         let copy = tmp.path().join("data/extension/chromium");
 

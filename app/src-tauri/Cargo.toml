@@ -1,18 +1,18 @@
 [package]
-name = "prism-app"
+name = "rism-app"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
 rust-version.workspace = true
-description = "Prism Download Manager"
-default-run = "prism"
+description = "Rism Download Manager"
+default-run = "rism"
 
 [[bin]]
-name = "prism"
+name = "rism"
 path = "src/main.rs"
 
 [lib]
-name = "prism_app"
+name = "rism_app"
 crate-type = ["staticlib", "cdylib", "rlib"]
 path = "src/lib.rs"
 
@@ -20,13 +20,13 @@ path = "src/lib.rs"
 tauri-build = { version = "2.7", features = [] }
 
 [dependencies]
-prism-core = { workspace = true }
+rism-core = { workspace = true }
 # The mobile shell names the engine's stream types (`VariantInfo`, `MediaKind`) for the HLS/DASH
-# quality picker. Already in the graph through prism-core; this adds no crate.
-prism-engine = { workspace = true }
+# quality picker. Already in the graph through rism-core; this adds no crate.
+rism-engine = { workspace = true }
 # BitTorrent (roadmap 3/3). librqbit hashes with aws-lc-rs on every platform now (its `rust-tls`
 # feature), so the crate builds for Android too (obstacle B7 is gone) and this is unconditional.
-prism-torrent = { path = "../../crates/prism-torrent" }
+rism-torrent = { path = "../../crates/torrent" }
 tauri = { version = "2.12", features = ["macos-private-api", "image-png"] }
 tauri-plugin-notification = "2.6"
 tauri-plugin-autostart = "2.7"
@@ -53,7 +53,7 @@ jni = "0.21"
 ndk-context = "0.1"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
-prism-native-host = { path = "../../crates/prism-native-host" }
+rism-native-host = { path = "../../crates/native-host" }
 tauri = { version = "2.12", features = ["tray-icon", "macos-private-api"] }
 tauri-plugin-single-instance = "2.5"
 tauri-plugin-autostart = "2.7"

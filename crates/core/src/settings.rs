@@ -1,0 +1,926 @@
+//! Typed application settings.
+//!
+//! Settings are stored as one JSON document in the `settings` table. Every field
+//! has a default (`#[serde(default)]`), so older or partial documents always load
+//! and newly added options pick up sensible values.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Settings {
+    pub general: General,
+    pub appearance: Appearance,
+    pub downloads: Downloads,
+    pub connection: Connection,
+    pub proxy: Proxy,
+    pub capture: Capture,
+    pub sounds: Sounds,
+    pub clipboard: Clipboard,
+    pub grabber: Grabber,
+    pub antivirus: Antivirus,
+    pub video: Video,
+    pub hugging_face: HuggingFace,
+    /// AI agents (MCP) and scripts controlling Rism (#232).
+    pub automation: Automation,
+    pub shortcuts: BTreeMap<String, String>,
+    pub onboarding_done: bool,
+    /// The app version whose "What's new" the user has seen ("" before 1.1.0).
+    pub last_seen_version: String,
+}
+
+/// AI agents and scripts controlling Rism (#232): `rism-native-host mcp` (an MCP server) and
+/// its commands (`add`, `list`, ...) talk to the running app; see `manager::control`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Automation {
+    /// Off until turned on in Settings; until then they only learn that it's off.
+    pub enabled: bool,
+}
+
+/// Downloading models from Hugging Face (see `crate::huggingface`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct HuggingFace {
+    /// The server: "" = `HF_ENDPOINT` if it is set, else huggingface.co. Otherwise a URL like
+    /// `https://hf-mirror.com`.
+    pub endpoint: String,
+    /// Access token for gated and private models ("" = the one `hf auth login` saved, if any).
+    /// Sent only to the server above, never to the download servers it redirects to.
+    pub token: String,
+    /// Where models go, each in `<owner>/<name>` below it ("" = `Models` in the download folder).
+    pub folder: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct General {
+    pub launch_at_startup: bool,
+    pub start_minimized: bool,
+    pub close_to_tray: bool,
+    /// No icon in the notification area. Rism otherwise behaves as usual, so it can still wait
+    /// in the background and starting it again brings the window back.
+    pub hide_tray_icon: bool,
+    /// Show the "Download File" dialog for downloads captured from the browser.
+    pub show_capture_dialog: bool,
+    /// With the dialog on: a file from the browser that has a category (not Other) starts at once
+    /// into that category's folder, without the dialog (#183).
+    pub skip_dialog_for_categorized: bool,
+    /// Show the per-download progress window when a download starts.
+    pub show_progress_window: bool,
+    /// Only while the main window is closed or minimized (#108): with the list on screen the
+    /// download shows there.
+    pub progress_window_in_background_only: bool,
+    pub show_completion_dialog: bool,
+    /// Only while the main window is closed or minimized (#224), like the progress window: with
+    /// the list on screen the finished download shows there, with a notification.
+    pub completion_window_in_background_only: bool,
+    pub notifications: bool,
+    pub confirm_delete: bool,
+    /// Move deleted items to Trash (restorable) instead of forgetting them.
+    pub use_trash: bool,
+    /// Look for new Rism versions on start and every few hours.
+    pub check_updates: bool,
+    /// Finished downloads whose file was deleted from the computer leave the list (off by default).
+    pub remove_deleted_files: bool,
+    /// Finished downloads leave the list this many days after they finished (0 = never, #224);
+    /// their files stay, and so do downloads kept with "Keep in list".
+    pub remove_finished_after_days: u32,
+    /// UI language code ("en", "cs", "de", "el", "es", "fr", "it", "id", "ja", "pt", "ru", "tr", "vi", "zh", "ar"); empty =
+    /// the system's language.
+    pub language: String,
+    /// macOS (#34): no Dock icon while Rism waits in the menu bar (it's back while the main
+    /// window is open).
+    pub hide_dock_icon: bool,
+}
+
+impl Default for General {
+    fn default() -> Self {
+        Self {
+            launch_at_startup: true,
+            start_minimized: false,
+            close_to_tray: true,
+            hide_tray_icon: false,
+            show_capture_dialog: true,
+            skip_dialog_for_categorized: false,
+            show_progress_window: false,
+            progress_window_in_background_only: false,
+            show_completion_dialog: true,
+            completion_window_in_background_only: false,
+            notifications: true,
+            confirm_delete: true,
+            use_trash: true,
+            check_updates: true,
+            remove_deleted_files: false,
+            remove_finished_after_days: 0,
+            language: String::new(),
+            hide_dock_icon: false,
+        }
+    }
+}
+
+impl General {
+    /// Whether the main window opens when Rism starts. "Start minimized" and starting in the
+    /// background (autostart) keep it closed; a hidden tray icon is no reason to open it, since
+    /// starting Rism again brings the window back (single instance).
+    pub fn starts_with_main_window(&self, background: bool) -> bool {
+        !self.start_minimized && !background
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    System,
+    Dark,
+    Light,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Density {
+    #[default]
+    Comfortable,
+    Compact,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum MotionPref {
+    #[default]
+    System,
+    Full,
+    Reduced,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Appearance {
+    pub theme: Theme,
+    /// A preset's name, or "custom" for [`Self::custom_accent`].
+    pub accent: String,
+    /// The colour picked for the custom accent (`#rrggbb`).
+    pub custom_accent: String,
+    /// Colours kept in the accent picker ("Save colour"), newest first.
+    pub saved_colors: Vec<String>,
+    pub density: Density,
+    pub motion: MotionPref,
+    /// Replace backdrop blur by solid tinted surfaces (slow GPUs / preference).
+    pub reduce_transparency: bool,
+    /// Use the OS window material (Mica / vibrancy) behind the window.
+    pub window_material: bool,
+    /// The system's own title bar and window frame instead of Rism's (#236). Not for the mini
+    /// window and the drop zone, which are small floating panels.
+    pub system_title_bar: bool,
+    pub visible_columns: Vec<String>,
+    /// Just the download list: no sidebar, details pane or tips (like a classic download manager).
+    pub compact_view: bool,
+    /// The sidebar's Categories section (#146). Hidden, downloads still get a category; with
+    /// "Sort into category folders" off too, everything goes into the main folder (#180).
+    pub show_categories: bool,
+    /// The list Rism opens on: "all" or "unfinished" (#213).
+    pub start_view: String,
+    /// Toolbar buttons hidden in Settings › Appearance (#224, #222), by id ("model", "mini"…).
+    pub hidden_tools: Vec<String>,
+    /// Sidebar sections hidden in Settings › Appearance (#224), by id ("queues", "tools",
+    /// "grabber"). Categories have their own setting, `show_categories`.
+    pub hidden_sidebar: Vec<String>,
+    /// Interface size in percent (#86): every window's page is zoomed by it, apart from the
+    /// system's display scaling. See [`Self::ui_zoom`].
+    pub ui_scale: u32,
+}
+
+impl Appearance {
+    /// The zoom of every window's page (#86): `ui_scale` as a factor, kept to 80–200 %.
+    pub fn ui_zoom(&self) -> f64 {
+        f64::from(self.ui_scale.clamp(80, 200)) / 100.0
+    }
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            theme: Theme::System,
+            accent: "rism".into(),
+            custom_accent: String::new(),
+            saved_colors: Vec::new(),
+            density: Density::Comfortable,
+            motion: MotionPref::System,
+            reduce_transparency: false,
+            window_material: true,
+            system_title_bar: false,
+            visible_columns: [
+                "name", "size", "status", "progress", "speed", "eta", "added",
+            ]
+            .into_iter()
+            .map(String::from)
+            .collect(),
+            compact_view: false,
+            show_categories: true,
+            start_view: "all".into(),
+            hidden_tools: Vec::new(),
+            hidden_sidebar: Vec::new(),
+            ui_scale: 100,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ConflictAction {
+    #[default]
+    Ask,
+    Rename,
+    Overwrite,
+}
+
+/// What the secondary button in a download dialog does.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum SecondaryDownloadAction {
+    #[default]
+    Later,
+    QueuePicker,
+    Queue {
+        queue_id: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Downloads {
+    /// Root folder; category sub-folders live below it unless overridden.
+    pub default_dir: PathBuf,
+    /// Put files into per-category sub-folders (Video, Music, ...).
+    pub use_category_folders: bool,
+    pub secondary_action: SecondaryDownloadAction,
+    pub default_connections: u8,
+    pub max_connections: u8,
+    pub conflict: ConflictAction,
+    pub max_retries: u32,
+    /// Most downloads running at once, queues included (0 = no limit). The rest wait as
+    /// queued and start as others finish (#112).
+    pub max_simultaneous: u32,
+    /// Global speed limit in bytes/s used when the limiter is switched on.
+    pub speed_limit: u64,
+    pub speed_limiter_enabled: bool,
+    /// Limits offered by the status bar's Limit menu, fastest first.
+    pub speed_presets: Vec<u64>,
+    /// Start again what was downloading (or waiting in a queue) when Rism closed (#213).
+    pub continue_on_start: bool,
+    /// Folders downloads were saved to lately, newest first (the save-folder menus, #212).
+    pub recent_dirs: Vec<String>,
+    pub verify_checksums: bool,
+    /// Start downloads added from the browser immediately when no dialog is shown.
+    pub auto_start: bool,
+    /// Give a finished file the server's date (HTTP Last-Modified, FTP MDTM) instead of the time of
+    /// the download (#116).
+    pub use_server_timestamp: bool,
+    /// Mark finished files as downloaded from the internet (Windows' Mark of the Web, #348).
+    pub mark_of_the_web: bool,
+    /// Keep seeding a torrent after it completes (BitTorrent). Off: a finished torrent leaves
+    /// the session and its files stay as they are (battery and data untouched).
+    pub seed_after_complete: bool,
+}
+
+impl Default for Downloads {
+    fn default() -> Self {
+        Self {
+            default_dir: crate::paths::default_download_dir(),
+            use_category_folders: true,
+            secondary_action: SecondaryDownloadAction::default(),
+            default_connections: 8,
+            max_connections: 32,
+            conflict: ConflictAction::Ask,
+            max_retries: 20,
+            max_simultaneous: 0,
+            speed_limit: 5 * 1024 * 1024,
+            speed_limiter_enabled: false,
+            speed_presets: vec![10 << 20, 2 << 20, 256 << 10],
+            continue_on_start: false,
+            recent_dirs: Vec::new(),
+            verify_checksums: true,
+            auto_start: true,
+            use_server_timestamp: false,
+            mark_of_the_web: true,
+            seed_after_complete: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum HttpVersion {
+    /// One TCP connection per segment (fastest for bulk transfers).
+    #[default]
+    Http1,
+    /// Allow HTTP/2 when the server offers it.
+    Auto,
+    /// Experimental QUIC transport (requires a build with the `http3` feature).
+    Http3,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Connection {
+    /// Empty → engine default (a current desktop browser UA).
+    pub user_agent: String,
+    pub connect_timeout_secs: u64,
+    pub read_timeout_secs: u64,
+    pub http_version: HttpVersion,
+    /// Upper bound of simultaneous connections to one host across all downloads (0 = unlimited).
+    pub max_connections_per_host: u32,
+    /// Trackers added to every torrent next to its own (#175), as the user typed them; see
+    /// [`Connection::extra_trackers`].
+    pub torrent_trackers: Vec<String>,
+}
+
+impl Connection {
+    /// The torrent trackers that are tracker addresses (udp, http(s) or ws(s) URLs), each once.
+    pub fn extra_trackers(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for t in &self.torrent_trackers {
+            let t = t.trim();
+            let ok = url::Url::parse(t).is_ok_and(|u| {
+                matches!(u.scheme(), "udp" | "http" | "https" | "ws" | "wss") && u.host().is_some()
+            });
+            if ok && !out.iter().any(|o| o == t) {
+                out.push(t.to_string());
+            }
+        }
+        out
+    }
+}
+
+impl Default for Connection {
+    fn default() -> Self {
+        Self {
+            user_agent: String::new(),
+            connect_timeout_secs: 15,
+            read_timeout_secs: 30,
+            http_version: HttpVersion::Http1,
+            max_connections_per_host: 0,
+            torrent_trackers: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ProxyMode {
+    None,
+    #[default]
+    System,
+    Http,
+    Socks5,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Proxy {
+    pub mode: ProxyMode,
+    /// `host:port` or full URL.
+    pub address: String,
+    pub username: String,
+    pub password: String,
+    /// Hosts that bypass the proxy (wildcards allowed).
+    pub bypass: Vec<String>,
+    /// A SOCKS5 proxy carries the torrents' connections to peers too (#363). Read when the
+    /// torrent session starts.
+    pub torrents: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum BypassKey {
+    #[default]
+    Alt,
+    Ctrl,
+    Shift,
+    None,
+}
+
+/// Browser capture rules (sent to the extension on `hello`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Capture {
+    pub enabled: bool,
+    pub extensions: Vec<String>,
+    pub mime_types: Vec<String>,
+    /// Sites (wildcards) whose downloads are never captured.
+    pub excluded_sites: Vec<String>,
+    /// Do not capture files smaller than this (KiB, 0 = no minimum).
+    pub min_size_kb: u64,
+    pub bypass_key: BypassKey,
+    pub video_button: bool,
+    /// "full" (the "Download" pill) or "compact" (a small round Rism button, #215).
+    pub video_button_style: String,
+    /// Show the floating button only for videos at least this many seconds long (0 = always).
+    pub video_min_duration_secs: u32,
+    /// The sites whose browser session Rism takes (#268): the cookies and the `Cookie` and
+    /// `Authorization` headers the extension sends along, for files that need you signed in.
+    pub browser_session: SessionSharing,
+    /// The sites for [`SessionSharing::Sites`], written like [`Self::excluded_sites`].
+    pub session_sites: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SessionSharing {
+    #[default]
+    All,
+    Sites,
+    Off,
+}
+
+pub const DEFAULT_CAPTURE_EXTENSIONS: &[&str] = &[
+    // Split archives: file.7z.001, file.zip.002 (#277).
+    "0??", "3gp", "7z", "aac", "ace", "aif", "aiff", "apk", "appimage", "arj", "asf", "avi", "bin",
+    "bz2", "cab", "deb", "dmg", "exe", "flac", "flv", "gz", "gzip", "img", "iso", "lzh", "m4a",
+    "m4v", "mkv", "mov", "mp3", "mp4", "mpa", "mpe", "mpeg", "mpg", "msi", "msix", "msu", "ogg",
+    "ogv", "opus", "pdf", "pkg", "ppt", "pptx", "qt", "r00", "r01", "ra", "rar", "rm", "rmvb",
+    "rpm", "sea", "sit", "sitx", "tar", "tgz", "tif", "tiff", "torrent", "wav", "webm", "wma",
+    "wmv", "xz", "z", "zip", "zst",
+];
+
+impl Default for Capture {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            extensions: DEFAULT_CAPTURE_EXTENSIONS
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+            mime_types: [
+                "application/octet-stream",
+                "application/zip",
+                "application/x-msdownload",
+                "application/x-rar-compressed",
+                "application/x-7z-compressed",
+                "application/vnd.rar",
+                "application/x-iso9660-image",
+                "application/x-bittorrent",
+            ]
+            .into_iter()
+            .map(String::from)
+            .collect(),
+            excluded_sites: vec![
+                "*.update.microsoft.com".into(),
+                "*.windowsupdate.com".into(),
+                "accounts.google.com".into(),
+            ],
+            min_size_kb: 0,
+            bypass_key: BypassKey::Alt,
+            video_button: true,
+            video_button_style: "full".into(),
+            video_min_duration_secs: 0,
+            browser_session: SessionSharing::All,
+            session_sites: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Sounds {
+    pub enabled: bool,
+    pub on_complete: bool,
+    pub on_failed: bool,
+    pub on_queue_done: bool,
+    pub volume: f32,
+    /// The "download complete" sound: "classic", one of the app's `complete-<id>.wav`, or
+    /// "custom" for `custom_complete`.
+    pub complete_sound: String,
+    /// Sound files of the user's own (#67), "" for Rism's: the complete one plays when
+    /// `complete_sound` is "custom" (so it can be kept while trying the others).
+    pub custom_complete: String,
+    pub custom_failed: String,
+    pub custom_queue: String,
+}
+
+/// Audio files a sound of one's own can be.
+pub const SOUND_FILE_EXTENSIONS: &[&str] =
+    &["wav", "mp3", "ogg", "oga", "flac", "m4a", "aac", "opus"];
+
+impl Sounds {
+    /// The user's own file for `kind` ("complete", "failed", "queue"), if one is set; for
+    /// "complete", `complete_sound` (the setting, or another one being previewed) picks it.
+    pub fn custom_file(&self, kind: &str, complete_sound: &str) -> Option<&str> {
+        let f = match kind {
+            "failed" => &self.custom_failed,
+            "queue" => &self.custom_queue,
+            _ if complete_sound == "custom" => &self.custom_complete,
+            _ => return None,
+        };
+        (!f.trim().is_empty()).then_some(f.as_str())
+    }
+
+    /// Whether `path` is one of the user's own sound files (the only files Rism reads to play).
+    pub fn is_custom_file(&self, path: &str) -> bool {
+        !path.trim().is_empty()
+            && [
+                &self.custom_complete,
+                &self.custom_failed,
+                &self.custom_queue,
+            ]
+            .iter()
+            .any(|f| f.as_str() == path)
+    }
+}
+
+impl Default for Sounds {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            on_complete: true,
+            on_failed: true,
+            on_queue_done: true,
+            volume: 0.6,
+            complete_sound: "classic".into(),
+            custom_complete: String::new(),
+            custom_failed: String::new(),
+            custom_queue: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Clipboard {
+    pub monitor: bool,
+    /// Ask before adding (`true`) or add silently into the capture dialog flow.
+    pub ask: bool,
+}
+
+impl Default for Clipboard {
+    fn default() -> Self {
+        Self {
+            monitor: true,
+            ask: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Grabber {
+    pub default_depth: u32,
+    pub max_pages: u32,
+    pub concurrent_requests: u32,
+    pub respect_robots: bool,
+}
+
+impl Default for Grabber {
+    fn default() -> Self {
+        Self {
+            default_depth: 2,
+            max_pages: 2000,
+            concurrent_requests: 6,
+            respect_robots: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum AntivirusKind {
+    #[default]
+    Auto,
+    Defender,
+    ClamAv,
+    Custom,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Antivirus {
+    pub enabled: bool,
+    pub kind: AntivirusKind,
+    /// Executable for `Custom`.
+    pub command: String,
+    /// Arguments for `Custom`; `{file}` is replaced by the downloaded file path.
+    pub args: String,
+    /// Only scan these extensions (empty = all files).
+    pub extensions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SponsorBlock {
+    #[default]
+    Off,
+    Mark,
+    Remove,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Video {
+    pub ytdlp_path: String,
+    pub ffmpeg_path: String,
+    pub auto_update: bool,
+    /// Preferred max height ("best" = 0).
+    pub preferred_height: u32,
+    /// Codec picked when a video has several at the same quality: "av1", "vp9", "h264", or
+    /// empty for Rism's usual order (#152).
+    pub preferred_codec: String,
+    pub container: String,
+    pub audio_format: String,
+    pub embed_subtitles: bool,
+    /// Also keep the subtitles as files next to the video (`.srt`/`.vtt`, #108).
+    pub write_subtitles: bool,
+    /// "srt" (what almost every player reads) or "original" (as the site serves them).
+    pub subtitle_format: String,
+    pub subtitle_langs: String,
+    /// When a video has no subtitles in those languages, take the site's machine-made ones
+    /// (YouTube's automatic captions, #257).
+    pub auto_subtitles: bool,
+    pub embed_thumbnail: bool,
+    pub embed_metadata: bool,
+    pub embed_chapters: bool,
+    pub sponsorblock: SponsorBlock,
+    /// Use our multi-connection engine for plain HTTP formats.
+    pub accelerate: bool,
+    /// Browser to read cookies from for sites that need login ("" = none).
+    pub cookies_from_browser: String,
+    pub file_template: String,
+    /// Start the file names of playlist videos with their position ("01 - Title").
+    pub number_playlist_videos: bool,
+}
+
+impl Default for Video {
+    fn default() -> Self {
+        Self {
+            ytdlp_path: String::new(),
+            ffmpeg_path: String::new(),
+            auto_update: true,
+            preferred_height: 1080,
+            preferred_codec: String::new(),
+            container: "mp4".into(),
+            audio_format: "m4a".into(),
+            embed_subtitles: false,
+            write_subtitles: false,
+            subtitle_format: "srt".into(),
+            subtitle_langs: "en.*".into(),
+            auto_subtitles: false,
+            embed_thumbnail: true,
+            embed_metadata: true,
+            embed_chapters: true,
+            sponsorblock: SponsorBlock::Off,
+            accelerate: true,
+            cookies_from_browser: String::new(),
+            file_template: "%(title)s [%(id)s].%(ext)s".into(),
+            number_playlist_videos: false,
+        }
+    }
+}
+
+impl Settings {
+    /// Merge a partial JSON patch (as sent by the settings UI) into these settings.
+    pub fn apply_patch(&mut self, patch: &serde_json::Value) -> Result<(), serde_json::Error> {
+        let mut current = serde_json::to_value(&*self)?;
+        merge_json(&mut current, patch);
+        *self = serde_json::from_value(current)?;
+        Ok(())
+    }
+
+    /// Remaps the ids a pre-beta settings file may carry onto their current names, in
+    /// place. Idempotent; called once at load (`manager::Core::start`).
+    pub fn map_accent_and_sound(
+        mut self,
+        map_accent: fn(&str) -> &str,
+        map_sound: fn(&str) -> &str,
+    ) -> Self {
+        self.appearance.accent = map_accent(&self.appearance.accent).to_string();
+        self.sounds.complete_sound = map_sound(&self.sounds.complete_sound).to_string();
+        self
+    }
+}
+
+fn merge_json(target: &mut serde_json::Value, patch: &serde_json::Value) {
+    match (target, patch) {
+        (serde_json::Value::Object(t), serde_json::Value::Object(p)) => {
+            for (k, v) in p {
+                merge_json(t.entry(k.clone()).or_insert(serde_json::Value::Null), v);
+            }
+        }
+        (t, p) => *t = p.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_documents_fill_defaults() {
+        let s: Settings =
+            serde_json::from_str(r#"{"downloads":{"defaultConnections":16}}"#).unwrap();
+        assert_eq!(s.downloads.default_connections, 16);
+        assert_eq!(s.downloads.max_connections, 32);
+        assert_eq!(s.downloads.secondary_action, SecondaryDownloadAction::Later);
+        assert!(!s.general.hide_tray_icon);
+        assert!(s.capture.extensions.iter().any(|e| e == "zip"));
+    }
+
+    #[test]
+    fn start_minimized_and_autostart_keep_the_window_closed() {
+        let mut general = General::default();
+        assert!(general.starts_with_main_window(false));
+        assert!(!general.starts_with_main_window(true));
+        // A hidden tray icon is no reason to bring the window up at start.
+        general.hide_tray_icon = true;
+        assert!(general.starts_with_main_window(false));
+        assert!(!general.starts_with_main_window(true));
+        general.start_minimized = true;
+        assert!(!general.starts_with_main_window(false));
+        assert!(!general.starts_with_main_window(true));
+    }
+
+    #[test]
+    fn secondary_download_action_round_trips_through_settings_patches() {
+        use serde_json::json;
+
+        let mut settings = Settings::default();
+        for (wire, expected) in [
+            (
+                json!({"type": "queue", "queueId": "main"}),
+                SecondaryDownloadAction::Queue {
+                    queue_id: "main".into(),
+                },
+            ),
+            (
+                json!({"type": "queue", "queueId": "custom-id"}),
+                SecondaryDownloadAction::Queue {
+                    queue_id: "custom-id".into(),
+                },
+            ),
+            (
+                json!({"type": "queuePicker"}),
+                SecondaryDownloadAction::QueuePicker,
+            ),
+            (
+                json!({"type": "queue", "queueId": "custom-id"}),
+                SecondaryDownloadAction::Queue {
+                    queue_id: "custom-id".into(),
+                },
+            ),
+            (json!({"type": "later"}), SecondaryDownloadAction::Later),
+        ] {
+            settings
+                .apply_patch(&json!({"downloads": {"secondaryAction": wire}}))
+                .unwrap();
+            assert_eq!(settings.downloads.secondary_action, expected);
+            let serialized = serde_json::to_value(&settings).unwrap();
+            assert_eq!(serialized["downloads"]["secondaryAction"], wire);
+            assert_eq!(
+                serde_json::from_value::<Settings>(serialized).unwrap(),
+                settings
+            );
+        }
+    }
+
+    #[test]
+    fn patch_merges_nested_values() {
+        let mut s = Settings::default();
+        s.apply_patch(&serde_json::json!({"appearance": {"theme": "light"}, "downloads": {"speedLimiterEnabled": true}}))
+            .unwrap();
+        assert_eq!(s.appearance.theme, Theme::Light);
+        assert!(s.downloads.speed_limiter_enabled);
+        assert_eq!(s.appearance.accent, "rism");
+    }
+
+    #[test]
+    fn interface_size_defaults_and_stays_in_range() {
+        // Settings saved before 1.2.17 open at 100 %; a hand-edited value can't make it unusable.
+        let mut s: Settings = serde_json::from_str(r#"{"appearance":{"theme":"dark"}}"#).unwrap();
+        assert_eq!(s.appearance.ui_scale, 100);
+        assert_eq!(s.appearance.ui_zoom(), 1.0);
+        s.apply_patch(&serde_json::json!({"appearance": {"uiScale": 125}}))
+            .unwrap();
+        assert_eq!(s.appearance.ui_zoom(), 1.25);
+        s.appearance.ui_scale = 10;
+        assert_eq!(s.appearance.ui_zoom(), 0.8);
+        s.appearance.ui_scale = 900;
+        assert_eq!(s.appearance.ui_zoom(), 2.0);
+    }
+
+    #[test]
+    fn quick_limits_and_subtitle_files_keep_their_values() {
+        // Settings saved before 1.2.13 get the three quick limits and SRT files.
+        let mut s: Settings =
+            serde_json::from_str(r#"{"downloads":{"speedLimit":1048576}}"#).unwrap();
+        assert_eq!(s.downloads.speed_presets, [10 << 20, 2 << 20, 256 << 10]);
+        assert_eq!(s.video.subtitle_format, "srt");
+        s.apply_patch(&serde_json::json!({
+            "downloads": {"speedPresets": [5_000_000, 1_000_000, 100_000]},
+            "video": {"subtitleFormat": "original"}
+        }))
+        .unwrap();
+        assert_eq!(s.downloads.speed_presets, [5_000_000, 1_000_000, 100_000]);
+        assert_eq!(s.downloads.speed_limit, 1 << 20);
+        assert_eq!(s.video.subtitle_format, "original");
+    }
+
+    #[test]
+    fn only_tracker_addresses_become_extra_trackers() {
+        let mut s = Settings::default();
+        assert!(s.connection.extra_trackers().is_empty());
+        s.apply_patch(&serde_json::json!({"connection": {"torrentTrackers": [
+            " udp://tracker.example.org:1337/announce ",
+            "https://t.example/announce",
+            "udp://tracker.example.org:1337/announce",
+            "wss://tracker.example/ws",
+            "tracker.example.org:80",
+            "ftp://x.example/a",
+            "file:///etc/passwd",
+            "",
+        ]}}))
+        .unwrap();
+        assert_eq!(
+            s.connection.extra_trackers(),
+            [
+                "udp://tracker.example.org:1337/announce",
+                "https://t.example/announce",
+                "wss://tracker.example/ws",
+            ]
+        );
+    }
+
+    #[test]
+    fn own_sound_files_play_only_where_chosen() {
+        // #67: and the app reads no file but those.
+        let s = Sounds {
+            complete_sound: "custom".into(),
+            custom_complete: "/s/done.mp3".into(),
+            custom_queue: "/s/q.ogg".into(),
+            ..Default::default()
+        };
+        assert_eq!(s.custom_file("complete", "custom"), Some("/s/done.mp3"));
+        assert_eq!(s.custom_file("complete", "kalimba"), None);
+        assert_eq!(s.custom_file("failed", "custom"), None);
+        assert_eq!(s.custom_file("queue", "classic"), Some("/s/q.ogg"));
+        assert!(s.is_custom_file("/s/q.ogg"));
+        assert!(!s.is_custom_file("/etc/passwd"));
+        assert!(!s.is_custom_file(""));
+        // Settings saved by an older version keep Rism's sounds.
+        let old: Sounds = serde_json::from_str(r#"{"completeSound":"kalimba"}"#).unwrap();
+        assert_eq!(old.custom_file("complete", &old.complete_sound), None);
+    }
+
+    // Roadmap 3/3 (BitTorrent): seeding after completion is opt-in. Off keeps the phone's
+    // battery and data plan untouched; a finished torrent simply leaves the session.
+    #[test]
+    fn seeding_after_completion_is_off_unless_asked_for() {
+        // A fresh install, and a settings file saved before the setting existed.
+        assert!(!Downloads::default().seed_after_complete);
+        let old: Settings = serde_json::from_str(r#"{"downloads":{"maxRetries":5}}"#).unwrap();
+        assert!(!old.downloads.seed_after_complete);
+        // The switch round-trips.
+        let mut s = Settings::default();
+        s.apply_patch(&serde_json::json!({"downloads": {"seedAfterComplete": true}}))
+            .unwrap();
+        assert!(s.downloads.seed_after_complete);
+        s.apply_patch(&serde_json::json!({"downloads": {"seedAfterComplete": false}}))
+            .unwrap();
+        assert!(!s.downloads.seed_after_complete);
+    }
+}
+
+    #[test]
+    fn pre_beta_accent_and_sound_ids_map_onto_the_current_names() {
+        let old: Settings =
+            serde_json::from_str(&format!(
+                r#"{{"appearance":{{"accent":"{}"}},"sounds":{{"completeSound":"{}"}}}}"#,
+                crate::legacy::OLD_ACCENT,
+                crate::legacy::OLD_COMPLETE_SOUND
+            ))
+            .unwrap();
+        let s = old.map_accent_and_sound(crate::legacy::map_accent, crate::legacy::map_complete_sound);
+        assert_eq!(s.appearance.accent, "rism");
+        assert_eq!(s.sounds.complete_sound, "rism");
+        // Idempotent: mapping again changes nothing.
+        let again = s.clone().map_accent_and_sound(crate::legacy::map_accent, crate::legacy::map_complete_sound);
+        assert_eq!(again.appearance.accent, "rism");
+        // Unknown ids pass through untouched (the read side falls back, as always).
+        let other: Settings = serde_json::from_str(r#"{"appearance":{"accent":"cyan"}}"#).unwrap();
+        assert_eq!(
+            other.map_accent_and_sound(crate::legacy::map_accent, crate::legacy::map_complete_sound).appearance.accent,
+            "cyan"
+        );
+    }
+
+    #[test]
+    fn pre_beta_database_file_moves_onto_the_current_name() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(crate::legacy::LEGACY_DB_FILE), b"db").unwrap();
+        crate::legacy::migrate_db_path(dir.path(), "rism.db").unwrap();
+        assert!(dir.path().join("rism.db").exists());
+    }

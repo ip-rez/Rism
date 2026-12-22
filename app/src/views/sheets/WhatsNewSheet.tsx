@@ -14,11 +14,17 @@ import { BrowserConnect, useExtensionStatus } from "../BrowserConnect";
 type Change = { since: string; icon: IconName; title: string; body: string; credit?: string; action?: "sounds" | "language" | "appearance" | "model" | "tools" | "statistics" | "automation" };
 
 /**
- * What this version brings (shown once after an update, and from About Prism), then what the
+ * What this version brings (shown once after an update, and from About Rism), then what the
  * version before brought, for people updating from older ones. Titles and bodies are translated
  * where they're shown; `since` is the version that brought it; `credit` is the contributor's handle.
  */
 const CHANGES: Change[] = [
+  {
+    since: "0.1.0-beta.1",
+    icon: "download",
+    title: tk("The first Rism beta"),
+    body: tk("Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download."),
+  },
   {
     since: "1.3.4",
     icon: "torrent",
@@ -43,7 +49,7 @@ const CHANGES: Change[] = [
     since: "1.3.4",
     icon: "globe",
     title: tk("Bangla"),
-    body: tk("Prism speaks Bangla."),
+    body: tk("Rism speaks Bangla."),
     credit: "abid112",
     action: "language",
   },
@@ -58,7 +64,7 @@ const CHANGES: Change[] = [
     since: "1.3.3",
     icon: "torrent",
     title: tk("Faster torrents"),
-    body: tk("Peers can now connect to Prism too, and a torrent that stands still starts again by itself."),
+    body: tk("Peers can now connect to Rism too, and a torrent that stands still starts again by itself."),
     credit: "MrBlizo",
   },
   {
@@ -73,7 +79,7 @@ const CHANGES: Change[] = [
     since: "1.3.3",
     icon: "monitor",
     title: tk("System title bar"),
-    body: tk("Prism's windows can have the system's own title bar and frame."),
+    body: tk("Rism's windows can have the system's own title bar and frame."),
     credit: "limburatorul",
     action: "appearance",
   },
@@ -81,14 +87,14 @@ const CHANGES: Change[] = [
     since: "1.3.3",
     icon: "lock",
     title: tk("Browser sign-in"),
-    body: tk("Choose the sites whose browser sign-in Prism may use for downloads."),
+    body: tk("Choose the sites whose browser sign-in Rism may use for downloads."),
     credit: "limburatorul",
   },
   {
     since: "1.3.3",
     icon: "globe",
     title: tk("Persian"),
-    body: tk("Prism speaks Persian."),
+    body: tk("Rism speaks Persian."),
     credit: "EbiDevSharp",
     action: "language",
   },
@@ -115,7 +121,7 @@ export function WhatsNewSheet() {
       <header className="whatsnew__head">
         <BrandTile size={52} />
         <div>
-          <h2>{t("Prism {version} is here", { version })}</h2>
+          <h2>{t("Rism {version} is here", { version })}</h2>
           <p className="text-secondary">{t("Audio in more formats, faster torrents, a system title bar and Persian.")}</p>
         </div>
       </header>
@@ -124,9 +130,9 @@ export function WhatsNewSheet() {
         <div className="whatsnew__storehead">
           <Icon name="puzzle" size={18} className="text-accent" />
           <div>
-            <b>{t("Add Prism to your browser in one click")}</b>
+            <b>{t("Add Rism to your browser in one click")}</b>
             <div className="t-small text-secondary">
-              {t("From the Chrome Web Store, for Chrome, Edge, Brave, Opera, Vivaldi and Helium. It updates by itself, so there's nothing to reload after a Prism update.")}
+              {t("From the Chrome Web Store, for Chrome, Edge, Brave, Opera, Vivaldi and Helium. It updates by itself, so there's nothing to reload after a Rism update.")}
             </div>
           </div>
         </div>
@@ -136,7 +142,7 @@ export function WhatsNewSheet() {
               <Icon name="check" size={16} strokeWidth={2.4} />
             </span>
             <div>
-              <b>{t("You're all set.")}</b> {t("Your browser runs Prism from the Chrome Web Store.")}
+              <b>{t("You're all set.")}</b> {t("Your browser runs Rism from the Chrome Web Store.")}
             </div>
           </div>
         ) : (
@@ -154,7 +160,7 @@ export function WhatsNewSheet() {
       <p className="whatsnew__star t-small text-secondary">
         <Icon name="star" size={14} className="text-accent" />
         <span>
-          {t("Enjoying Prism? A star on GitHub helps more people find it.")}{" "}
+          {t("Enjoying Rism? A star on GitHub helps more people find it.")}{" "}
           <button type="button" className="linkbtn" onClick={() => void openUrl(REPO_URL)}>
             {t("Star on GitHub")}
           </button>
@@ -222,7 +228,7 @@ function ChangeList({ changes }: { changes: Change[] }) {
 }
 
 /**
- * Opens "What's new" once after Prism was updated, when the main window is on screen (not while
+ * Opens "What's new" once after Rism was updated, when the main window is on screen (not while
  * it starts hidden in the tray). A fresh install shows the onboarding instead and only records
  * the version.
  */
