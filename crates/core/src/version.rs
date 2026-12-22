@@ -1,0 +1,59 @@
+//! The version mapping — the ONE documented place.
+//!
+//! Machine-read forms are SemVer (Cargo, npm, Tauri configs, tags): `0.1.0-beta.1`.
+//! The display form (Android `versionName`, Settings, README) drops the patch-zero and,
+//! for the first beta only, the implicit counter: `0.1.0-beta.1` → `0.1-beta`;
+//! `0.1.0-beta.2` → `0.1-beta.2`; a final `1.0.0` → `1.0`.
+
+/// The SemVer this build was compiled from (`rism-core`'s crate version).
+pub const SEMVER: &str = env!("CARGO_PKG_VERSION");
+
+/// The display form of [`SEMVER`]: `0.1.0-beta.1` → `0.1-beta`, `0.1.0-beta.2` → `0.1-beta.2`,
+/// `1.0.0` → `1.0`, `1.2.3` → `1.2.3`.
+pub fn display(semver: &str) -> String {
+    let (core, pre) = match semver.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (semver, None),
+    };
+    let numbers: Vec<&str> = core.split('.').collect();
+    let mut out = String::from(numbers[0]);
+    if let Some(second) = numbers.get(1) {
+        out.push('.');
+        out.push_str(second);
+    }
+    // Drop a trailing zero patch (`1.0.0` → `1.0`); keep a non-zero one (`1.2.3`).
+        match numbers.get(2) {
+            Some(&patch) if patch != "0" => {
+                out.push('.');
+                out.push_str(patch);
+            }
+            _ => {}
+        }
+    if let Some(pre) = pre {
+        // `beta.1` on a `0.1.0` core is the first beta: the counter is implicit in the
+        // display form. Any other pre-release shows as written.
+        let first_beta = numbers.get(2).map(|p| *p == "0").unwrap_or(false) && pre == "beta.1";
+        out.push('-');
+        out.push_str(if first_beta { "beta" } else { pre });
+    }
+    out
+}
+
+/// The display form of this build.
+pub fn current_display() -> String {
+    display(SEMVER)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn display_forms_map_one_way() {
+        assert_eq!(display("0.1.0-beta.1"), "0.1-beta");
+        assert_eq!(display("0.1.0-beta.2"), "0.1-beta.2");
+        assert_eq!(display("1.0.0"), "1.0");
+        assert_eq!(display("1.2.3"), "1.2.3");
+        assert_eq!(display("0.2.0-beta.1"), "0.2-beta");
+    }
+}

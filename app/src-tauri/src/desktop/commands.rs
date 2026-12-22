@@ -894,7 +894,7 @@ fn with_extension_state(mut status: serde_json::Value, core: &Core) -> serde_jso
     status["extensionVersion"] = serde_json::json!(core.extension_version());
     status["extensionInstallType"] = serde_json::json!(core.extension_install_type());
     status["extensionOutdated"] = serde_json::json!(core.extension_outdated());
-    status["appVersion"] = serde_json::json!(rism_core::APP_VERSION);
+    status["appVersion"] = serde_json::json!(rism_core::app_version());
     status
 }
 

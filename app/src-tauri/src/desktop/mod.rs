@@ -37,8 +37,8 @@ pub(crate) fn main() {
     STARTED_IN_BACKGROUND.store(background, std::sync::atomic::Ordering::Relaxed);
     let _log_guard = init_logging();
     match rism_core::platform::desktop_session() {
-        Some(session) => tracing::info!(%session, "Rism {} starting", rism_core::APP_VERSION),
-        None => tracing::info!("Rism {} starting", rism_core::APP_VERSION),
+        Some(session) => tracing::info!(%session, "Rism {} starting", rism_core::SEMVER),
+        None => tracing::info!("Rism {} starting", rism_core::SEMVER),
     }
     // Release builds have no console: make sure a panic always reaches the log file.
     let default_hook = std::panic::take_hook();
