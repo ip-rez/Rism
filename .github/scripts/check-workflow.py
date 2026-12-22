@@ -89,12 +89,12 @@ def main() -> int:
         if str(MAX_APK_BYTES) not in str(verify.get("run", "")):
             failures.append(f"verification step does not pass the {MAX_APK_BYTES}-byte cap")
 
-    # 9. the soak's fatal-line filter is tested in the gate (a harness crash is not an app crash).
+    # 9. the gate's own helper scripts run locally before every push.
     gate = find_step(build, "check-workflow.py")
     if not gate or "test_fatal_in_app.py" not in str(gate.get("run", "")):
-        failures.append("the local gate does not run test_fatal_in_app.py (the soak's crash filter)")
+        failures.append("the local gate does not run test_fatal_in_app.py")
     if not gate or "test_find_node.py" not in str(gate.get("run", "")):
-        failures.append("the local gate does not run test_find_node.py (the soak's node lookup)")
+        failures.append("the local gate does not run test_find_node.py")
 
     # 7. every repo script a step calls must exist, resolved from that step's working directory
     #    (the job default is app/; run #81 failed on `app/.github/scripts/verify-apks.py`).
