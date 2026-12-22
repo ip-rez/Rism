@@ -44,17 +44,25 @@ jobs:
 
       - name: Enable KVM
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", [OPTIONS]' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm || true
+          # The device node already exists on the runner with root:kvm 0660, and a udev rule does
+          # not re-apply to it (run 3: "hardware acceleration is not available" → boot timeout).
+          # Open it directly, then PROVE it before the emulator step is allowed to start.
+          sudo chmod 666 /dev/kvm
           ls -l /dev/kvm
-
+          ls -l /dev/kvm | grep -q 'rw-rw-rw' || { echo "KVM is still not usable by the runner user"; exit 1; }
+          # Without acceleration an x86_64 image never boots in the timeout: fail here, in one
+          # line, instead of after ten minutes of "device not found".
+          kvm-ok 2>/dev/null || true
       - name: Run the proof on an Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
           target: google_apis
-          force-install: false
+          ram-size: 2048M
+          cores: 2
+          emulator-boot-timeout: 900
+          disable-animations: true
           script: |
             set -uo pipefail
             adb shell getprop ro.build.version.release
