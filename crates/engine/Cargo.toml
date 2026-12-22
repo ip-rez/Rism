@@ -2,7 +2,7 @@
 name = "rism-engine"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
 rust-version.workspace = true
 description = "Rism download engine: dynamic multi-segment HTTP(S)/FTP(S) downloads, HLS/DASH, resume, rate limiting."
 
@@ -57,7 +57,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 rustix = { version = "1.1", features = ["fs"] }
 
 [dev-dependencies]
-rism-testserver = { path = "../rism-testserver" }
+rism-testserver = { path = "../testserver" }
 tempfile = { workspace = true }
 tracing-subscriber = { workspace = true }
 libunftp = { version = "0.23", default-features = false, features = ["ring"] }

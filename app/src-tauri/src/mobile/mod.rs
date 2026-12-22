@@ -1,6 +1,6 @@
 //! Mobile (Android) Tauri shell — the counterpart of the desktop shell in
-//! `crate::desktop`, compiled exclusively on Android targets (see ANDROID_PORT.md,
-//! obstacle map A1–A12 and the Step 5 log).
+//! `crate::desktop`, compiled exclusively on Android targets (the port's obstacle
+//! map and step log live in the project's private development notebook).
 //!
 //! It starts `rism_core::manager::Core` in the app's private data dir, forwards core
 //! events to the webview and registers the core commands the React UI invokes. Desktop

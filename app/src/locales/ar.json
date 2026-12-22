@@ -958,7 +958,7 @@
   "Get the update": "الحصول على التحديث",
   "Remind me later": "ذكّرني لاحقًا",
   "Later": "لاحقًا",
-  "Rism is up to date": "لديك أحدث إصدار من Rism",
+  "Rism is up to date": "Rism محدّث إلى أحدث إصدار",
   "Couldn't check for updates": "تعذّر التحقق من التحديثات",
   "The update couldn't be installed": "تعذّر تثبيت التحديث",
   "Installing Rism {version}…": "جارٍ تثبيت Rism {version}…",
@@ -1458,10 +1458,6 @@
   "This download folder is read-only on Android. Choose a writable folder in Settings.": "This download folder is read-only on Android. Choose a writable folder in Settings.",
   "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.": "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.",
   "APK": "APK",
-  "Rism could not start": "تعذّر بدء تشغيل Rism",
-  "About Rism": "حول Rism",
-  "Rism follows your system's language unless you pick one here": "يتبع Rism لغة نظامك ما لم تختر لغة هنا",
-  "When downloads finish or fail while Rism is in the background": "عند اكتمال التنزيلات أو فشلها بينما يعمل Rism في الخلفية",
   "Nothing downloading — open Rism": "لا شيء قيد التنزيل — افتح Rism",
   "Allow": "السماح",
   "Not now": "ليس الآن",
@@ -1488,7 +1484,6 @@
   "Couldn't update": "تعذّر التحديث",
   "Downloading update": "جارٍ تنزيل التحديث",
   "Ready to install": "جاهز للتثبيت",
-  "Rism is up to date": "Rism محدّث إلى أحدث إصدار",
   "Update available": "يتوفّر تحديث",
   "Verifying…": "جارٍ التحقق…",
   "You're on the latest version": "أنت على أحدث إصدار",
@@ -1516,5 +1511,7 @@
   "Update": "تحديث",
   "View": "عرض",
   "From github.com/ip-rez/Rism, verified before installing": "من github.com/ip-rez/Rism، يُفحص قبل التثبيت",
-  "Install": "تثبيت"
+  "Install": "تثبيت",
+  "The first Rism beta": "أول إصدار تجريبي من Rism",
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "يبدأ هنا خط Rism الخاص: تحديثات داخل التطبيق، روابط تورنت ومانجنت، حفظ بثوث HLS كملف واحد قابل للتشغيل مع الترجمة مدمجة، و32 اتصالًا لكل تنزيل."
 }

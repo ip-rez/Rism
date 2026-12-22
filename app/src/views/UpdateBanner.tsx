@@ -9,7 +9,7 @@ import { useApp } from "../lib/store";
 import { toast } from "../lib/ui";
 import { scheduleUpdateChecks, windowEnv } from "../lib/update-schedule";
 
-const SITE = "https://rismdl.site/#download";
+const SITE = "https://github.com/ip-rez/Rism#download";
 const RELEASES = `${REPO_URL}/releases`;
 
 interface UpdateState {

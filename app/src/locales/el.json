@@ -1358,10 +1358,6 @@
   "This download folder is read-only on Android. Choose a writable folder in Settings.": "This download folder is read-only on Android. Choose a writable folder in Settings.",
   "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.": "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.",
   "APK": "APK",
-  "Rism could not start": "Δεν ήταν δυνατή η εκκίνηση του Rism",
-  "About Rism": "Σχετικά με το Rism",
-  "Rism follows your system's language unless you pick one here": "Το Rism χρησιμοποιεί τη γλώσσα του συστήματος, εκτός αν επιλέξετε άλλη εδώ",
-  "When downloads finish or fail while Rism is in the background": "Όταν οι λήψεις ολοκληρώνονται ή αποτυγχάνουν ενώ το Rism είναι στο παρασκήνιο",
   "Nothing downloading — open Rism": "Καμία λήψη σε εξέλιξη — άνοιγμα του Rism",
   "Allow": "Να επιτρέπεται",
   "Not now": "Όχι τώρα",
@@ -1388,7 +1384,6 @@
   "Couldn't update": "Δεν ήταν δυνατή η ενημέρωση",
   "Downloading update": "Λήψη ενημέρωσης",
   "Ready to install": "Έτοιμο για εγκατάσταση",
-  "Rism is up to date": "Το Rism είναι ενημερωμένο",
   "Update available": "Διαθέσιμη ενημέρωση",
   "Verifying…": "Επαλήθευση…",
   "You're on the latest version": "Έχετε την τελευταία έκδοση",
@@ -1416,5 +1411,7 @@
   "Update": "Ενημέρωση",
   "View": "Προβολή",
   "From github.com/ip-rez/Rism, verified before installing": "Από το github.com/ip-rez/Rism, επαληθεύεται πριν την εγκατάσταση",
-  "Install": "Εγκατάσταση"
+  "Install": "Εγκατάσταση",
+  "The first Rism beta": "Το πρώτο beta του Rism",
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Εδώ ξεκινά η δική της γραμμή του Rism: ενημερώσεις μέσα στην εφαρμογή, σύνδεσμοι torrent και magnet, αποθήκευση ροών HLS ως ένα αρχείο αναπαραγωγής με ενσωματωμένους υπότιτλους και 32 συνδέσεις ανά λήψη."
 }

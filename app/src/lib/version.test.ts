@@ -9,10 +9,15 @@ describe("versionNewer (what's new after an update)", () => {
     expect(versionNewer("1.0.9", "1.1.0")).toBe(false);
     expect(versionNewer("1.1.0", "1.1.0")).toBe(false);
   });
-  it("treats a missing part as 0 and ignores pre-release labels", () => {
+  it("treats a missing part as 0", () => {
     expect(versionNewer("1.1", "1.1.0")).toBe(false);
     expect(versionNewer("1.1.1", "1.1")).toBe(true);
-    expect(versionNewer("1.1.0", "1.1.0-dev")).toBe(false);
     expect(versionNewer("1.1.0", "")).toBe(true);
+  });
+  it("a pre-release ranks after its own core version, before the next one", () => {
+    expect(versionNewer("1.1.0", "1.1.0-dev")).toBe(true);
+    expect(versionNewer("1.1.0-beta.1", "1.0.9")).toBe(true);
+    expect(versionNewer("1.1.0-beta.1", "1.1.0")).toBe(false);
+    expect(versionNewer("0.1.0-beta.1", "0.1.0-beta.1")).toBe(false);
   });
 });

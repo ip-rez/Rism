@@ -3,7 +3,7 @@ name = "rism-native-host"
 description = "Native messaging host bridging the Rism browser extension to the Rism app (plus reusable host-registration library)"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
 rust-version.workspace = true
 
 [lib]

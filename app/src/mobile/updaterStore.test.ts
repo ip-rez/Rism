@@ -161,6 +161,28 @@ describe("updater state machine", () => {
     expect(androidVersionNewer("v1.3.4-android.88", "1.3.4-android.87")).toBe(true);
   });
 
+  it("the beta line outranks the ended legacy line, and betas grow along their own line", () => {
+    // The phase's core guarantee: the first beta is newer than the last legacy release.
+    expect(androidVersionNewer("0.1.0-beta.1", "1.3.4-android.87")).toBe(true);
+    expect(androidVersionNewer("0.1-beta", "1.3.4-android.87")).toBe(true);
+    // Display and SemVer of one release are the same version.
+    expect(androidVersionNewer("0.1-beta", "0.1.0-beta.1")).toBe(false);
+    expect(androidVersionNewer("0.1.0-beta.1", "0.1-beta")).toBe(false);
+    // Betas grow; 10 > 9 as numbers.
+    expect(androidVersionNewer("0.1-beta.2", "0.1-beta")).toBe(true);
+    expect(androidVersionNewer("0.1.0-beta.2", "0.1.0-beta.1")).toBe(true);
+    expect(androidVersionNewer("0.1-beta.10", "0.1-beta.9")).toBe(true);
+    // No self-update, and no legacy release can follow a beta (never a downgrade offer).
+    expect(androidVersionNewer("0.1-beta", "0.1-beta")).toBe(false);
+    expect(androidVersionNewer("1.3.4-android.99", "0.1-beta")).toBe(false);
+    // A final release outranks a beta of the same core numbers.
+    expect(androidVersionNewer("0.1.0", "0.1.0-beta.9")).toBe(true);
+    // Unparseable input is never "newer".
+    expect(androidVersionNewer("0.1-nightly.1", "0.1-beta")).toBe(false);
+    expect(androidVersionNewer("garbage", "0.1-beta")).toBe(false);
+    expect(androidVersionNewer("0.1-beta.2", "garbage")).toBe(false);
+  });
+
   it("'Later' survives the string round trip", () => {
     const saved = JSON.stringify({ version: "1.3.4-android.88" }) as unknown as typeof LATER_KEY;
     expect(typeof LATER_KEY).toBe("string");

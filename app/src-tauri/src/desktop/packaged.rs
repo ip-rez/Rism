@@ -40,7 +40,7 @@ pub fn is_packaged() -> bool {
     false
 }
 
-/// The package family name (`FortoGraphy.RismDownloadManager_tr8991nh6e36e`).
+/// The MSIX package family name (a wire identifier of the desktop store package; opaque).
 #[cfg(windows)]
 fn family_name() -> Option<String> {
     use windows_sys::Win32::Foundation::ERROR_SUCCESS;

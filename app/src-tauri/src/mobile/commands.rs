@@ -1,7 +1,7 @@
 //! `invoke` commands exposed to the mobile UI. Thin wrappers over `rism_core::manager::Core`,
 //! mirroring `crate::desktop::commands` so the React UI can use the same `api` layer
 //! unchanged; desktop-only commands keep the same names and answer with the same shapes
-//! but report their feature as unavailable (see ANDROID_PORT.md, Step 5).
+//! but report their feature as unavailable (desktop-only capability).
 
 use crate::mobile::APP_RUN_ID;
 use rism_core::events::{BatchInfo, CaptureInfo, VideoCapture};

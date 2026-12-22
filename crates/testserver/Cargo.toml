@@ -2,7 +2,7 @@
 name = "rism-testserver"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
 rust-version.workspace = true
 description = "Configurable local HTTP/1.1 (and minimal FTP) test server for the Rism download engine (throttling, faults, auth, redirects, HLS/DASH fixtures)."
 

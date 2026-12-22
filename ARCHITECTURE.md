@@ -1,8 +1,8 @@
 # Rism — architecture map
 
 Rism is a standalone Android download manager: a Rust engine and core, a Tauri 2 mobile
-shell, and a dedicated touch-first React UI. The development log is in
-[RISM_ANDROID.md](RISM_ANDROID.md).
+shell, and a dedicated touch-first React UI. This document is the public architecture map;
+development process notes live outside the repository.
 
 ## Desktop shell (legacy)
 
@@ -23,9 +23,10 @@ be diffed and rebuilt against desktop if ever needed. Rism itself ships Android 
 
 ## Gated out of the Android build
 
-* `crates/rism-torrent` (librqbit → openssl-sys on Android) — obstacle B7
-* `crates/rism-native-host` + `extension/` (browser integration) — obstacle A1; the
-  crate stays in the tree but is not a workspace member
+* `crates/torrent` (librqbit → openssl-sys on Android) — torrent session is gated
+  (`cfg(not(target_os = "android"))`) and re-enabled per capability
+* `crates/native-host` (browser integration bridge) — the crate stays in the tree but
+  is not a workspace member; Android receives links through the share intent instead
 * Tray, popup windows, autostart, single-instance, window-state, global shortcuts,
   signed updater, vibrancy, clipboard (arboard) — obstacles A3–A7, A11
 * MSIX/deb/rpm/NSIS/AppImage packaging and the antivirus/zone Windows helpers — A9
@@ -36,5 +37,4 @@ be diffed and rebuilt against desktop if ever needed. Rism itself ships Android 
 the app UI lives in `app/src/design`), `docs/` (desktop guides/media), `assets/`
 (brand assets of site/marketing), `scripts/` (desktop release tooling), `fuzz/`
 (nightly-only targets for the desktop video crate), desktop GitHub templates, and the
-desktop CI/release workflows. LICENSE, THIRD_PARTY.md and the upstream MIT attribution
-are kept.
+desktop CI/release workflows. LICENSE and THIRD_PARTY.md are kept.

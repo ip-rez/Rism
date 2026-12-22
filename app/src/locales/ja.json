@@ -779,7 +779,7 @@
   "Inter and JetBrains Mono are used under the SIL Open Font License. yt-dlp, ffmpeg and librqbit are separate projects under their own licenses.": "Inter と JetBrains Mono は SIL Open Font License に従って使用しています。yt-dlp、ffmpeg、librqbit はそれぞれ独自のライセンスに従う別プロジェクトです。",
   "How Rism starts and behaves in the background.": "Rism の起動とバックグラウンド動作を設定します。",
   "Language": "言語",
-  "Rism follows your system's language unless you pick one here": "Rism follows your system's language unless you pick one here",
+  "Rism follows your system's language unless you pick one here": "言語を指定しない場合は、システムの言語に従います",
   "You're all set.": "準備ができました。",
   "Your browser runs Rism from the Chrome Web Store.": "お使いのブラウザーでは Chrome ウェブストア版の Rism が動作しています。",
   "Thanks to {name}!": "{name}に感謝！",
@@ -1333,10 +1333,6 @@
   "This download folder is read-only on Android. Choose a writable folder in Settings.": "This download folder is read-only on Android. Choose a writable folder in Settings.",
   "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.": "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.",
   "APK": "APK",
-  "Rism could not start": "Rism を起動できませんでした",
-  "About Rism": "Rism について",
-  "Rism follows your system's language unless you pick one here": "言語を指定しない場合は、システムの言語に従います",
-  "When downloads finish or fail while Rism is in the background": "Rism がバックグラウンドにあるときのダウンロード完了・失敗を通知",
   "Nothing downloading — open Rism": "ダウンロードなし · Rism を開く",
   "Allow": "許可する",
   "Not now": "今はしない",
@@ -1363,7 +1359,6 @@
   "Couldn't update": "更新できませんでした",
   "Downloading update": "更新をダウンロード中",
   "Ready to install": "インストール準備完了",
-  "Rism is up to date": "Rism は最新です",
   "Update available": "更新があります",
   "Verifying…": "確認中…",
   "You're on the latest version": "最新バージョンを使っています",
@@ -1391,5 +1386,7 @@
   "Update": "更新",
   "View": "表示",
   "From github.com/ip-rez/Rism, verified before installing": "github.com/ip-rez/Rism から。インストール前に検証します",
-  "Install": "インストール"
+  "Install": "インストール",
+  "The first Rism beta": "Rism 最初のベータ版",
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "ここから Rism 独自のラインが始まります: アプリ内アップデート、torrent と magnet リンク、HLS ストリームを字幕を埋め込んだ 1 つの再生可能なファイルとして保存、ダウンロードごとに 32 接続。"
 }

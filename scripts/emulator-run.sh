@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Download soak test for Rism Android on a booted emulator (bugfix7).
+# Download endurance run test for Rism Android on a booted emulator (bugfix7).
 #
 # Launch proves the app opens. This script (a manual instrument, not in CI) proves it STAYS ALIVE through what killed it on
 # the owner's phone: a multi-minute real download, pause/resume cycles, backgrounding, screen off/on.
 #
-#   rism-testserver (host) <--- 10.0.2.2:PORT --- emulator: Rism downloads /file/soak.bin
+#   rism-testserver (host) <--- 10.0.2.2:PORT --- emulator: Rism downloads /file/sample.bin
 #
 # Asserts, on failure dumping everything needed to name the cause:
 #   1. the process is alive with the SAME pid at every 2 s sample (no crash, no restart, no LMK);
@@ -15,34 +15,34 @@
 #   5. the in-app crash log holds nothing fatal;
 #   6. a force-stop + relaunch opens cleanly with the item Completed.
 #
-# HLS phase (roadmap 2/3), after the file soak passes: the same test server with `--hls` serves
+# HLS phase (roadmap 2/3), after the file phase passes: the same test server with `--hls` serves
 # /hls/master.m3u8 (3 variants at 360p/720p/1080p, 30 segments of 256 KiB each). The stream is
 # added through the same Add URL sheet; the default quality (best at or below 1080p) must produce
 # Video/master.ts of exactly 30 * 256 KiB bytes, i.e. the 1080p variant, concatenated in order.
 #
-# Usage: soak-test.sh <apk> <outdir> <server_port> [max_seconds]
+# Usage: emulator-run.sh <apk> <outdir> <server_port> [max_seconds]
 set -uo pipefail
 
-APK="$1"; OUT_DIR="${2:-/tmp/rism-soak}"; PORT="${3:-18080}"; MAX_SECS="${4:-540}"
+APK="$1"; OUT_DIR="${2:-/tmp/rism-emulator}"; PORT="${3:-18080}"; MAX_SECS="${4:-540}"
 PKG="app.rism.manager"
 ACTIVITY="$PKG/.MainActivity"
-URL="http://10.0.2.2:$PORT/file/soak.bin"
+URL="http://10.0.2.2:$PORT/file/sample.bin"
 HLS_URL="http://10.0.2.2:$PORT/hls/master.m3u8"
 HLS_NAME="master.ts"
 # HlsFixture::synthetic(3, 30, 256 * 1024, 1): 30 segments of exactly 256 KiB for the picked variant.
 HLS_BYTES=$((30 * 256 * 1024))
 mkdir -p "$OUT_DIR"
-log() { echo "[rism-soak] $*"; }
+log() { echo "[rism-emulator] $*"; }
 
 # Fatal signatures. The JNI one is ART's real check-jni wording ("JNI DETECTED ERROR IN APPLICATION:
 # JNI local reference table overflow"), not "JNI ERROR". "startForeground refused" is our own
 # log line for the second crash mechanism (a refused foreground start): the process survives it
-# through stopSelf(), but the soak must still fail so it proves the fix, not just survival.
+# through stopSelf(), but the endurance run must still fail so it proves the fix, not just survival.
 FATAL_RE='RismCrash|RISM_PANIC|FATAL EXCEPTION|Fatal signal|JNI DETECTED (ERROR|WARN) IN APPLICATION|local reference table overflow|did not then call|startForeground refused|ANR in app\.rism|am_kill.*app\.rism|lowmemorykiller.*app\.rism|Force finishing activity.*app\.rism'
 # The fatal lines that are RISM's: a generic signature (FATAL EXCEPTION, Fatal signal, JNI...)
 # counts only on a line of the app's process; a line naming the app counts wherever it is. The
 # test harness's own `uiautomator dump` can die with "FATAL EXCEPTION: UiAutomation" while Rism
-# is alive (run #84), and that must not fail the soak. Usage: fatal_lines <pid> [<pid>...]
+# is alive (run #84), and that must not fail the endurance run. Usage: fatal_lines <pid> [<pid>...]
 fatal_lines() { python3 "$(dirname "$0")/fatal-in-app.py" "$FATAL_RE" "$@" < "$OUT_DIR/logcat-live.txt"; }
 
 UI="$OUT_DIR/ui.xml"
@@ -209,7 +209,7 @@ fail() {
 }
 
 # The top-bar menu items (MobileApp.tsx): "Pause" pauses every download, "Start download" resumes
-# every unfinished one. Each step must succeed: a silently skipped pause would make the soak pass
+# every unfinished one. Each step must succeed: a silently skipped pause would make the endurance run pass
 # without ever exercising pause/resume.
 pause_via_menu() {
   tap_node "More" 25 || return 1; sleep 1
@@ -282,17 +282,17 @@ launch() {
 main() {
   [ -f "$APK" ] || { log "APK not found: $APK"; exit 2; }
   log "emulator: Android $(adb shell getprop ro.build.version.release | tr -d '\r') (API $(adb shell getprop ro.build.version.sdk | tr -d '\r'))"
-  curl -sf -r 0-3 "http://127.0.0.1:$PORT/file/soak.bin" -o /dev/null || { log "test server not reachable on 127.0.0.1:$PORT"; exit 3; }
-  # The oracle comes from the server's startup banner via start-soak-server.sh (GET / is the file
+  curl -sf -r 0-3 "http://127.0.0.1:$PORT/file/sample.bin" -o /dev/null || { log "test server not reachable on 127.0.0.1:$PORT"; exit 3; }
+  # The oracle comes from the server's startup banner via emulator-server.sh (GET / is the file
   # itself, not a status page, and there is no /stats endpoint).
-  [ -f "$OUT_DIR/oracle.env" ] || { log "missing $OUT_DIR/oracle.env (run start-soak-server.sh first)"; exit 3; }
+  [ -f "$OUT_DIR/oracle.env" ] || { log "missing $OUT_DIR/oracle.env (run emulator-server.sh first)"; exit 3; }
   # shellcheck disable=SC1091
   . "$OUT_DIR/oracle.env"
   EXPECTED_SHA="${EXPECTED_SHA:-}"; SERVER_SIZE="${SERVER_SIZE:-}"
   { [ -n "$EXPECTED_SHA" ] && [ -n "$SERVER_SIZE" ]; } || { log "oracle.env incomplete"; exit 3; }
   log "expected sha256: $EXPECTED_SHA (${SERVER_SIZE} bytes)"
 
-  # Fresh install. NOTHING is granted: notifications stay ungranted on purpose, so the soak also
+  # Fresh install. NOTHING is granted: notifications stay ungranted on purpose, so the endurance run also
   # proves the foreground service starts without POST_NOTIFICATIONS.
   adb uninstall "$PKG" >/dev/null 2>&1 || true
   adb install -r "$APK" >/dev/null 2>&1 || { log "install failed"; exit 4; }
@@ -416,13 +416,13 @@ main() {
       # A card that has given up will never reach Finished. Say why, instead of waiting out the
       # budget and reporting "did not finish" (run 79: the emulator lost its network under
       # screen-off; the app stayed alive and correctly showed Failed + "Network is unreachable").
-      # Checked only here, where the loop already dumps the UI, so the soak's timing is unchanged.
+      # Checked only here, where the loop already dumps the UI, so the endurance run's timing is unchanged.
       if find_node "Network problem" contains 2>/dev/null; then
         fail "download FAILED (network): the app reported a network error, not a crash (pid $PID alive)" 34
       fi
       local f_size
       # Published under Download/Rism/<Category>/ (or directly in Download/Rism for "Other").
-      f_path=$(adb shell find /storage/emulated/0/Download/Rism -type f -name soak.bin 2>/dev/null | tr -d '\r' | head -n 1)
+      f_path=$(adb shell find /storage/emulated/0/Download/Rism -type f -name sample.bin 2>/dev/null | tr -d '\r' | head -n 1)
       f_size=""; [ -n "$f_path" ] && f_size=$(adb shell stat -c %s "$f_path" 2>/dev/null | tr -d '\r')
       if [ -n "$f_size" ] && [ "$f_size" = "$SERVER_SIZE" ]; then log "file complete at t=$(( $(date +%s) - start ))s ($f_size bytes)"; break; fi
     fi
@@ -432,8 +432,8 @@ main() {
   # Let the final rename/publish settle, then verify the bytes.
   sleep 6
   alive_check "final" "$PID"
-  local remote; remote=$(adb shell find /storage/emulated/0/Download/Rism -type f -name soak.bin 2>/dev/null | tr -d '\r' | head -n 1)
-  [ -n "$remote" ] || fail "soak.bin not found under /storage/emulated/0/Download/Rism" 31
+  local remote; remote=$(adb shell find /storage/emulated/0/Download/Rism -type f -name sample.bin 2>/dev/null | tr -d '\r' | head -n 1)
+  [ -n "$remote" ] || fail "sample.bin not found under /storage/emulated/0/Download/Rism" 31
   local sha; sha=$(adb shell sha256sum "$remote" 2>/dev/null | tr -d '\r' | awk '{print $1}')
   log "downloaded sha256: $sha"
   [ "$sha" = "$EXPECTED_SHA" ] || fail "checksum mismatch: got $sha want $EXPECTED_SHA" 32
@@ -454,28 +454,28 @@ main() {
 
   # Force-stop and relaunch: must open cleanly, the download still Completed, the file still there.
   # Everything logged before this point is known-good, so only lines after the marker count.
-  adb shell log -t rism-soak-marker "relaunch-check" >/dev/null 2>&1 || true
+  adb shell log -t rism-emulator-marker "relaunch-check" >/dev/null 2>&1 || true
   adb shell am force-stop "$PKG" >/dev/null 2>&1; sleep 2
   launch; sleep 8
   local pid2; pid2=$(pid_of); [ -n "$pid2" ] || fail "relaunch: app did not start" 40
   # As at first boot: wait for the relaunched WebView to settle before reading the list.
   waited=0
   until dump_ui; do sleep 2; waited=$((waited + 2)); [ "$waited" -lt 90 ] || fail "relaunch: the UI never became dumpable within 90s" 45; done
-  local mark; mark=$(grep -n "rism-soak-marker" "$OUT_DIR/logcat-live.txt" | tail -n 1 | cut -d: -f1)
+  local mark; mark=$(grep -n "rism-emulator-marker" "$OUT_DIR/logcat-live.txt" | tail -n 1 | cut -d: -f1)
   local since="${mark:-1}"
   tail -n +"$since" "$OUT_DIR/logcat-live.txt" | python3 "$(dirname "$0")/fatal-in-app.py" "$FATAL_RE" "$PID" "$pid2" > "$OUT_DIR/relaunch-crash.txt" || true
   if [ -s "$OUT_DIR/relaunch-crash.txt" ]; then
     head -n 20 "$OUT_DIR/relaunch-crash.txt"
     fail "relaunch: fatal logcat signature" 41
   fi
-  local still; still=$(adb shell find /storage/emulated/0/Download/Rism -type f -name soak.bin 2>/dev/null | tr -d '\r' | head -n 1)
+  local still; still=$(adb shell find /storage/emulated/0/Download/Rism -type f -name sample.bin 2>/dev/null | tr -d '\r' | head -n 1)
   [ -n "$still" ] || fail "relaunch: the downloaded file is gone" 42
   [ "$(adb shell stat -c %s "$still" 2>/dev/null | tr -d '\r')" = "$SERVER_SIZE" ] || fail "relaunch: file size changed" 42
   # The list must show it as finished: the card offers "Open" (a completed download) and neither
   # "Pause" nor "Resume" (which an active or paused one would; SwipeableCard.tsx swipeLabels).
   # The first dumpable UI right after a relaunch can still be the boot splash, before the list has
   # rendered. So wait for the completed card itself ("Open"), then check the negatives.
-  # Look, don't tap: the card's Open button launches soak.bin and leaves a chooser on screen. It
+  # Look, don't tap: the card's Open button launches sample.bin and leaves a chooser on screen. It
   # is found by its accessibility label (aria-label "Open"); the first dump after a relaunch can
   # still be the boot splash, so this waits for it (run #85).
   if ! find_node "Open" 60 >/dev/null 2>&1; then
@@ -486,7 +486,7 @@ main() {
     fail "relaunch: a download is still offered Pause/Resume (item not Completed)" 43
   fi
   log "PASS: relaunched cleanly (pid $pid2), item Completed, file intact"
-  log "PASS: soak survived pause/resume x2, background, screen off/on; pid stable ($PID); checksum ok"
+  log "PASS: emulator run survived pause/resume x2, background, screen off/on; pid stable ($PID); checksum ok"
 
   # ---- HLS phase (roadmap 2/3) -------------------------------------------------------------
   # The app is running (pid $pid2) with the list on screen. The same sheet adds the stream; the
@@ -498,7 +498,7 @@ main() {
   # Back to a known state: the relaunch check left the list on screen (it looks for "Open", it
   # does not tap it), so only bring the activity forward. No BACK here: on the root activity it
   # would finish it.
-  adb shell log -t rism-soak-marker "hls-start" >/dev/null 2>&1 || true
+  adb shell log -t rism-emulator-marker "hls-start" >/dev/null 2>&1 || true
   launch; sleep 3
   log "HLS: adding $HLS_URL"
   tap_node "Add URL" 30 || { adb exec-out screencap -p > "$OUT_DIR/hls-no-fab.png" 2>/dev/null || true; fail "[hls] main screen (Add URL) not reachable" 60; }

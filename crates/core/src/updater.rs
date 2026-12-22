@@ -48,10 +48,13 @@ impl Abi {
         }
     }
 
-    /// The ABI as the release's asset names carry it (`Rism-v1.3.4-android.87-arm64-release.apk`).
+    /// The ABI as the release's asset names carry it. The workflow names this beta line's
+    /// files `Rism-0.1-beta-arm64-v8a.apk`, so the full Android token is the matcher; the
+    /// legacy line's `-arm64-` shape still matches through [`Abi::android_token`]'s arm64-v8a
+    /// alternative in `is_allowed_asset`.
     pub fn asset_token(self) -> &'static str {
         match self {
-            Abi::Arm64 => "arm64",
+            Abi::Arm64 => "arm64-v8a",
             Abi::ArmV7 => "armeabi-v7a",
             Abi::X86_64 => "x86_64",
         }
@@ -67,36 +70,84 @@ impl Abi {
     }
 }
 
-/// A version: `1.3.4-android.87` → `([1, 3, 4], [87])`; `1.3.4` → `([1, 3, 4], [])`.
-/// Compared by the numbers, so `1.3.10` is newer than `1.3.9` and `android.100` than
-/// `android.99` (text order would say otherwise).
+/// A version. Two shapes exist in this product's history:
+///
+/// * the legacy line `1.3.4-android.87` → core `[1, 3, 4]`, channel `android`, build `[87]`;
+/// * the beta line `0.1.0-beta.1` / display `0.1-beta` / `0.1-beta.2` → core `[0, 1, 0]`,
+///   channel `beta`, build `[1]` / `[]` / `[2]`.
+///
+/// The channels are ranked so an upgrade never walks backwards across lines: a beta is
+/// newer than anything of the legacy `android` line (which ended at `1.3.4-android.87`),
+/// a final (no channel) release outranks a beta of the same core numbers. Within a channel
+/// the core numbers decide (zero-padded, so `0.1.10` > `0.1.9`), then the build numbers
+/// (`android.100` > `android.99`; `0.1-beta.2` > `0.1-beta`). Unparseable input parses as
+/// nothing, and `None` never compares as an update.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
     pub numbers: Vec<u64>,
+    pub channel: Channel,
     pub build: Vec<u64>,
+}
+
+/// The release line a version belongs to, ranked by recency of the product's history.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Channel {
+    /// The old `x.y.z-android.N` line: ranked lowest so beta.1 outranks it and no legacy
+    /// release can ever be offered as an "update" to a beta install.
+    LegacyAndroid,
+    /// The `0.1.0-beta.N` line (`0.1-beta` for the first one, whose counter is implicit).
+    Beta,
+    /// A final release (no pre-release segment): outranks a beta of the same core numbers.
+    Final,
 }
 
 impl Version {
     pub fn parse(s: &str) -> Option<Self> {
         let s = s.trim().trim_start_matches('v');
+        if s.is_empty() {
+            return None;
+        }
+        // Split the core numbers off the rest: `1.3.4-android.87`, `0.1.0-beta.1`, `0.1-beta`.
         let (core, rest) = s.split_once('-').unwrap_or((s, ""));
-        let numbers: Vec<u64> = core
+        let mut numbers: Vec<u64> = core
             .split('.')
             .map(|p| p.parse::<u64>().ok())
             .collect::<Option<_>>()?;
         if numbers.is_empty() {
             return None;
         }
-        let build: Vec<u64> = rest
-            .strip_prefix("android.")
-            .map(|b| {
-                b.split('.')
+        // The rest is `-<channel>.<build...>` when a channel is named.
+        let (channel, mut build) = match rest.split_once('.') {
+            Some((name, builds)) => {
+                let channel = match name {
+                    "android" => Channel::LegacyAndroid,
+                    "beta" => Channel::Beta,
+                    _ => return None,
+                };
+                let build: Vec<u64> = builds
+                    .split('.')
                     .map(|p| p.parse::<u64>().ok())
-                    .collect::<Option<Vec<u64>>>()
-                    .unwrap_or_default()
-            })
-            .unwrap_or_default();
-        Some(Version { numbers, build })
+                    .collect::<Option<Vec<u64>>>()?;
+                (channel, build)
+            }
+            // `1.3.4-android` (no build number) or a bare final version (`1.0`).
+            None => match rest {
+                "android" => (Channel::LegacyAndroid, Vec::new()),
+                "beta" => (Channel::Beta, Vec::new()),
+                "" => (Channel::Final, Vec::new()),
+                _ => return None,
+            },
+        };
+        // Normalize so one release's display and SemVer forms are the same version:
+        // a missing patch number is 0 (`0.1-beta` = `0.1.0-beta`), and the first beta's
+        // implicit counter is 1 (`0.1-beta` = `0.1.0-beta.1`).
+        if numbers.len() < 3 {
+            numbers.resize(3, 0);
+        }
+        if channel == Channel::Beta && build.is_empty() {
+            build.push(1);
+        }
+        Some(Version { numbers, channel, build })
     }
 }
 
@@ -108,6 +159,11 @@ impl PartialOrd for Version {
 
 impl Ord for Version {
     fn cmp(&self, other: &Self) -> Ordering {
+        // The release line decides first: beta outranks the ended legacy line, a final
+        // release outranks a beta. Everything else is numbers.
+        if self.channel != other.channel {
+            return self.channel.cmp(&other.channel);
+        }
         let n = self.numbers.len().max(other.numbers.len());
         for i in 0..n {
             // A version that stops early is the lower: 1.3 < 1.3.1.
@@ -120,8 +176,8 @@ impl Ord for Version {
                 _ => {}
             }
         }
-        // Same version numbers: the Android build number decides (a later build of 1.3.4 is
-        // newer). One without a build number is the plain upstream version, i.e. older.
+        // Same core numbers: the build number decides (a later build of the same release is
+        // newer). One without a build number is the release itself, i.e. older.
         let m = self.build.len().max(other.build.len());
         for i in 0..m {
             let a = self.build.get(i).copied();
@@ -151,11 +207,14 @@ pub fn pick_asset(release: &Release, abi: Abi) -> Option<&Asset> {
 
 fn is_allowed_asset(a: &Asset, abi: Abi) -> bool {
     let name = a.name.to_ascii_lowercase();
-    // `-arm64-`, `-armeabi-v7a-` or `-x86_64-`, as the release names its APKs: `arm64` never
-    // matches `armeabi-v7a`, and the other way round.
-    let names_abi = [format!("-{}-", abi.asset_token()), format!("-{}-", abi.android_token())]
-        .iter()
-        .any(|t| name.contains(t.as_str()));
+    // The tokens release assets have carried: the beta line names files with the full
+    // Android token (`-arm64-v8a-`), the legacy line with the short one (`-arm64-`).
+    // `arm64` never matches `armeabi-v7a`, and the other way round.
+    let mut tokens = vec![format!("-{}-", abi.asset_token()), format!("-{}-", abi.android_token())];
+    if abi == Abi::Arm64 {
+        tokens.push("-arm64-".to_string());
+    }
+    let names_abi = tokens.iter().any(|t| name.contains(t.as_str()));
     name.ends_with(".apk") && names_abi && allowed_url(&a.browser_download_url)
 }
 
@@ -513,11 +572,32 @@ mod tests {
         let v = |s: &str| Version::parse(s).unwrap();
         assert!(v("1.3.10") > v("1.3.9"), "10 > 9 as numbers");
         assert!(v("1.3.4-android.100") > v("1.3.4-android.99"));
-        assert!(v("1.3.4-android.87") > v("1.3.4"), "a later Android build is newer than the plain version");
+        assert!(v("1.3.4-android.87") > v("1.3.4-android.86"), "a later build is newer");
         assert!(v("1.4.0") > v("1.3.9-android.200"), "the version outranks the build");
         assert!(v("1.3") < v("1.3.1"));
         assert_eq!(v("v1.3.4-android.87"), v("1.3.4-android.87"), "a leading v is nothing");
         assert!(Version::parse("").is_none() && Version::parse("x.y").is_none());
+    }
+
+    #[test]
+    fn the_beta_line_outranks_the_ended_legacy_line() {
+        let v = |s: &str| Version::parse(s).unwrap();
+        // The phase's core guarantee: the first beta is newer than the last legacy release.
+        assert!(v("0.1.0-beta.1") > v("1.3.4-android.87"));
+        assert!(v("0.1-beta") > v("1.3.4-android.87"), "the display form parses the same");
+        assert_eq!(v("0.1-beta"), v("0.1.0-beta.1"), "display and SemVer of one release are equal");
+        // Betas grow along their own line, counter implicit on the first.
+        assert!(v("0.1-beta.2") > v("0.1-beta"));
+        assert!(v("0.1.0-beta.2") > v("0.1.0-beta.1"));
+        assert!(v("0.1-beta.10") > v("0.1-beta.9"), "10 > 9 as numbers, not text");
+        // The same beta is never an update; a legacy release is never a downgrade offer.
+        assert_eq!(v("0.1-beta"), v("0.1-beta"));
+        assert!(v("1.3.4-android.88") < v("0.1-beta"), "no legacy release can follow a beta");
+        // A final release outranks a beta of the same core numbers.
+        assert!(v("0.1.0") > v("0.1.0-beta.9"));
+        // A named channel must be one we ship; anything else is unparseable.
+        assert!(Version::parse("0.1-nightly.1").is_none());
+        assert!(Version::parse("0.1-beta.x").is_none());
     }
 
     #[test]
@@ -565,6 +645,39 @@ mod tests {
         assert_eq!(u.version, "1.3.4-android.88");
         assert!(u.notes.contains("HLS fix"));
         assert_eq!(u.published_at.as_deref(), Some("2026-12-21T16:00:00Z"));
+    }
+
+    #[test]
+    fn the_beta_release_is_the_update_for_a_legacy_install_and_never_the_other_way() {
+        let beta = release(
+            "v0.1.0-beta.1",
+            vec![
+                asset("Rism-0.1-beta-arm64-v8a.apk", "https://github.com/ip-rez/Rism/releases/download/v0.1.0-beta.1/Rism-0.1-beta-arm64-v8a.apk"),
+                asset("Rism-0.1-beta-armeabi-v7a.apk", "https://github.com/ip-rez/Rism/releases/download/v0.1.0-beta.1/Rism-0.1-beta-armeabi-v7a.apk"),
+                asset("Rism-0.1-beta-x86_64.apk", "https://github.com/ip-rez/Rism/releases/download/v0.1.0-beta.1/Rism-0.1-beta-x86_64.apk"),
+            ],
+        );
+        // A legacy install (the release still on phones today) is offered the beta.
+        let u = find_update(&beta, "1.3.4-android.87", Abi::Arm64).expect("beta offered to the legacy build");
+        assert_eq!(u.version, "0.1.0-beta.1");
+        assert!(u.asset.name.ends_with("-arm64-v8a.apk"));
+        assert_eq!(u.asset.size, 29_000_000);
+        // A beta install is up to date on it, and every later legacy release (none planned,
+        // but the rule must hold) is never offered as a downgrade.
+        assert!(find_update(&beta, "0.1-beta", Abi::Arm64).is_none(), "the same beta is no update");
+        assert!(find_update(&beta, "0.1.0-beta.1", Abi::Arm64).is_none());
+        let legacy_later = release("v1.3.4-android.99", vec![asset(
+            "Rism-v1.3.4-android.99-arm64-release.apk",
+            "https://github.com/ip-rez/Rism/releases/download/v1.3.4-android.99/Rism-v1.3.4-android.99-arm64-release.apk",
+        )]);
+        assert!(find_update(&legacy_later, "0.1-beta", Abi::Arm64).is_none(), "legacy line is never a downgrade offer");
+        // The next beta is offered to this beta, and only in the same direction.
+        let beta2 = release("v0.1.0-beta.2", vec![asset(
+            "Rism-0.1-beta.2-arm64-v8a.apk",
+            "https://github.com/ip-rez/Rism/releases/download/v0.1.0-beta.2/Rism-0.1-beta.2-arm64-v8a.apk",
+        )]);
+        assert!(find_update(&beta2, "0.1-beta", Abi::Arm64).is_some(), "beta.2 offered to beta.1");
+        assert!(find_update(&beta, "0.1-beta.2", Abi::Arm64).is_none(), "never beta.1 to a beta.2 install");
     }
 
     #[test]

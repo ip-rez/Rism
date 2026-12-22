@@ -1382,10 +1382,6 @@
   "This download folder is read-only on Android. Choose a writable folder in Settings.": "This download folder is read-only on Android. Choose a writable folder in Settings.",
   "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.": "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.",
   "APK": "APK",
-  "Rism could not start": "Rism no pudo iniciarse",
-  "About Rism": "Acerca de Rism",
-  "Rism follows your system's language unless you pick one here": "Rism usa el idioma del sistema salvo que elijas otro aquí",
-  "When downloads finish or fail while Rism is in the background": "Cuando las descargas terminan o fallan con Rism en segundo plano",
   "Nothing downloading — open Rism": "Nada en descarga — abrir Rism",
   "Allow": "Permitir",
   "Not now": "Ahora no",
@@ -1412,7 +1408,6 @@
   "Couldn't update": "No se pudo actualizar",
   "Downloading update": "Descargando actualización",
   "Ready to install": "Listo para instalar",
-  "Rism is up to date": "Rism está actualizado",
   "Update available": "Actualización disponible",
   "Verifying…": "Verificando…",
   "You're on the latest version": "Tienes la última versión",
@@ -1440,5 +1435,7 @@
   "Update": "Actualizar",
   "View": "Ver",
   "From github.com/ip-rez/Rism, verified before installing": "De github.com/ip-rez/Rism, verificado antes de instalar",
-  "Install": "Instalar"
+  "Install": "Instalar",
+  "The first Rism beta": "La primera beta de Rism",
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Aquí empieza la línea propia de Rism: actualizaciones dentro de la app, enlaces torrent y magnet, streams HLS guardados como un solo archivo reproducible con subtítulos incrustados, y 32 conexiones por descarga."
 }

@@ -913,7 +913,7 @@
   "Get the update": "Получить обновление",
   "Remind me later": "Напомнить позже",
   "Later": "Позже",
-  "Rism is up to date": "Rism актуален",
+  "Rism is up to date": "Rism обновлён до последней версии",
   "Couldn't check for updates": "Не удалось проверить обновления",
   "The update couldn't be installed": "Обновление не удалось установить",
   "Installing Rism {version}…": "Устанавливается Rism {version}…",
@@ -1408,10 +1408,6 @@
   "This download folder is read-only on Android. Choose a writable folder in Settings.": "This download folder is read-only on Android. Choose a writable folder in Settings.",
   "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.": "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.",
   "APK": "APK",
-  "Rism could not start": "Не удалось запустить Rism",
-  "About Rism": "О Rism",
-  "Rism follows your system's language unless you pick one here": "Rism использует язык системы, если вы не выберете здесь другой",
-  "When downloads finish or fail while Rism is in the background": "Когда скачивания завершаются или дают сбой, пока Rism в фоновом режиме",
   "Nothing downloading — open Rism": "Ничего не скачивается — откройте Rism",
   "Allow": "Разрешить",
   "Not now": "Не сейчас",
@@ -1438,7 +1434,6 @@
   "Couldn't update": "Не удалось обновить",
   "Downloading update": "Загрузка обновления",
   "Ready to install": "Готово к установке",
-  "Rism is up to date": "Rism обновлён до последней версии",
   "Update available": "Доступно обновление",
   "Verifying…": "Проверка…",
   "You're on the latest version": "У вас последняя версия",
@@ -1466,5 +1461,7 @@
   "Update": "Обновить",
   "View": "Открыть",
   "From github.com/ip-rez/Rism, verified before installing": "С github.com/ip-rez/Rism, проверяется перед установкой",
-  "Install": "Установить"
+  "Install": "Установить",
+  "The first Rism beta": "Первая бета-версия Rism",
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Здесь начинается собственная линия Rism: обновления внутри приложения, ссылки torrent и magnet, сохранение HLS-потоков одним воспроизводимым файлом со встроенными субтитрами и 32 соединения на загрузку."
 }

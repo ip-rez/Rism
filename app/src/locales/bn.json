@@ -879,7 +879,7 @@
   "Get the update": "আপডেট নিন",
   "Remind me later": "পরে মনে করিয়ে দিন",
   "Later": "পরে",
-  "Rism is up to date": "Rism-এর সর্বশেষ সংস্করণ আছে",
+  "Rism is up to date": "Rism সর্বশেষ সংস্করণে আছে",
   "Couldn't check for updates": "আপডেট খোঁজা যায়নি",
   "The update couldn't be installed": "আপডেট ইনস্টল করা যায়নি",
   "Installing Rism {version}…": "Rism {version} ইনস্টল হচ্ছে…",
@@ -1358,10 +1358,6 @@
   "This download folder is read-only on Android. Choose a writable folder in Settings.": "This download folder is read-only on Android. Choose a writable folder in Settings.",
   "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.": "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.",
   "APK": "APK",
-  "Rism could not start": "Rism চালু করা যায়নি",
-  "About Rism": "Rism সম্পর্কে",
-  "Rism follows your system's language unless you pick one here": "এখানে ভাষা বেছে না নিলে Rism সিস্টেমের ভাষা ব্যবহার করে",
-  "When downloads finish or fail while Rism is in the background": "Rism পেছনে চলার সময় ডাউনলোড শেষ বা ব্যর্থ হলে",
   "Nothing downloading — open Rism": "কিছু ডাউনলোড হচ্ছে না — Rism খুলুন",
   "Allow": "অনুমতি দিন",
   "Not now": "এখন নয়",
@@ -1388,7 +1384,6 @@
   "Couldn't update": "আপডেট করা যায়নি",
   "Downloading update": "আপডেট ডাউনলোড হচ্ছে",
   "Ready to install": "ইনস্টল করার জন্য প্রস্তুত",
-  "Rism is up to date": "Rism সর্বশেষ সংস্করণে আছে",
   "Update available": "আপডেট পাওয়া যাচ্ছে",
   "Verifying…": "যাচাই করা হচ্ছে…",
   "You're on the latest version": "আপনি সর্বশেষ সংস্করণে আছেন",
@@ -1416,5 +1411,7 @@
   "Update": "আপডেট",
   "View": "দেখুন",
   "From github.com/ip-rez/Rism, verified before installing": "github.com/ip-rez/Rism থেকে, ইনস্টলের আগে যাচাই করা হয়",
-  "Install": "ইনস্টল"
+  "Install": "ইনস্টল",
+  "The first Rism beta": "Rism-এর প্রথম বিটা",
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Rism-এর নিজের ধারা এখানে শুরু: অ্যাপের ভেতরে আপডেট, টরেন্ট ও ম্যাগনেট লিঙ্ক, HLS স্ট্রিম একটি চলনসই ফাইল হিসেবে ভেতরে সাবটাইটেল সহ সংরক্ষণ, এবং প্রতি ডাউনলোডে 32টি সংযোগ।"
 }

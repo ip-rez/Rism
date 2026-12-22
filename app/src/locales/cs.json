@@ -1408,10 +1408,6 @@
   "This download folder is read-only on Android. Choose a writable folder in Settings.": "This download folder is read-only on Android. Choose a writable folder in Settings.",
   "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.": "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.",
   "APK": "APK",
-  "Rism could not start": "Rism se nepodařilo spustit",
-  "About Rism": "O aplikaci Rism",
-  "Rism follows your system's language unless you pick one here": "Rism se řídí jazykem systému, pokud zde nevyberete jiný",
-  "When downloads finish or fail while Rism is in the background": "Když stahování skončí nebo selže, zatímco je Rism na pozadí",
   "Nothing downloading — open Rism": "Nic se nestahuje — otevřít Rism",
   "Allow": "Povolit",
   "Not now": "Teď ne",
@@ -1438,7 +1434,6 @@
   "Couldn't update": "Aktualizaci se nepodařilo provést",
   "Downloading update": "Stahování aktualizace",
   "Ready to install": "Připraveno k instalaci",
-  "Rism is up to date": "Rism je aktuální",
   "Update available": "K dispozici je aktualizace",
   "Verifying…": "Ověřování…",
   "You're on the latest version": "Máte nejnovější verzi",
@@ -1466,5 +1461,7 @@
   "Update": "Aktualizovat",
   "View": "Zobrazit",
   "From github.com/ip-rez/Rism, verified before installing": "Z github.com/ip-rez/Rism, před instalací ověřeno",
-  "Install": "Nainstalovat"
+  "Install": "Nainstalovat",
+  "The first Rism beta": "První beta Rismu",
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Zde začíná vlastní linie Rismu: aktualizace v aplikaci, torrent a magnet odkazy, ukládání HLS streamů jako jednoho přehratelného souboru s vestavěnými titulky a 32 připojení na stahování."
 }

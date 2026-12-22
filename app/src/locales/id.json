@@ -868,7 +868,7 @@
   "Get the update": "Dapatkan pembaruan",
   "Remind me later": "Ingatkan nanti",
   "Later": "Nanti",
-  "Rism is up to date": "Rism sudah versi terbaru",
+  "Rism is up to date": "Rism sudah terbaru",
   "Couldn't check for updates": "Tidak dapat memeriksa pembaruan",
   "The update couldn't be installed": "Pembaruan tidak dapat dipasang",
   "Installing Rism {version}…": "Memasang Rism {version}…",
@@ -1333,10 +1333,6 @@
   "This download folder is read-only on Android. Choose a writable folder in Settings.": "This download folder is read-only on Android. Choose a writable folder in Settings.",
   "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.": "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.",
   "APK": "APK",
-  "Rism could not start": "Rism tidak dapat dimulai",
-  "About Rism": "Tentang Rism",
-  "Rism follows your system's language unless you pick one here": "Rism mengikuti bahasa sistem kecuali Anda memilih bahasa lain di sini",
-  "When downloads finish or fail while Rism is in the background": "Saat unduhan selesai atau gagal ketika Rism berjalan di latar belakang",
   "Nothing downloading — open Rism": "Tidak ada yang diunduh — buka Rism",
   "Allow": "Izinkan",
   "Not now": "Nanti saja",
@@ -1363,7 +1359,6 @@
   "Couldn't update": "Pembaruan gagal",
   "Downloading update": "Mengunduh pembaruan",
   "Ready to install": "Siap dipasang",
-  "Rism is up to date": "Rism sudah terbaru",
   "Update available": "Pembaruan tersedia",
   "Verifying…": "Memverifikasi…",
   "You're on the latest version": "Anda memakai versi terbaru",
@@ -1391,5 +1386,7 @@
   "Update": "Perbarui",
   "View": "Lihat",
   "From github.com/ip-rez/Rism, verified before installing": "Dari github.com/ip-rez/Rism, diverifikasi sebelum dipasang",
-  "Install": "Pasang"
+  "Install": "Pasang",
+  "The first Rism beta": "Beta pertama Rism",
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Di sinilah lini milik Rism dimulai: pembaruan dalam aplikasi, tautan torrent dan magnet, stream HLS disimpan sebagai satu file yang bisa diputar dengan subtitle di dalamnya, dan 32 koneksi per unduhan."
 }

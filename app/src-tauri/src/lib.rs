@@ -3,7 +3,7 @@
 //! The desktop shell lives in main.rs + desktop/ and is only compiled for desktop
 //! targets; this lib target is the mobile entry point that starts
 //! [`crate::mobile::run_shell`](mobile#run_shell) — the Core-backed Android shell
-//! (see ANDROID_PORT.md at the repository root).
+//! (the Android port of the desktop shell).
 
 #[cfg(target_os = "android")]
 pub mod mobile;

@@ -1,4 +1,4 @@
-// The website's live demo (rismdl.site/demo/): the main window and every dialog run in their own
+// The demo host (only active when the UI runs in a plain browser frame): the main window and every dialog run in their own
 // frame on one page, and all of them use the main frame's demo backend, so a download added in
 // the Add URL frame shows up in the main window's list. Never active inside Tauri.
 
@@ -6,7 +6,7 @@ import { inTauri } from "./api";
 
 type Backend = typeof import("./mock");
 
-/** What the demo page (`site/demo/index.html`) puts on its window as `__rismDemoHost`. */
+/** What a demo page puts on its window as `__rismDemoHost`. */
 export interface DemoHost {
   /** Opens a window: `hash` is the route, e.g. `addurl` or `details/demo3`. */
   open(hash: string): void;

@@ -44,6 +44,8 @@ pub const CHROME_EXTENSION_ID: &str = "mmcdeiglkbfbicdjboocmhehodogilfl";
 /// Gecko ID of the Firefox build (`browser_specific_settings.gecko.id`), the one listed on
 /// Firefox Add-ons. The ID used before 1.1.6 is no longer allowed (GHSA-v59w-jfj8-7pf6): it
 /// belongs to someone else on Firefox Add-ons, who could sign an extension with it.
+// The extension id is a wire identifier between the (desktop-only) extension and host; it
+// is not a public URL.
 pub const FIREFOX_EXTENSION_ID: &str = "rism@rismdl.site";
 
 /// Environment variable with more extension IDs the host serves, comma separated (for an

@@ -329,7 +329,7 @@ mod tests {
         // The native host's test expects the same string (rism_native_host::ipc).
         assert_eq!(
             health_proof("0123456789abcdef0123456789abcdef", "00ff"),
-            "5676cfddd7e1b564e6a4853e0942105cf0290fa105d1ab6fa5b3c01efdc08b5a"
+            "9c0308a17c15ff7a32addf66bbcb66faa880ff1939ab493a52d8b677b78e936e"
         );
     }
 

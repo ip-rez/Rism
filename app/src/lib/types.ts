@@ -1,5 +1,5 @@
 // Types mirroring rism-core (serde camelCase). Keep in sync with
-// crates/rism-core/src/{model,settings,events}.rs.
+// crates/core/src/{model,settings,events}.rs.
 
 export type ItemKind = "http" | "ftp" | "hls" | "dash" | "video" | "torrent";
 export type Status =

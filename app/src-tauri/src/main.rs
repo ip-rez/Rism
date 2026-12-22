@@ -1,8 +1,7 @@
 //! Rism desktop shell (Tauri 2).
 //!
 //! The whole desktop shell lives in desktop/ and is only compiled for desktop
-//! targets; the Android build uses the minimal mobile entry point in lib.rs
-//! (see ANDROID_PORT.md at the repository root, obstacles A1-A12).
+//! targets; the Android build uses the minimal mobile entry point in lib.rs.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 

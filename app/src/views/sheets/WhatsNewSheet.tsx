@@ -20,6 +20,12 @@ type Change = { since: string; icon: IconName; title: string; body: string; cred
  */
 const CHANGES: Change[] = [
   {
+    since: "0.1.0-beta.1",
+    icon: "download",
+    title: tk("The first Rism beta"),
+    body: tk("Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download."),
+  },
+  {
     since: "1.3.4",
     icon: "torrent",
     title: tk("Choose the files again"),

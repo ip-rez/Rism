@@ -1358,10 +1358,6 @@
   "This download folder is read-only on Android. Choose a writable folder in Settings.": "This download folder is read-only on Android. Choose a writable folder in Settings.",
   "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.": "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.",
   "APK": "APK",
-  "Rism could not start": "Rism başlatılamadı",
-  "About Rism": "Rism hakkında",
-  "Rism follows your system's language unless you pick one here": "Burada bir dil seçmediğiniz sürece Rism sisteminizin dilini kullanır",
-  "When downloads finish or fail while Rism is in the background": "Rism arka plandayken indirmeler tamamlandığında veya başarısız olduğunda",
   "Nothing downloading — open Rism": "İndirilen bir şey yok — Rism'i aç",
   "Allow": "İzin ver",
   "Not now": "Şimdi değil",
@@ -1388,7 +1384,6 @@
   "Couldn't update": "Güncellenemedi",
   "Downloading update": "Güncelleme indiriliyor",
   "Ready to install": "Yüklemeye hazır",
-  "Rism is up to date": "Rism güncel",
   "Update available": "Güncelleme var",
   "Verifying…": "Doğrulanıyor…",
   "You're on the latest version": "En son sürümdesiniz",
@@ -1416,5 +1411,7 @@
   "Update": "Güncelle",
   "View": "Görüntüle",
   "From github.com/ip-rez/Rism, verified before installing": "github.com/ip-rez/Rism kaynağından, yüklemeden önce doğrulanır",
-  "Install": "Yükle"
+  "Install": "Yükle",
+  "The first Rism beta": "İlk Rism beta sürümü",
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Rism'in kendi çizgisi burada başlıyor: uygulama içi güncellemeler, torrent ve magnet bağlantıları, HLS akışlarının gömülü altyazılı tek bir oynatılabilir dosya olarak kaydedilmesi ve indirme başına 32 bağlantı."
 }

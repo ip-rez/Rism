@@ -125,7 +125,6 @@ jobs:
       - name: Build release APKs (arm64-v8a, armeabi-v7a, x86_64)
         env:
           CARGO_INCREMENTAL: 0
-          TAURI_ANDROID_PROJECT_NAME: rism
           # RustPlugin.kt creates one Gradle product flavor per entry (default: arm64 only).
           # Tauri passes the same lists as -P properties; set them too so the flavors exist
           # whichever way the plugin looks first (this job's own proven pattern).
@@ -178,23 +177,27 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_DIR: ${{ runner.temp }}/release
-          TAG: v1.3.4-android.${{ github.run_number }}
+          TAG: v0.1.0-beta.${{ github.run_number }}
           COMMIT_SHA: ${{ github.sha }}
           RUN_NUM: ${{ github.run_number }}
+          VERSION_DISPLAY: 0.1-beta
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           mkdir -p "$RELEASE_DIR"
-          # Each verified APK is copied under a name that carries its ABI; sizes go into
-          # the release notes (`abi<TAB>MB` per line). apks.tsv is written in app/.
+          # Each verified APK is copied under the name the in-app updater parses:
+          # `Rism-<version>-<abi>.apk` (Rism-0.1-beta-arm64-v8a.apk for this beta line).
+          # Sizes go into the release notes (`abi<TAB>MB` per line). apks.tsv is written in app/.
+          VERSION_DISPLAY="0.1-beta"
           : > "$RELEASE_DIR/sizes.tsv"
           while IFS=$'\t' read -r abi bytes path; do
-            cp "$path" "$RELEASE_DIR/Rism-${TAG}-${abi}-release.apk"
+            cp "$path" "$RELEASE_DIR/Rism-${VERSION_DISPLAY}-${abi}.apk"
             awk -v a="$abi" -v b="$bytes" 'BEGIN { printf "%s\t%.2f\n", a, b/1048576 }' >> "$RELEASE_DIR/sizes.tsv"
           done < apks.tsv
           ls -lh "$RELEASE_DIR"/*.apk
           python3 - << 'PY'
           import os, pathlib, subprocess
           tag = os.environ["TAG"]
+          version_display = os.environ["VERSION_DISPLAY"]
           short = os.environ["COMMIT_SHA"][:7]
           msg = subprocess.check_output(["git", "log", "-1", "--pretty=%s"], text=True).strip()
           run_num = os.environ["RUN_NUM"]
@@ -203,8 +206,9 @@ jobs:
           sizes = [l.split("\t") for l in pathlib.Path(os.environ["RELEASE_DIR"], "sizes.tsv").read_text().splitlines() if l]
           size_lines = "\n".join(f"- **{abi}**: **{mb} MB**" for abi, mb in sizes)
           notes = (
-              f"## Rism for Android ({tag})\n\n"
+              f"## Rism {VERSION_DISPLAY} ({tag})\n\n"
               f"Automated signed release APKs built from {bt}{short}{bt} on {bt}android-port{bt}.\n\n"
+              f"- **Version**: {version_display}\n"
               f"- **Commit**: {msg} ({bt}{short}{bt})\n"
               f"- **Package ID**: {bt}app.rism.manager{bt}\n"
               f"- **APKs** (one per ABI, stripped Thin LTO + R8 minified, each under the 50 MB target):\n\n"

@@ -118,8 +118,8 @@ def main() -> int:
         run = str(publish.get("run", ""))
         if "apks.tsv" not in run:
             failures.append("release step does not read the verified APK list (apks.tsv)")
-        if "Rism-${TAG}-${abi}-release.apk" not in run:
-            failures.append("release asset names do not include the ABI")
+        if "Rism-${VERSION_DISPLAY}-${abi}.apk" not in run:
+            failures.append("release asset names do not include the ABI (Rism-<version>-<abi>.apk)")
         # The artifact upload must carry the APK paths the verify step emitted, and fail
         # loudly when one is missing.
         upload = find_step(build, "actions/upload-artifact")

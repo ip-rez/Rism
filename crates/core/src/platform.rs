@@ -108,7 +108,7 @@ pub fn schedule_wake(unix_secs: i64) -> PResult<()> {
 #[cfg(target_os = "android")]
 mod imp {
     use super::*;
-    // Android port (A4 in ANDROID_PORT.md): system power actions are not
+    // Android port: system power actions are not
     // available; keep the API surface so callers compile unchanged.
     pub fn power(_action: PowerAction) -> PResult<()> {
         Err(PlatformError::Failed("not available on Android yet".into()))

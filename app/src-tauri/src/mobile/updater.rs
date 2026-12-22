@@ -50,14 +50,11 @@ impl UpdaterState {
 fn device(app: &AppHandle) -> Option<(Abi, String)> {
     let info = crate::mobile::commands::android_updater_info()?;
     let abi = Abi::from_android(info.abi.as_str())?;
-    // The tag of the release a build came from (`1.3.4-android.87`): the version name, and
-    // the build number when the name is the plain version.
-    let current = if info.version_name.contains("-android.") {
-        info.version_name
-    } else {
-        format!("{}-android.{}", info.version_name, info.version_code)
-    };
-    Some((abi, current))
+    // The version name as the build carries it (`0.1-beta`, or a legacy `1.3.4-android.87`
+    // on an install that has not yet moved to the beta line). It is passed through
+    // unchanged: the beta line's build number lives in `versionCode` (a separate monotonic
+    // counter), not in the name, and the version comparison understands both shapes.
+    Some((abi, info.version_name))
 }
 
 /// Where the last check's answer is kept, so a day's automatic checks cost one API request.

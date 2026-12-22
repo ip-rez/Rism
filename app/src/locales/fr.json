@@ -1382,10 +1382,6 @@
   "This download folder is read-only on Android. Choose a writable folder in Settings.": "This download folder is read-only on Android. Choose a writable folder in Settings.",
   "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.": "Storage permission is needed to save downloads in this folder. Grant access or choose the app folder in Settings.",
   "APK": "APK",
-  "Rism could not start": "Impossible de démarrer Rism",
-  "About Rism": "À propos de Rism",
-  "Rism follows your system's language unless you pick one here": "Rism suit la langue du système, sauf si vous en choisissez une ici",
-  "When downloads finish or fail while Rism is in the background": "Quand des téléchargements se terminent ou échouent alors que Rism est en arrière-plan",
   "Nothing downloading — open Rism": "Aucun téléchargement en cours — ouvrir Rism",
   "Allow": "Autoriser",
   "Not now": "Pas maintenant",
@@ -1412,7 +1408,6 @@
   "Couldn't update": "Impossible de mettre à jour",
   "Downloading update": "Téléchargement de la mise à jour",
   "Ready to install": "Prêt à installer",
-  "Rism is up to date": "Rism est à jour",
   "Update available": "Mise à jour disponible",
   "Verifying…": "Vérification…",
   "You're on the latest version": "Vous avez la dernière version",
@@ -1440,5 +1435,7 @@
   "Update": "Mettre à jour",
   "View": "Voir",
   "From github.com/ip-rez/Rism, verified before installing": "Depuis github.com/ip-rez/Rism, vérifié avant installation",
-  "Install": "Installer"
+  "Install": "Installer",
+  "The first Rism beta": "La première bêta de Rism",
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "La propre ligne de Rism commence ici : mises à jour dans l'application, liens torrent et magnet, flux HLS enregistrés comme un seul fichier lisible avec sous-titres intégrés, et 32 connexions par téléchargement."
 }

@@ -3,7 +3,7 @@
 import { inTauri } from "./api";
 
 /** Rism on GitHub. */
-export const REPO_URL = "https://github.com/FortoGraphy/rism-download-manager";
+export const REPO_URL = "https://github.com/ip-rez/Rism";
 
 export async function openUrl(url: string) {
   if (inTauri) {

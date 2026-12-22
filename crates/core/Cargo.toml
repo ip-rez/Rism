@@ -2,7 +2,7 @@
 name = "rism-core"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
 rust-version.workspace = true
 description = "Rism application core: download manager, storage, queues, scheduler, browser IPC, video and site grabber."
 
@@ -39,7 +39,7 @@ flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 crc32fast = "1.5"
 # BitTorrent engine (roadmap 3/3): librqbit with `rust-tls` builds for Android (no OpenSSL;
 # obstacle B7 is gone), so this is unconditional.
-rism-torrent = { path = "../rism-torrent" }
+rism-torrent = { path = "../torrent" }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 # Clipboard monitor backend; Android has no arboard support (desktop-only feature A5).
@@ -55,4 +55,4 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 
 [dev-dependencies]
 tempfile = { workspace = true }
-rism-testserver = { path = "../rism-testserver" }
+rism-testserver = { path = "../testserver" }

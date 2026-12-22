@@ -2,7 +2,7 @@
 name = "rism-video"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
 rust-version.workspace = true
 description = "Rism video backend: managed yt-dlp / ffmpeg / deno, probing, quality choices, download planning and ffmpeg post-processing."
 
