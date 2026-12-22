@@ -1395,7 +1395,6 @@
   "Update download": "Λήψη ενημέρωσης",
   "You can keep using Rism; it continues in the background.": "Μπορείτε να συνεχίσετε να χρησιμοποιείτε το Rism· συνεχίζεται στο παρασκήνιο.",
   "Verified: it is Rism, signed by Rism. Android will ask you to confirm.": "Επαληθεύτηκε: είναι το Rism με υπογραφή Rism. Το Android θα ζητήσει επιβεβαίωση.",
-  "Installing… Rism will restart.": "Εγκατάσταση… Το Rism θα επανεκκινήθεί.",
   "Retry, or get the APK from the releases page.": "Δοκιμάστε ξανά ή κατεβάστε το APK από τη σελίδα εκδόσεων.",
   "Open releases page": "Άνοιγμα σελίδας εκδόσεων",
   "You seem to be offline. Check your connection and try again.": "Φαίνεται ότι είστε εκτός σύνδεσης. Ελέγξτε τη σύνδεση και δοκιμάστε ξανά.",
@@ -1413,5 +1412,14 @@
   "From github.com/ip-rez/Rism, verified before installing": "Από το github.com/ip-rez/Rism, επαληθεύεται πριν την εγκατάσταση",
   "Install": "Εγκατάσταση",
   "The first Rism beta": "Το πρώτο beta του Rism",
-  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Εδώ ξεκινά η δική της γραμμή του Rism: ενημερώσεις μέσα στην εφαρμογή, σύνδεσμοι torrent και magnet, αποθήκευση ροών HLS ως ένα αρχείο αναπαραγωγής με ενσωματωμένους υπότιτλους και 32 συνδέσεις ανά λήψη."
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Εδώ ξεκινά η δική της γραμμή του Rism: ενημερώσεις μέσα στην εφαρμογή, σύνδεσμοι torrent και magnet, αποθήκευση ροών HLS ως ένα αρχείο αναπαραγωγής με ενσωματωμένους υπότιτλους και 32 συνδέσεις ανά λήψη.",
+  "Android has no app that can install this update. Get the APK from the releases page.": "Το Android δεν έχει εφαρμογή που να μπορεί να εγκαταστήσει αυτή την ενημέρωση. Κατεβάστε το APK από τη σελίδα εκδόσεων.",
+  "The downloaded update is gone. Download it again.": "Η ληφθείσα ενημέρωση δεν υπάρχει πια. Κατεβάστε την ξανά.",
+  "The update wasn't installed. Tap Install to try again.": "Η ενημέρωση δεν εγκαταστάθηκε. Πατήστε «Εγκατάσταση» για να δοκιμάσετε ξανά.",
+  "The install didn't finish in time. Tap Install to try again.": "Η εγκατάσταση δεν ολοκληρώθηκε έγκαιρα. Πατήστε «Εγκατάσταση» για να δοκιμάσετε ξανά.",
+  "Opening the Android installer…": "Άνοιγμα του εγκαταστάτη του Android…",
+  "Confirm the install": "Επιβεβαιώστε την εγκατάσταση",
+  "Android is asking you to install Rism. Rism restarts when it's done.": "Το Android σας ζητά να εγκαταστήσετε το Rism. Το Rism θα επανεκκινηθεί όταν τελειώσει.",
+  "I cancelled it": "Το ακύρωσα",
+  "Update steps": "Βήματα ενημέρωσης"
 }

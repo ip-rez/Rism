@@ -1395,7 +1395,6 @@
   "Update download": "Update-Download",
   "You can keep using Rism; it continues in the background.": "Du kannst Rism weiter nutzen; es läuft im Hintergrund weiter.",
   "Verified: it is Rism, signed by Rism. Android will ask you to confirm.": "Geprüft: Es ist Rism, von Rism signiert. Android fragt nach deiner Bestätigung.",
-  "Installing… Rism will restart.": "Wird installiert… Rism startet neu.",
   "Retry, or get the APK from the releases page.": "Erneut versuchen oder das APK von der Releases-Seite laden.",
   "Open releases page": "Releases-Seite öffnen",
   "You seem to be offline. Check your connection and try again.": "Du scheinst offline zu sein. Prüfe die Verbindung und versuch es erneut.",
@@ -1413,5 +1412,14 @@
   "From github.com/ip-rez/Rism, verified before installing": "Von github.com/ip-rez/Rism, vor der Installation geprüft",
   "Install": "Installieren",
   "The first Rism beta": "Die erste Rism-Beta",
-  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Hier beginnt Risms eigene Linie: Updates in der App, Torrent- und Magnet-Links, HLS-Streams als eine abspielbare Datei mit eingebetteten Untertiteln und 32 Verbindungen pro Download."
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Hier beginnt Risms eigene Linie: Updates in der App, Torrent- und Magnet-Links, HLS-Streams als eine abspielbare Datei mit eingebetteten Untertiteln und 32 Verbindungen pro Download.",
+  "Android has no app that can install this update. Get the APK from the releases page.": "Android hat keine App, die dieses Update installieren kann. Lade das APK von der Releases-Seite.",
+  "The downloaded update is gone. Download it again.": "Das geladene Update ist nicht mehr da. Lade es erneut.",
+  "The update wasn't installed. Tap Install to try again.": "Das Update wurde nicht installiert. Tippe auf Installieren, um es erneut zu versuchen.",
+  "The install didn't finish in time. Tap Install to try again.": "Die Installation wurde nicht rechtzeitig fertig. Tippe auf Installieren, um es erneut zu versuchen.",
+  "Opening the Android installer…": "Der Android-Installer wird geöffnet…",
+  "Confirm the install": "Installation bestätigen",
+  "Android is asking you to install Rism. Rism restarts when it's done.": "Android bittet dich, Rism zu installieren. Danach startet Rism neu.",
+  "I cancelled it": "Ich habe abgebrochen",
+  "Update steps": "Update-Schritte"
 }

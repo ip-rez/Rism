@@ -43,6 +43,7 @@ import androidx.webkit.WebViewFeature
 import java.io.File
 import java.io.FileInputStream
 import java.lang.ref.WeakReference
+import android.os.SystemClock
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -84,6 +85,14 @@ class MainActivity : TauriActivity() {
     @Volatile private var pendingFolderLatch: CountDownLatch? = null
     @Volatile private var pendingFolderResult: String = ""
     private const val PERM_REQ_CODE = 9104
+    /** The updater's last install attempt: when it was launched and which version was running,
+     *  so `installOutcome` can tell "replaced" from "cancelled". */
+    @Volatile private var installStartedAt: Long = 0L
+    @Volatile private var installStartedVersionCode: Long = -1L
+    /** True from launching the installer (or the install-permission screen) until `onResume`. */
+    @Volatile private var installAway: Boolean = false
+    /** Counted down by `onResume`: the install-permission request waits on it for the user. */
+    @Volatile private var pendingInstallPermLatch: CountDownLatch? = null
 
     private fun isWritable(dir: File): Boolean {
       return try {
@@ -463,6 +472,74 @@ class MainActivity : TauriActivity() {
       return true
     }
 
+    /**
+     * Launches the system installer for the verified update APK. Returns "ok" (the dialog is
+     * up), "needs_install_permission", "no_app" or "error". It does NOT say whether the install
+     * happened: that is a system dialog the user may cancel, and only [installOutcome] can
+     * answer it once the app is back in the foreground.
+     */
+    @JvmStatic
+    fun installApk(path: String): String {
+      val act = activityRef?.get() ?: return "error"
+      val result = arrayOf("error")
+      val done = CountDownLatch(1)
+      // startActivity must run on the main thread; the bridge calls this from a worker.
+      act.runOnUiThread {
+        try {
+          result[0] = launchInstaller(act, path)
+        } catch (t: Throwable) {
+          recordCrashLog(act, TAG_RISM, "installApk launch failed for $path", t)
+          result[0] = "error"
+        } finally {
+          done.countDown()
+        }
+      }
+      done.await(10, TimeUnit.SECONDS)
+      return result[0]
+    }
+
+    private fun launchInstaller(act: MainActivity, path: String): String {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !act.packageManager.canRequestPackageInstalls()) {
+        return "needs_install_permission"
+      }
+      val targetUri = uriForOpenFile(act, path, "application/vnd.android.package-archive") ?: return "not_found"
+      val installIntent = buildInstallIntent(targetUri)
+      if (!narrowToHandler(act, installIntent)) return "no_app"
+      // Remember what is running now: a different version code after this means "installed".
+      installStartedVersionCode = try {
+        val pkg = act.packageManager.getPackageInfo(act.packageName, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkg.longVersionCode else @Suppress("DEPRECATION") pkg.versionCode.toLong()
+      } catch (_: Throwable) { -1L }
+      installStartedAt = SystemClock.elapsedRealtime()
+      installAway = true
+      act.startActivity(installIntent)
+      return "ok"
+    }
+
+    /**
+     * What became of the install the updater launched, from the device's own state:
+     * "installed" (the running version changed: the app is being replaced), "needs_permission",
+     * "pending" (the user is still away in the installer), or "not_installed" (cancelled/refused).
+     */
+    @JvmStatic
+    fun installOutcome(): String {
+      val ctx = activityRef?.get()?.applicationContext ?: appContextRef?.get() ?: return "not_installed"
+      return try {
+        val now = try {
+          val pkg = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkg.longVersionCode else @Suppress("DEPRECATION") pkg.versionCode.toLong()
+        } catch (_: Throwable) { -1L }
+        if (installStartedVersionCode >= 0 && now != installStartedVersionCode) return "installed"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.packageManager.canRequestPackageInstalls()) {
+          return "needs_permission"
+        }
+        if (installAway) "pending" else "not_installed"
+      } catch (t: Throwable) {
+        recordCrashLog(ctx, TAG_RISM, "installOutcome failed safely", t)
+        "not_installed"
+      }
+    }
+
     @JvmStatic
     fun openFolder(path: String): String {
       val act = activityRef?.get() ?: return "error"
@@ -683,6 +760,10 @@ class MainActivity : TauriActivity() {
           }
           "installPackages" -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !act.packageManager.canRequestPackageInstalls()) {
+              // The Settings screen opens; the user decides there and comes back. Until then the
+              // answer is NOT "granted" (it used to be, and the installer was asked at once).
+              pendingInstallPermLatch = CountDownLatch(1)
+              installAway = true
               try {
                 val intent = Intent(
                   Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -691,6 +772,7 @@ class MainActivity : TauriActivity() {
                 act.startActivity(intent)
               } catch (t: Throwable) {
                 recordCrashLog(act, TAG_RISM, "Failed to open unknown sources settings", t)
+                pendingInstallPermLatch?.countDown()
               }
             } else {
               pendingPermResult = true
@@ -709,6 +791,16 @@ class MainActivity : TauriActivity() {
       if (isRuntimeDialog) {
         pendingPermLatch?.await(15, TimeUnit.SECONDS)
         return pendingPermResult
+      }
+      if (perm == "installPackages") {
+        // Wait for the user's return from Settings (bounded), then report what is really granted.
+        // Never on the main thread (the bridge calls this from a worker): waiting there is an ANR.
+        if (pendingInstallPermLatch != null && Looper.myLooper() != Looper.getMainLooper()) {
+          pendingInstallPermLatch?.await(90, TimeUnit.SECONDS)
+        }
+        pendingInstallPermLatch = null
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+          act.packageManager.canRequestPackageInstalls()
       }
       return true
     }
@@ -1205,6 +1297,10 @@ class MainActivity : TauriActivity() {
 
   override fun onResume() {
     super.onResume()
+    // Back from the system installer or the "install unknown apps" screen: the updater's
+    // outcome and its permission request are settled now, not before.
+    installAway = false
+    pendingInstallPermLatch?.countDown()
     try {
       applySystemBarAppearance()
     } catch (t: Throwable) {

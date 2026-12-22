@@ -287,6 +287,8 @@ export const api = {
   checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
   /** Downloads, installs and restarts into the update (progress: `update-progress` events). */
   installUpdate: () => invoke<void>("install_update"),
+  /** What became of the launched install, read when the app is back in the foreground. */
+  installUpdateStatus: () => invoke<"installed" | "needs_permission" | "pending" | "not_installed">("install_update_status"),
   /** Android: downloads the update the last check found (progress: `update-progress`), and
    * verifies it is this app signed alike. Returns the APK's path once it is ready. */
   downloadUpdate: () => invoke<string>("download_update"),

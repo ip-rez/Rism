@@ -81,6 +81,89 @@ describe("Torrent/stream commands keep the UI thread free", () => {
   });
 });
 
+describe("No nested runtime anywhere in the mobile shell (the updater's stuck-Install bug)", () => {
+  // `block_on` inside anything that itself runs on the async runtime panics with "Cannot start a
+  // runtime from within a runtime". The updater's `install_update` used to reach such a helper:
+  // the command's task died, Tauri never answered the invoke, the sheet hung on "Installing…",
+  // and the Android installer was never even asked. The old guard only scanned eight torrent
+  // commands by name; this one scans EVERY `async fn` in the shell, by shape, so a new command
+  // cannot slip past it the way the updater did.
+  const shellSources = [
+    ["commands.rs", commands],
+    ["updater.rs", read("../../src-tauri/src/mobile/updater.rs")],
+  ] as const;
+
+  /** Every `async fn` body in `src`, as [start, end) ranges (brace-matched, string-blind). */
+  const asyncBodies = (src: string) => {
+    const out: Array<[number, number, string]> = [];
+    const re = /async fn [a-zA-Z0-9_]+/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(src))) {
+      const open = src.indexOf("{", src.indexOf(")", m.index));
+      if (open < 0) continue;
+      let depth = 0;
+      let end = open;
+      for (let i = open; i < src.length; i++) {
+        const c = src[i];
+        if (c === "{") depth++;
+        else if (c === "}") {
+          depth--;
+          if (depth === 0) {
+            end = i + 1;
+            break;
+          }
+        }
+      }
+      out.push([open, end, m[0]]);
+    }
+    return out;
+  };
+
+  it("no `block_on(` inside any async fn body in the mobile shell", () => {
+    for (const [file, src] of shellSources) {
+      // The one legitimate `block_on` is the synchronous startup (`run_shell`, not async).
+      const bodies = asyncBodies(src);
+      expect(bodies.length, `${file}: async fns found by the scanner`).toBeGreaterThan(0);
+      for (const [a, b, name] of bodies) {
+        const body = src.slice(a, b);
+        // Strip nested `fn` items that are themselves not async (closures / helpers are fine
+        // only if they are not awaited from this body; a bare `block_on` is never fine here).
+        expect(body, `${file}: ${name}`).not.toMatch(/\bblock_on\(/);
+      }
+    }
+  });
+
+  it("the shell's only block_on is the synchronous startup, before any async command exists", () => {
+    // `run_shell` is a plain fn: its `block_on(Core::start(..))` runs once on the main thread.
+    const starts = shell.match(/\bblock_on\(/g) ?? [];
+    expect(starts.length).toBe(1);
+    const at = shell.indexOf("block_on(");
+    expect(shell.slice(0, at)).toMatch(/pub fn run_shell\(\)/);
+    expect(shell.slice(0, at)).not.toMatch(/async fn /);
+  });
+
+  it("the updater's install path is async end to end: no sync bridge helper, the JNI call is awaited", () => {
+    const updater = shellSources[1][1];
+    const at = updater.indexOf("pub async fn install(");
+    expect(at).toBeGreaterThan(0);
+    const body = updater.slice(at, updater.indexOf("\n}", at));
+    // The APK is not taken before the installer answered (a cancelled install must find it).
+    expect(body).toMatch(/\.clone\(\)\s*\.ok_or\("nothing_to_install"\)\?/);
+    expect(body).not.toMatch(/\n\s*let Some\(path\) = ready else/);
+    // The bridge call is an async helper and is awaited; no sync `android_open_file`.
+    expect(body).toMatch(/android_install_apk\(&path\)\.await/);
+    expect(body).not.toMatch(/android_open_file/);
+    // That helper, in commands.rs, runs JNI inside spawn_blocking and awaits it.
+    const h = commands.indexOf("pub(crate) async fn android_install_apk(");
+    expect(h).toBeGreaterThan(0);
+    const helper = commands.slice(h, commands.indexOf("\n}\n", h));
+    expect(helper).toMatch(/spawn_blocking\(move \|\| android_jni::install_apk/);
+    expect(helper).toMatch(/\.await/);
+    // And the sync helper that panicked is gone for good.
+    expect(commands).not.toMatch(/fn android_open_file\(/);
+  });
+});
+
 describe("Progress and memory stay bounded", () => {
   it("the forwarder throttles service/notification updates to the WebView (850 ms)", () => {
     expect(shell).toMatch(/from_millis\(850\)/);
@@ -104,5 +187,45 @@ describe("Progress and memory stay bounded", () => {
     const sheet = read("./ItemDetailsSheet.tsx");
     expect(sheet).toMatch(/const PEER_PAGE = 8;/);
     expect(sheet).toMatch(/showAll \? peers : peers\.slice\(0, PEER_PAGE\)/);
+  });
+});
+
+describe("The updater's installer on the device (Kotlin bridge)", () => {
+  // The bridge must tell the truth about an install: the system dialog can be cancelled, the
+  // permission can be missing, or the app can be replaced. The old code launched it and
+  // returned "ok" for ever after, so the sheet had no way back.
+  const kt = read("../../src-tauri/gen/android/app/src/main/java/app/rism/manager/MainActivity.kt");
+
+  it("installApk launches the real installer and remembers when, so the outcome can be read", () => {
+    const body = kt.slice(kt.indexOf("fun installApk("), kt.indexOf("fun openFolder("));
+    expect(body).toContain("canRequestPackageInstalls()");
+    expect(body).toContain('"needs_install_permission"');
+    expect(body).toContain("narrowToHandler(");
+    expect(body).toContain('"no_app"');
+    expect(body).toMatch(/installStartedAt\s*=/);
+    expect(body).toMatch(/installStartedVersionCode\s*=/);
+    // The launch itself runs on the main thread: startActivity from a worker can be refused.
+    expect(body).toMatch(/runOnUiThread|mainHandler\.post/);
+  });
+
+  it("installOutcome answers installed / needs_permission / pending / not_installed from the device's own state", () => {
+    const body = kt.slice(kt.indexOf("fun installOutcome("), kt.indexOf("fun openFolder("));
+    for (const s of ['"installed"', '"needs_permission"', '"pending"', '"not_installed"']) expect(body).toContain(s);
+    expect(body).toContain("longVersionCode");
+    expect(body).toContain("canRequestPackageInstalls()");
+  });
+
+  it("onResume marks the return from the installer or the permission screen", () => {
+    const body = kt.slice(kt.indexOf("override fun onResume("), kt.indexOf("override fun onWindowFocusChanged("));
+    expect(body).toMatch(/installAway\s*=\s*false/);
+  });
+
+  it("the install-permission request waits for the user to come back, then reports the real grant", () => {
+    const body = kt.slice(kt.indexOf('"installPackages" -> {'), kt.indexOf('"installPackages" -> {') + 900);
+    // It used to return true the moment the Settings screen was opened.
+    expect(body).toMatch(/awayLatch|pendingInstallPermLatch/);
+    expect(body).toMatch(/canRequestPackageInstalls\(\)/);
+    const perm = kt.slice(kt.indexOf("fun requestPermission("), kt.indexOf("fun pickDownloadFolder("));
+    expect(perm).toMatch(/await\(/);
   });
 });

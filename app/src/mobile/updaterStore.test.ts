@@ -200,6 +200,84 @@ describe("updater state machine", () => {
     expect(androidVersionNewer("0.3-beta", "0.2-beta")).toBe(true);
   });
 
+  it("a later answer with empty notes never erases the release notes already shown (the GitHub 304 path)", () => {
+    // The phone bug: the first check (HTTP 200) carries the notes; every later check answers
+    // 304 from the ETag cache and, before the fix, came back with `notes: ""`. The sheet then said
+    // "No notes for this release" for a release that has a full body.
+    const full = reduceUpdater(initialUpdater(), { type: "update_available", info: INFO });
+    expect(full.info?.notes).toContain("HLS: one file");
+    const thin = { ...INFO, notes: "", publishedAt: null };
+    const after = reduceUpdater(full, { type: "update_available", info: thin });
+    expect(after.step).toBe("available");
+    expect(after.info?.notes).toContain("HLS: one file");
+    expect(after.info?.publishedAt).toBe(INFO.publishedAt);
+  });
+
+  it("release notes that really are empty stay empty: an empty body is not invented", () => {
+    const empty = { ...INFO, version: "1.3.4-android.89", notes: "", publishedAt: null };
+    const s = reduceUpdater(initialUpdater(), { type: "update_available", info: empty });
+    expect(s.step).toBe("available");
+    expect(s.info?.notes).toBe("");
+  });
+
+  it("Install opens the system installer and WAITS for it: the APK stays ready, nothing is reset yet", () => {
+    // The phone bug: the invoke that launched the installer panicked, so the promise never
+    // settled and the sheet sat on "Installing…" with no button. And the old code dispatched
+    // `installed` the moment the launcher was called, which would have thrown the update away
+    // while the system dialog was still open.
+    let s = reduceUpdater(initialUpdater(), { type: "update_available", info: INFO });
+    s = reduceUpdater(s, { type: "download" });
+    s = reduceUpdater(s, { type: "downloaded", path: "/cache/rism-0.2-beta.apk" });
+    s = reduceUpdater(s, { type: "install" });
+    expect(s.step).toBe("installing");
+    expect(s.readyPath).toBe("/cache/rism-0.2-beta.apk");
+    // The installer is up: the user has not answered yet.
+    s = reduceUpdater(s, { type: "installer_open" });
+    expect(s.step).toBe("awaiting");
+    expect(s.readyPath, "the APK is still ready: the user may cancel the dialog").toBe("/cache/rism-0.2-beta.apk");
+    // The user cancelled the system dialog: back to Ready, with a way forward, never a dead end.
+    const back = reduceUpdater(s, { type: "install_result", outcome: "not_installed" });
+    expect(back.step).toBe("ready");
+    expect(back.readyPath).toBe("/cache/rism-0.2-beta.apk");
+    expect(back.installNote).toBe("cancelled");
+    expect(back.open, "the sheet stays open so the note is seen").toBe(true);
+  });
+
+  it("leaving the installer too long is not a dead end: it settles back to Ready", () => {
+    let s = reduceUpdater(initialUpdater(), { type: "update_available", info: INFO });
+    s = reduceUpdater(s, { type: "download" });
+    s = reduceUpdater(s, { type: "downloaded", path: "/cache/rism-0.2-beta.apk" });
+    s = reduceUpdater(s, { type: "install" });
+    s = reduceUpdater(s, { type: "installer_open" });
+    const t = reduceUpdater(s, { type: "install_timeout" });
+    expect(t.step).toBe("ready");
+    expect(t.installNote).toBe("timeout");
+  });
+
+  it("a failed launch of the installer says so and keeps the APK ready for a retry", () => {
+    let s = reduceUpdater(initialUpdater(), { type: "update_available", info: INFO });
+    s = reduceUpdater(s, { type: "download" });
+    s = reduceUpdater(s, { type: "downloaded", path: "/cache/rism-0.2-beta.apk" });
+    s = reduceUpdater(s, { type: "install" });
+    s = reduceUpdater(s, { type: "install_failed", reason: "no_app" });
+    expect(s.step).toBe("ready");
+    expect(s.readyPath).toBe("/cache/rism-0.2-beta.apk");
+    expect(s.installNote).toBe("no_app");
+  });
+
+  it("a verified install resets cleanly; a cancelled one keeps the release notes", () => {
+    let s = reduceUpdater(initialUpdater(), { type: "update_available", info: INFO });
+    s = reduceUpdater(s, { type: "download" });
+    s = reduceUpdater(s, { type: "downloaded", path: "/cache/rism-0.2-beta.apk" });
+    s = reduceUpdater(s, { type: "install" });
+    s = reduceUpdater(s, { type: "installer_open" });
+    const done = reduceUpdater(s, { type: "install_result", outcome: "installed" });
+    expect(done.step).toBe("idle");
+    expect(done.readyPath).toBeNull();
+    const cancelled = reduceUpdater(s, { type: "install_result", outcome: "not_installed" });
+    expect(cancelled.info?.notes).toContain("HLS: one file");
+  });
+
   it("'Later' survives the string round trip", () => {
     const saved = JSON.stringify({ version: "1.3.4-android.88" }) as unknown as typeof LATER_KEY;
     expect(typeof LATER_KEY).toBe("string");

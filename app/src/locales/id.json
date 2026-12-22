@@ -1370,7 +1370,6 @@
   "Update download": "Unduhan pembaruan",
   "You can keep using Rism; it continues in the background.": "Anda tetap bisa memakai Rism; unduhan berlanjut di latar belakang.",
   "Verified: it is Rism, signed by Rism. Android will ask you to confirm.": "Terverifikasi: ini Rism, ditandatangani Rism. Android akan meminta konfirmasi.",
-  "Installing… Rism will restart.": "Memasang… Rism akan dimulai ulang.",
   "Retry, or get the APK from the releases page.": "Coba lagi, atau ambil APK dari halaman rilis.",
   "Open releases page": "Buka halaman rilis",
   "You seem to be offline. Check your connection and try again.": "Sepertinya Anda offline. Periksa koneksi dan coba lagi.",
@@ -1388,5 +1387,14 @@
   "From github.com/ip-rez/Rism, verified before installing": "Dari github.com/ip-rez/Rism, diverifikasi sebelum dipasang",
   "Install": "Pasang",
   "The first Rism beta": "Beta pertama Rism",
-  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Di sinilah lini milik Rism dimulai: pembaruan dalam aplikasi, tautan torrent dan magnet, stream HLS disimpan sebagai satu file yang bisa diputar dengan subtitle di dalamnya, dan 32 koneksi per unduhan."
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Di sinilah lini milik Rism dimulai: pembaruan dalam aplikasi, tautan torrent dan magnet, stream HLS disimpan sebagai satu file yang bisa diputar dengan subtitle di dalamnya, dan 32 koneksi per unduhan.",
+  "Android has no app that can install this update. Get the APK from the releases page.": "Android tidak punya aplikasi yang bisa memasang pembaruan ini. Unduh APK-nya dari halaman rilis.",
+  "The downloaded update is gone. Download it again.": "Pembaruan yang diunduh sudah tidak ada. Unduh lagi.",
+  "The update wasn't installed. Tap Install to try again.": "Pembaruan tidak terpasang. Ketuk Pasang untuk mencoba lagi.",
+  "The install didn't finish in time. Tap Install to try again.": "Pemasangan tidak selesai tepat waktu. Ketuk Pasang untuk mencoba lagi.",
+  "Opening the Android installer…": "Membuka penginstal Android…",
+  "Confirm the install": "Konfirmasi pemasangan",
+  "Android is asking you to install Rism. Rism restarts when it's done.": "Android meminta kamu memasang Rism. Rism akan dimulai ulang setelah selesai.",
+  "I cancelled it": "Saya membatalkannya",
+  "Update steps": "Langkah pembaruan"
 }

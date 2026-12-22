@@ -1445,7 +1445,6 @@
   "Update download": "Загрузка обновления",
   "You can keep using Rism; it continues in the background.": "Можно продолжать пользоваться Rism — загрузка идёт в фоне.",
   "Verified: it is Rism, signed by Rism. Android will ask you to confirm.": "Проверено: это Rism, подписанный Rism. Android попросит подтвердить.",
-  "Installing… Rism will restart.": "Установка… Rism перезапустится.",
   "Retry, or get the APK from the releases page.": "Повторите попытку или скачайте APK со страницы релизов.",
   "Open releases page": "Открыть страницу релизов",
   "You seem to be offline. Check your connection and try again.": "Похоже, вы не в сети. Проверьте подключение и повторите.",
@@ -1463,5 +1462,14 @@
   "From github.com/ip-rez/Rism, verified before installing": "С github.com/ip-rez/Rism, проверяется перед установкой",
   "Install": "Установить",
   "The first Rism beta": "Первая бета-версия Rism",
-  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Здесь начинается собственная линия Rism: обновления внутри приложения, ссылки torrent и magnet, сохранение HLS-потоков одним воспроизводимым файлом со встроенными субтитрами и 32 соединения на загрузку."
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "Здесь начинается собственная линия Rism: обновления внутри приложения, ссылки torrent и magnet, сохранение HLS-потоков одним воспроизводимым файлом со встроенными субтитрами и 32 соединения на загрузку.",
+  "Android has no app that can install this update. Get the APK from the releases page.": "В Android нет приложения, способного установить это обновление. Скачайте APK со страницы выпусков.",
+  "The downloaded update is gone. Download it again.": "Скачанное обновление исчезло. Скачайте его снова.",
+  "The update wasn't installed. Tap Install to try again.": "Обновление не установилось. Нажмите «Установить», чтобы попробовать снова.",
+  "The install didn't finish in time. Tap Install to try again.": "Установка не завершилась вовремя. Нажмите «Установить», чтобы попробовать снова.",
+  "Opening the Android installer…": "Открываем установщик Android…",
+  "Confirm the install": "Подтвердите установку",
+  "Android is asking you to install Rism. Rism restarts when it's done.": "Android просит установить Rism. Когда всё будет готово, Rism перезапустится.",
+  "I cancelled it": "Я отменил(а)",
+  "Update steps": "Шаги обновления"
 }

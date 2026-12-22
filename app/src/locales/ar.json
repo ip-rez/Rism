@@ -1495,7 +1495,6 @@
   "Update download": "تنزيل التحديث",
   "You can keep using Rism; it continues in the background.": "يمكنك مواصلة استخدام Rism؛ سيستمر التنزيل في الخلفية.",
   "Verified: it is Rism, signed by Rism. Android will ask you to confirm.": "تم التحقق: إنه Rism موقّع من Rism. سيطلب Android تأكيدك.",
-  "Installing… Rism will restart.": "جارٍ التثبيت… سيُعاد تشغيل Rism.",
   "Retry, or get the APK from the releases page.": "أعد المحاولة، أو احصل على APK من صفحة الإصدارات.",
   "Open releases page": "فتح صفحة الإصدارات",
   "You seem to be offline. Check your connection and try again.": "يبدو أنك غير متصل بالإنترنت. تحقق من اتصالك وأعد المحاولة.",
@@ -1513,5 +1512,14 @@
   "From github.com/ip-rez/Rism, verified before installing": "من github.com/ip-rez/Rism، يُفحص قبل التثبيت",
   "Install": "تثبيت",
   "The first Rism beta": "أول إصدار تجريبي من Rism",
-  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "يبدأ هنا خط Rism الخاص: تحديثات داخل التطبيق، روابط تورنت ومانجنت، حفظ بثوث HLS كملف واحد قابل للتشغيل مع الترجمة مدمجة، و32 اتصالًا لكل تنزيل."
+  "Rism's own line starts here: in-app updates, torrent and magnet links, HLS streams saved as one playable file with subtitles inside, and 32 connections per download.": "يبدأ هنا خط Rism الخاص: تحديثات داخل التطبيق، روابط تورنت ومانجنت، حفظ بثوث HLS كملف واحد قابل للتشغيل مع الترجمة مدمجة، و32 اتصالًا لكل تنزيل.",
+  "Android has no app that can install this update. Get the APK from the releases page.": "لا يوجد تطبيق في أندرويد يمكنه تثبيت هذا التحديث. نزّل ملف APK من صفحة الإصدارات.",
+  "The downloaded update is gone. Download it again.": "ملف التحديث الذي نُزّل لم يعد موجودًا. نزّله مرة أخرى.",
+  "The update wasn't installed. Tap Install to try again.": "لم يتم تثبيت التحديث. اضغط «تثبيت» للمحاولة مجددًا.",
+  "The install didn't finish in time. Tap Install to try again.": "لم يكتمل التثبيت في الوقت المتوقع. اضغط «تثبيت» للمحاولة مجددًا.",
+  "Opening the Android installer…": "جارٍ فتح مثبّت أندرويد…",
+  "Confirm the install": "أكّد التثبيت",
+  "Android is asking you to install Rism. Rism restarts when it's done.": "يطلب أندرويد منك تثبيت Rism. سيُعاد تشغيل Rism عند الانتهاء.",
+  "I cancelled it": "ألغيتُ التثبيت",
+  "Update steps": "خطوات التحديث"
 }

@@ -1100,6 +1100,12 @@ pub async fn install_update(app: AppHandle) -> CmdResult<()> {
     super::updater::install(app).await
 }
 
+/// What became of the launched install, read when the app returns to the foreground.
+#[tauri::command]
+pub async fn install_update_status(app: AppHandle) -> CmdResult<String> {
+    Ok(super::updater::install_status(app).await?.to_string())
+}
+
 /// Forgets the downloaded update and deletes its file.
 #[tauri::command]
 pub async fn discard_update(app: AppHandle) -> CmdResult<()> {
@@ -1388,22 +1394,34 @@ pub(crate) fn android_verify_apk(path: &str) -> Result<String, String> {
     }
 }
 
-/// Opens a file with the Android bridge; the status of `open_file`.
-pub(crate) fn android_open_file(path: &std::path::Path, mime: &str) -> String {
+/// Launches the system installer for the verified update APK (the updater only). The JNI
+/// call runs on a blocking worker and is awaited, like every other bridge call here.
+pub(crate) async fn android_install_apk(path: &std::path::Path) -> String {
     #[cfg(target_os = "android")]
     {
         let path = path.to_string_lossy().into_owned();
-        let mime = mime.to_string();
-        tauri::async_runtime::block_on(async move {
-            tauri::async_runtime::spawn_blocking(move || android_jni::open_file_with_mime(&path, &mime))
-                .await
-                .unwrap_or_else(|_| "error".to_string())
-        })
+        tauri::async_runtime::spawn_blocking(move || android_jni::install_apk(&path))
+            .await
+            .unwrap_or_else(|_| "error".to_string())
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = (path, mime);
-        "open_failed".to_string()
+        let _ = path;
+        "error".to_string()
+    }
+}
+
+/// What became of the last launched install, as the device sees it now.
+pub(crate) async fn android_install_outcome() -> &'static str {
+    #[cfg(target_os = "android")]
+    {
+        tauri::async_runtime::spawn_blocking(|| android_jni::install_outcome())
+            .await
+            .unwrap_or("not_installed")
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        "not_installed"
     }
 }
 
@@ -2108,11 +2126,6 @@ mod android_jni {
         .unwrap_or_else(|| "no_bridge".to_string())
     }
 
-    /// Opens `path` with `mime`; see `open_file` for the statuses.
-    pub fn open_file_with_mime(path: &str, mime: &str) -> String {
-        open_file(path, mime)
-    }
-
     pub fn is_direct_download_writable() -> bool {
         with_env(|env, ctx| {
             let cls = main_activity_class(env, ctx)?;
@@ -2126,6 +2139,18 @@ mod android_jni {
             call_static_string_with_strings(env, ctx, "publishToDownloads", &[staging_path, file_name, category, mime])
         })
         .unwrap_or_else(|| staging_path.to_string())
+    }
+
+    /// Launches the system installer for `path` and returns "ok", "needs_install_permission",
+    /// "no_app", "not_found" or "error". See `MainActivity.installApk`.
+    pub fn install_apk(path: &str) -> String {
+        with_env(|env, ctx| call_static_string_with_str(env, ctx, "installApk", "(Ljava/lang/String;)Ljava/lang.String;", path))
+            .unwrap_or_else(|| "error".to_string())
+    }
+
+    /// "installed", "needs_permission" or "not_installed", as `MainActivity.installOutcome` sees it.
+    pub fn install_outcome() -> String {
+        with_env(|env, ctx| call_static_string(env, ctx, "installOutcome")).unwrap_or_else(|| "not_installed".to_string())
     }
 
     pub fn open_file(path: &str, mime: &str) -> String {
