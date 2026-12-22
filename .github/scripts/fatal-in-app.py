@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Keeps the logcat lines that mean RISM crashed, and drops the test harness's own crashes.
 
-The soak greps the device log for fatal signatures. `uiautomator dump` (the harness, uid 2000)
+This script greps a device log for fatal signatures. `uiautomator dump` (the harness, uid 2000)
 can itself die with `FATAL EXCEPTION: UiAutomation` when a dump races an activity recreate, and
 that line matched the generic `FATAL EXCEPTION` (run #84: Rism was alive, checksum ok, in-app
 crash log empty). A generic signature now counts only on a line of Rism's own process; a line

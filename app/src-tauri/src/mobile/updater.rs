@@ -10,7 +10,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use prism_core::updater::{self, Abi, Cache, Check, Update};
-use prism_core::Core;
+use prism_core::manager::Core;
 
 use crate::mobile::commands::CmdResult;
 
@@ -39,7 +39,7 @@ pub struct UpdaterState {
 }
 
 impl UpdaterState {
-    fn state(app: &AppHandle) -> &'static Self {
+    fn state<'a>(app: &'a AppHandle) -> &'a UpdaterState {
         app.try_state::<UpdaterState>()
             .map(|s| s.inner())
             .expect("UpdaterState is managed at startup")

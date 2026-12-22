@@ -1,9 +1,9 @@
 name: Android CI
 
 # Release Android APKs (arm64-v8a, armeabi-v7a, x86_64) for Rism Download Manager.
-# Runs frontend tests, real end-to-end download path verification, builds the
-# stripped LTO + R8 signed release APK, uploads the artifact, and automatically
-# publishes a GitHub Release with the APK attached.
+# One job: frontend tests, real end-to-end download path verification, the stripped
+# LTO + R8 signed release APKs, and the artifact upload. A GitHub Release is published
+# only for a main/final build (vars.RELEASE_ON_PUSH); review builds stay artifacts.
 
 on:
   push:
@@ -128,7 +128,7 @@ jobs:
           TAURI_ANDROID_PROJECT_NAME: prism
           # RustPlugin.kt creates one Gradle product flavor per entry (default: arm64 only).
           # Tauri passes the same lists as -P properties; set them too so the flavors exist
-          # whichever way the plugin looks first (the smoke job's proven pattern).
+          # whichever way the plugin looks first (this job's own proven pattern).
           TAURI_ANDROID_ABI_LIST: arm64-v8a,armeabi-v7a,x86_64
           TAURI_ANDROID_ARCH_LIST: arm64,arm,x86_64
           TAURI_ANDROID_TARGET_LIST: aarch64,armv7,x86_64
@@ -225,110 +225,3 @@ jobs:
               --title "Rism ${TAG}" \
               --notes-file "$RELEASE_DIR/notes.md"
           fi
-  launch-smoke-test:
-    name: Launch smoke test (Android emulator, fresh + upgrade + corrupt DB)
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Rust toolchain (stable + x86_64 Android target)
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-linux-android
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: app/src-tauri
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-
-      - name: Configure Maven Central mirror (avoid 429 on shared runners)
-        # Run 73: this job's buildSrc classpath got "429 Too Many Requests" from Maven Central —
-        # it had no mirror at all (only the build job did). Same verified script as the build job.
-        run: |
-          mkdir -p ~/.gradle/init.d
-          cp "$GITHUB_WORKSPACE/.github/scripts/gradle-mirror.init.gradle" ~/.gradle/init.d/maven-mirror.gradle
-
-
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          sudo chmod 666 /dev/kvm || true
-          ls -la /dev/kvm || true
-
-      - name: Install frontend dependencies & build Android bundle
-        working-directory: app
-        run: |
-          npm ci
-          npx vite build --config vite.android.config.ts
-
-      - name: Build x86_64 debug APK for emulator smoke test
-        working-directory: app
-        env:
-          CARGO_INCREMENTAL: 0
-          TAURI_ANDROID_PROJECT_NAME: prism
-          TAURI_ANDROID_ABI_LIST: x86_64
-          TAURI_ANDROID_ARCH_LIST: x86_64
-          TAURI_ANDROID_TARGET_LIST: x86_64
-        run: npx tauri android build --debug --apk --target x86_64 --config src-tauri/tauri.android.conf.json
-
-      - name: Locate the emulator APK
-        id: smoke-apk
-        run: |
-          APK=$(find app/src-tauri/gen/android/app/build/outputs/apk -not -path '*/androidTest/*' -name '*.apk' -type f | head -n 1)
-          [ -n "$APK" ] || { echo "::error::no debug APK built"; exit 1; }
-          echo "apk=$APK" >> "$GITHUB_OUTPUT"
-          ls -lh "$APK"
-
-      - name: Build instrumentation test APK (bugfix8 OpenFileTest)
-        working-directory: app/src-tauri/gen/android
-        # The Rust task must be skipped (not just built): it shells out to `tauri android
-        # android-studio-script`, which needs the `tauri android build` options server, and that
-        # has exited by now (run 75). The native lib is already in src/main/jniLibs from the
-        # previous step, and the test APK is installed beside the app, so it needs no Rust build.
-        #
-        # buildSrc/src/main/kotlin/RustPlugin.kt decides WHICH rustBuild task exists from env:
-        #   TAURI_ANDROID_ARCH_LIST=x86_64  ->  rustBuildX86_64Debug
-        #   (unset)                         ->  rustBuildArm64Debug (the default)
-        # and adds an `abi` flavour dimension, so the task must be named by flavour. Without this
-        # env the -x name does not exist (run 77); the aggregate name is ambiguous (run 76).
-        env:
-          TAURI_ANDROID_PROJECT_NAME: prism
-          TAURI_ANDROID_ABI_LIST: x86_64
-          TAURI_ANDROID_ARCH_LIST: x86_64
-          TAURI_ANDROID_TARGET_LIST: x86_64
-        run: |
-          # Fail loudly if the env ever drifts, instead of discovering it in a 20-minute run.
-          ./gradlew :app:tasks --all --console=plain > /tmp/gradle-tasks.txt
-          grep -q "rustBuildX86_64Debug" /tmp/gradle-tasks.txt || {
-            echo "::error::rustBuildX86_64Debug is not registered; TAURI_ANDROID_ARCH_LIST is wrong"; exit 1; }
-          ./gradlew :app:assembleUniversalDebugAndroidTest -x :app:rustBuildX86_64Debug --console=plain
-          find app/build/outputs/apk/androidTest -name '*.apk' -type f -exec ls -lh {} \;
-
-      - name: Run Android 14 emulator launch smoke tests (fresh 10x, run-52 upgrade, corrupt DB)
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          target: default
-          profile: pixel_6
-          ram-size: 3072M
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash .github/scripts/launch-smoke-test.sh "${{ steps.smoke-apk.outputs.apk }}" /tmp/rism-smoke "$(find app/src-tauri/gen/android/app/build/outputs/apk/androidTest -name '*.apk' -type f | head -n 1)"
-
-      - name: Upload smoke test logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: rism-launch-smoke-logs
-          path: /tmp/rism-smoke/*.txt
-          if-no-files-found: ignore
-

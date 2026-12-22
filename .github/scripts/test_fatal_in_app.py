@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""fatal-in-app.py against the real device log of CI run #84, whose soak failed on the harness's
+"""fatal-in-app.py against a real device log fixture (the harness's
 own `uiautomator` crash while Rism stayed alive. The log is committed under
 .github/scripts/fixtures/ so this test needs no network. Run: python3 .github/scripts/test_fatal_in_app.py"""
 import importlib.util

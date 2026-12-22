@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Download soak test for Rism Android on a booted emulator (bugfix7).
 #
-# The launch smoke test proves the app opens. This proves it STAYS ALIVE through what killed it on
+# Launch proves the app opens. This script (a manual instrument, not in CI) proves it STAYS ALIVE through what killed it on
 # the owner's phone: a multi-minute real download, pause/resume cycles, backgrounding, screen off/on.
 #
 #   prism-testserver (host) <--- 10.0.2.2:PORT --- emulator: Rism downloads /file/soak.bin
