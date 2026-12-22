@@ -78,14 +78,17 @@ jobs:
         if: always()
         run: |
           set -uo pipefail
-          test -s spike/proof/proof.log || { echo "NO REPORT: the app never wrote proof.log"; exit 1; }
-          grep -q "python exit=0" spike/proof/proof.log || { echo "FAIL: python did not start"; exit 1; }
-          grep -q "yt-dlp version exit=0" spike/proof/proof.log || { echo "FAIL: yt-dlp did not start"; exit 1; }
-          YT=$(grep -c "^FILE yt\." spike/proof/proof.log || true)
-          IG=$(grep -c "^FILE ig[0-9]*\." spike/proof/proof.log || true)
-          echo "youtube files=$YT instagram files=$IG"
+          test -s spike/proof/proof.log || { echo "FAIL: the app never wrote proof.log"; exit 1; }
+          L=spike/proof/proof.log
+          grep -q "^python exit=0" $L || { echo "FAIL: python did not start"; exit 1; }
+          grep -q "^yt-dlp version exit=0" $L || { echo "FAIL: yt-dlp did not start"; exit 1; }
+          grep -q "^youtube -F exit=0" $L || { echo "FAIL: YouTube formats did not resolve (JS runtime / challenge)"; exit 1; }
+          YT=$(grep -cE "^FILE yt(video|audio)?\.[a-z0-9]+ [1-9][0-9]* bytes" $L || true)
+          IG=$(grep -cE "^FILE ig[0-9]*\.[a-z0-9]+ [1-9][0-9]* bytes" $L || true)
+          echo "youtube media files=$YT instagram media files=$IG"
+          grep -E "^(FILE|layout|extracted|CA bundle|==|youtube|instagram|python|yt-dlp)" $L
           [ "$YT" -ge 1 ] || { echo "FAIL: no real YouTube file"; exit 1; }
-          [ "$IG" -ge 1 ] || { echo "PARTIAL: no Instagram file (see stderr in proof.log)"; exit 2; }
+          [ "$IG" -ge 1 ] || { echo "PARTIAL: YouTube proven, no Instagram file (its reasons are in the log)"; exit 2; }
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
