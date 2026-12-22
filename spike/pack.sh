@@ -52,7 +52,7 @@ chmod 755 "$ROOT/usr/bin/yt-dlp" "$ROOT/usr/bin/qjs"
 
 # One archive, stored under jniLibs as a *.so (AGP keeps it uncompressed; the app extracts it).
 # Android's ZipEntry exposes no "external attributes", so a symlink cannot be recognised from
-# the zip itself: every symlink is written into usr/lib/.rism-links.txt as `name<TAB>target`
+# the zip itself: every symlink is written into usr/.rism-links.txt as `name<TAB>target`
 # and left out of the archive; the app recreates the links from that list.
 rm -f "$OUT/jniLibs/$JABI/librism_python.zip.so"
 python3 - "$ROOT" "$OUT/jniLibs/$JABI/librism_python.zip.so" <<'PY'
