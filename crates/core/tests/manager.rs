@@ -1047,14 +1047,14 @@ async fn stale_extension_reminder_follows_the_install_type() {
     assert_eq!(core.extension_install_type(), None);
     assert!(core.extension_outdated());
     // The app's own version is never outdated; what was seen last is kept across a restart.
-    core.handle(hello(rism_core::APP_VERSION, Some("development")))
+    core.handle(hello(rism_core::SEMVER, Some("development")))
         .await;
     assert!(!core.extension_outdated());
     core.shutdown().await;
     let core = core_in(tmp.path()).await;
     assert_eq!(
         core.extension_version().as_deref(),
-        Some(rism_core::APP_VERSION)
+        Some(rism_core::SEMVER)
     );
     assert_eq!(
         core.extension_install_type().as_deref(),
