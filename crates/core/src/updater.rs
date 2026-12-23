@@ -493,12 +493,16 @@ pub async fn download_allowed_from(
         return Err("the update's address is not one Rism downloads from".into());
     }
     use tokio::io::AsyncWriteExt;
-    let mut part = dest.as_os_str().to_os_string();
-    part.push(".part");
-    let part = std::path::PathBuf::from(part);
-    let mut resp = client
+    let part = part_path(dest);
+    // What a previous, interrupted attempt left: its bytes are resumed from, never repeated.
+    let already = tokio::fs::metadata(&part).await.map(|m| m.len()).unwrap_or(0);
+    let mut req = client
         .get(&update.asset.browser_download_url)
-        .header(reqwest::header::USER_AGENT, "Rism-Android-Updater")
+        .header(reqwest::header::USER_AGENT, "Rism-Android-Updater");
+    if already > 0 {
+        req = req.header(reqwest::header::RANGE, format!("bytes={already}-"));
+    }
+    let mut resp = req
         .send()
         .await
         .map_err(|e| format!("could not reach the update: {}", describe(&e)))?;
@@ -506,34 +510,54 @@ pub async fn download_allowed_from(
     if !trust(resp.url().as_str()) {
         return Err(format!("the update came from an unexpected address: {}", resp.url()));
     }
-    if !resp.status().is_success() {
+    // 206: the server kept our place and sends the rest. 200: it ignored the Range and sends
+    // everything, so the saved bytes are of no use and the file starts over — the one case
+    // where "from the beginning" is honest.
+    if !resp.status().is_success() && resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
         return Err(format!("the update could not be downloaded (HTTP {})", resp.status()));
+    }
+    let resumed = resp.status() == reqwest::StatusCode::PARTIAL_CONTENT && already > 0;
+    let mut downloaded: u64 = if resumed { already } else { 0 };
+    let mut hasher = Sha256::new();
+    if resumed {
+        // The checksum is over the whole file: hash what was saved before adding to it.
+        use tokio::io::AsyncReadExt;
+        let mut saved = tokio::fs::File::open(&part)
+            .await
+            .map_err(|e| format!("could not read the saved download: {e}"))?;
+        let mut buf = vec![0u8; 256 * 1024];
+        loop {
+            let n = saved
+                .read(&mut buf)
+                .await
+                .map_err(|e| format!("could not read the saved download: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+        }
     }
     // What the download must add up to: the size the release declares (the API's), and else
     // what the server says. A declared size wins: a server that answers with less, and says
     // so, still gave less than the release.
     let total = (update.asset.size > 0)
         .then_some(update.asset.size)
-        .or(resp.content_length());
-    let mut file = tokio::fs::File::create(&part)
-        .await
-        .map_err(|e| format!("could not write the update: {e}"))?;
-    let mut downloaded: u64 = 0;
-    let mut hasher = Sha256::new();
+        .or_else(|| resp.content_length().map(|c| c + downloaded));
+    let mut file = open_part(&part, resumed).await?;
     loop {
         let bytes = match reqwest::Response::chunk(&mut resp).await {
             Ok(Some(b)) => b,
             Ok(None) => break,
             Err(e) => {
                 drop(file);
-                let _ = tokio::fs::remove_file(&part).await;
+                // The part stays: the next call resumes from it.
                 return Err(format!("the download stopped: {}", describe(&e)));
             }
         };
         hasher.update(&bytes);
         file.write_all(&bytes)
             .await
-            .map_err(|e| format!("could not write the update: {e}"))?;
+            .map_err(|e| format!("could not write the update: {}", disk_words(&e)))?;
         downloaded += bytes.len() as u64;
         on_progress(downloaded, total.unwrap_or(0));
     }
@@ -542,7 +566,12 @@ pub async fn download_allowed_from(
     if let Some(t) = total
         && downloaded != t
     {
-        let _ = tokio::fs::remove_file(&part).await;
+        // Short of the whole file: the part may still be resumed (a cut-off connection), so
+        // it stays — unless it is MORE than the file (a server that misreports): then it is
+        // not the file at all and goes.
+        if downloaded > t {
+            let _ = tokio::fs::remove_file(&part).await;
+        }
         return Err(format!("the download is incomplete: {} of {} bytes", downloaded, t));
     }
     if let Some(want) = expected_sha256(&update.asset) {
@@ -554,6 +583,37 @@ pub async fn download_allowed_from(
     }
     tokio::fs::rename(&part, dest).await.map_err(|e| format!("could not keep the update: {e}"))?;
     Ok(dest.to_path_buf())
+}
+
+/// Where the bytes land before they are whole.
+pub fn part_path(dest: &std::path::Path) -> std::path::PathBuf {
+    let mut part = dest.as_os_str().to_os_string();
+    part.push(".part");
+    std::path::PathBuf::from(part)
+}
+
+/// Opens the part for writing: appended to when resuming, created fresh otherwise.
+async fn open_part(part: &std::path::Path, append: bool) -> Result<tokio::fs::File, String> {
+    let mut opts = tokio::fs::OpenOptions::new();
+    opts.write(true).create(true);
+    if append {
+        opts.append(true);
+    } else {
+        opts.truncate(true);
+    }
+    opts.open(part)
+        .await
+        .map_err(|e| format!("could not write the update: {}", disk_words(&e)))
+}
+
+/// A disk error in words the user can act on. `28` is Linux's/Android's ENOSPC: no space
+/// left on the device (the one disk failure that is the user's to fix).
+fn disk_words(e: &std::io::Error) -> String {
+    if e.raw_os_error() == Some(28) {
+        "no space left on the device".to_string()
+    } else {
+        e.to_string()
+    }
 }
 
 use sha2::{Digest, Sha256};

@@ -2320,7 +2320,8 @@ async fn an_update_downloads_with_progress_and_is_kept_when_whole() {
 }
 
 /// A download that is cut short, or whose bytes are not what the release promised, is refused
-/// and nothing is left to install.
+/// and nothing is left to install. A cut download keeps its part (for a resume); a tampered
+/// one keeps nothing.
 #[tokio::test]
 async fn a_truncated_or_tampered_update_is_refused_with_nothing_left_to_install() {
     let body: Vec<u8> = (0..200_000u32).map(|i| (i * 13 % 251) as u8).collect();
@@ -2334,6 +2335,19 @@ async fn a_truncated_or_tampered_update_is_refused_with_nothing_left_to_install(
         .unwrap_err();
     assert!(err.contains("incomplete") || err.contains("checksum") || err.contains("unexpected"), "{err}");
     assert!(!dest.exists(), "nothing to install");
+    // The cut download is kept as a part, so the next attempt resumes from it instead of
+    // starting over (0.4 threw every interrupted download away).
+    let part = updater::part_path(&dest);
+    assert!(part.exists(), "an interrupted download is kept for a resume");
+    assert_eq!(std::fs::metadata(&part).unwrap().len(), (body.len() / 2) as u64);
+    // Against a server with no Range support (this one), the second attempt starts over and
+    // says nothing false: the whole file arrives and is kept.
+    let got = updater::download_for_test(&reqwest::Client::new(), &u, &dest, Box::new(|_, _| {}))
+        .await
+        .unwrap_or_else(|e| panic!("the second attempt finishes the download: {e}"));
+    assert_eq!(got, dest);
+    assert_eq!(std::fs::read(&dest).unwrap(), body, "byte for byte after the restart");
+    assert!(!part.exists(), "no partial file is left once whole");
 
     // Tampered: the whole length arrives, but it is not the release's bytes.
     let base = apk_server(body.clone(), None).await;
@@ -2346,6 +2360,63 @@ async fn a_truncated_or_tampered_update_is_refused_with_nothing_left_to_install(
     assert!(err.contains("checksum"), "{err}");
     assert!(!dest.exists(), "a tampered update is never left to install");
     assert!(!dir.path().join("update2.apk.part").exists());
+}
+
+/// An interrupted download RESUMES: the bytes that arrived are kept, the next attempt asks
+/// only for the rest (the server honours `Range`), and the file that lands is the release's.
+#[tokio::test]
+async fn an_interrupted_update_download_resumes_from_where_it_stopped() {
+    const SIZE: u64 = 300_000;
+    const SEED: u64 = 7;
+    let body = rism_testserver::expected_bytes(SEED, 0..SIZE);
+    let server = rism_testserver::TestServer::start(Default::default()).await.unwrap();
+    let cut = server.url(&format!("/file/u.apk?size={SIZE}&seed={SEED}&drop_after=120000&type=application/vnd.android.package-archive"));
+    let whole = server.url(&format!("/file/u.apk?size={SIZE}&seed={SEED}&type=application/vnd.android.package-archive"));
+    let digest = Some(format!("sha256:{}", sha256_hex(&body)));
+
+    // 1. The first connection is cut after 120_000 bytes: nothing to install, but the part
+    //    that arrived is kept (0.4 threw every interrupted download away).
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("update.apk");
+    let u = update_for(cut, SIZE, digest.clone());
+    let err = updater::download_for_test(&reqwest::Client::new(), &u, &dest, Box::new(|_, _| {}))
+        .await
+        .unwrap_err();
+    assert!(err.contains("stopped") || err.contains("incomplete"), "{err}");
+    assert!(!dest.exists(), "nothing to install");
+    let part = updater::part_path(&dest);
+    let kept = std::fs::metadata(&part).unwrap().len();
+    assert!(kept > 0 && kept < SIZE, "the part holds what arrived: {kept}");
+    assert_eq!(std::fs::read(&part).unwrap(), body[..kept as usize], "and it is the file's own head");
+
+    // 2. The second attempt asks for the REST (a Range header starting at the kept length):
+    //    progress starts there, the checksum covers the whole file, and it is kept whole.
+    server.reset_stats();
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen2 = seen.clone();
+    let u = update_for(whole, SIZE, digest);
+    updater::download_for_test(
+        &reqwest::Client::new(),
+        &u,
+        &dest,
+        Box::new(move |d, _t| seen2.lock().unwrap().push(d)),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("the resumed download finishes: {e}"));
+    assert_eq!(std::fs::read(&dest).unwrap(), body, "byte for byte: the saved and the new");
+    let progress = seen.lock().unwrap();
+    assert!(
+        progress.first().copied().unwrap_or(0) >= kept,
+        "progress resumes from the saved bytes (first report {}, saved {kept})",
+        progress.first().copied().unwrap_or(0)
+    );
+    let asked = server.stats().requests.iter().find_map(|r| r.range.clone());
+    assert_eq!(
+        asked.as_deref(),
+        Some(format!("bytes={kept}-").as_str()),
+        "the second attempt asked only for the rest"
+    );
+    assert!(!part.exists(), "no partial file is left once whole");
 }
 
 /// An update whose address is not the project's release storage is refused before a byte moves.
