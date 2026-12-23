@@ -113,6 +113,11 @@ jobs:
           cargo test --manifest-path Cargo.toml -p rism-core --test manager upgrade_over_run52_state_with_trashed_and_existing_items_boots_cleanly -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-core --lib db::tests::open_safe_quarantines_corrupt_database_and_rebuilds_cleanly -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-core --lib rism_download_dir_sorts_apk_and_programs_and_completes -- --nocapture
+          # Media auto-sorting (video → Video, sound only → Music, by the final file's type), the
+          # updater's version rules and its cached-check notes: the phone bugs of 0.2-beta lived here.
+          cargo test --manifest-path Cargo.toml -p rism-core --lib media_sort:: -- --nocapture
+          cargo test --manifest-path Cargo.toml -p rism-core --lib updater:: -- --nocapture
+          cargo test --manifest-path Cargo.toml -p rism-core --lib version:: -- --nocapture
 
       - name: Verify the workflow and APK verifier locally (multi-ABI contract)
         working-directory: .

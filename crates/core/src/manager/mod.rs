@@ -7,6 +7,7 @@
 //! (250 ms), resume checkpoints (2 s) and queue/schedule evaluation (1 s).
 
 mod capture;
+mod media_sort;
 mod torrent_sort;
 mod control;
 mod grab;
