@@ -159,14 +159,6 @@ jobs:
           python3 .github/scripts/test_fatal_in_app.py
           python3 .github/scripts/test_find_node.py
 
-      - name: The updater's install contract (Kotlin, on the JVM)
-        working-directory: app/src-tauri/gen/android
-        run: |
-          # InstallContract is the pure decision behind MainActivity.installApk / installOutcome;
-          # its unit tests run on the JVM (no emulator): the launch codes are never "error", the
-          # APK check, what became of a launch, the exception → code mapping.
-          ./gradlew :app:testArm64ReleaseUnitTest --tests 'app.rism.manager.InstallContractTest' --console=plain -q
-
       - name: Pack the bundled yt-dlp runtime for every ABI (permissive; SHA-256 locked)
         working-directory: .
         run: |
@@ -186,6 +178,16 @@ jobs:
           TAURI_ANDROID_ARCH_LIST: arm64,arm,x86_64
           TAURI_ANDROID_TARGET_LIST: aarch64,armv7,x86_64
         run: npx tauri android build --target aarch64 armv7 x86_64 --split-per-abi --apk --config src-tauri/tauri.android.conf.json
+
+      - name: The updater's install contract (Kotlin, on the JVM)
+        working-directory: app/src-tauri/gen/android
+        run: |
+          # Runs here and not before the build: the Gradle settings read tauri.settings.gradle,
+          # which the Tauri CLI writes while building (before it, Gradle cannot configure —
+          # CI run #29). InstallContract is the pure decision behind MainActivity.installApk / installOutcome;
+          # its unit tests run on the JVM (no emulator): the launch codes are never "error", the
+          # APK check, what became of a launch, the exception → code mapping.
+          ./gradlew :app:testArm64ReleaseUnitTest --tests 'app.rism.manager.InstallContractTest' --console=plain -q
 
       # The APK's own lib/<abi>/ entries are the truth, not the Gradle flavor name: each APK
       # must carry exactly one ABI with librism_app.so in it, the right package id, and be
