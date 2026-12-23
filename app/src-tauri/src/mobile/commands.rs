@@ -1412,16 +1412,16 @@ pub(crate) async fn android_install_apk(path: &std::path::Path) -> String {
 }
 
 /// What became of the last launched install, as the device sees it now.
-pub(crate) async fn android_install_outcome() -> &'static str {
+pub(crate) async fn android_install_outcome() -> String {
     #[cfg(target_os = "android")]
     {
         tauri::async_runtime::spawn_blocking(|| android_jni::install_outcome())
             .await
-            .unwrap_or("not_installed")
+            .unwrap_or_else(|_| "not_installed".to_string())
     }
     #[cfg(not(target_os = "android"))]
     {
-        "not_installed"
+        "not_installed".to_string()
     }
 }
 

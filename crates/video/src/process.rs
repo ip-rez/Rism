@@ -57,6 +57,8 @@ pub(crate) fn command(program: &Path) -> Command {
             .env("TMPDIR", &rt.tmp_dir)
             .env("PATH", rt.runner.parent().unwrap_or(&rt.runner))
             .env("TERM", "dumb");
+        // Own process group, like every tool: the whole tree can be signalled on cancel.
+        cmd.process_group(0);
         return cmd;
     }
     let mut cmd = Command::new(program);

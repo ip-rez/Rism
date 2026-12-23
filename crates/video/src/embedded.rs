@@ -42,7 +42,10 @@ pub fn extract_embedded_data(archive: &Path, dir: &Path, fingerprint: u64) -> Re
         let mut entry = zip
             .by_index(i)
             .map_err(|e| VideoError::Archive(e.to_string()))?;
-        let name = entry.name().to_string();
+        let name = entry
+            .name()
+            .map_err(|e| VideoError::Archive(e.to_string()))?
+            .into_owned();
         if entry.is_dir() {
             continue;
         }
