@@ -1431,5 +1431,11 @@
   "yt-dlp": "yt-dlp",
   "Reading the version…": "Đang đọc phiên bản…",
   "Not available on this device": "Không có trên thiết bị này",
-  "Update now": "Cập nhật ngay"
+  "Update now": "Cập nhật ngay",
+  "A cookies file is set. It is used for the sites that ask you to sign in.": "Đã đặt tệp cookie. Được dùng cho các trang yêu cầu đăng nhập.",
+  "Cookies cleared.": "Đã xóa cookie.",
+  "Cookies file contents": "Nội dung tệp cookie",
+  "Cookies saved. They are used only on this device.": "Đã lưu cookie. Chỉ được dùng trên thiết bị này.",
+  "Paste a cookies.txt exported from your browser, for the sites that ask you to sign in.": "Dán một cookies.txt xuất từ trình duyệt của bạn, cho các trang yêu cầu đăng nhập.",
+  "Save cookies": "Lưu cookie"
 }

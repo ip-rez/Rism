@@ -214,6 +214,10 @@ export const api = {
   /** Android: update the bundled yt-dlp from its releases (SHA-256 verified). */
   updateEmbeddedYtdlp: () => invoke<unknown>("update_embedded_ytdlp"),
   /** Android: the bundled video engine's version and source, for the Settings row. */
+  /** Android: save (or clear, with an empty text) the user's cookies.txt. Never embedded. */
+  setVideoCookies: (text: string) => invoke<boolean>("set_video_cookies", { text }),
+  /** Android: whether a cookies file is set (never its contents). */
+  videoCookiesState: () => invoke<boolean>("video_cookies_state"),
   videoEngineInfo: () =>
     invoke<{ embedded: boolean; ytdlpPath?: string | null; ytdlpVersion?: string | null; ytdlpSource?: string }>(
       "video_engine_info",

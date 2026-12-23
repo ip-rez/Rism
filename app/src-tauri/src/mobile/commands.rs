@@ -951,6 +951,44 @@ pub async fn update_embedded_ytdlp(core: State<'_, Core>) -> CmdResult<serde_jso
         .map_err(|e| format!("{e:#}"))
 }
 
+/// The private folder the user's cookies.txt lives in (`<data>/cookies/`).
+fn cookies_dir(core: &Core) -> std::path::PathBuf {
+    core.data_dir().join("cookies")
+}
+
+/// Saves the user's cookies.txt (Netscape format, pasted from a browser export) into the
+/// app's private dir, with owner-only permissions, and points the video runtime at it. The
+/// text is never embedded in the APK and never sent anywhere but to the site itself.
+#[tauri::command]
+pub async fn set_video_cookies(core: State<'_, Core>, text: String) -> CmdResult<bool> {
+    let dir = crate::mobile::commands::cookies_dir(&core);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{e}"))?;
+    let path = dir.join("cookies.txt");
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        let _ = std::fs::remove_file(&path);
+        core.video().set_cookies_file(None);
+        return Ok(false);
+    }
+    if !trimmed.contains("# Netscape HTTP Cookie File") && !trimmed.contains("#HttpOnly_") {
+        return Err("The file doesn't look like a cookies.txt. Export it in Netscape format.".into());
+    }
+    std::fs::write(&path, trimmed.as_bytes()).map_err(|e| format!("{e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    core.video().set_cookies_file(Some(path));
+    Ok(true)
+}
+
+/// Whether the user's cookies file is set (never its contents).
+#[tauri::command]
+pub async fn video_cookies_state(core: State<'_, Core>) -> CmdResult<bool> {
+    Ok(core.video().cookies_file().map(|p| p.is_file()).unwrap_or(false))
+}
+
 /// The video engine's version and what runs it, for the Settings row.
 #[tauri::command]
 pub async fn video_engine_info(core: State<'_, Core>) -> CmdResult<serde_json::Value> {

@@ -1456,5 +1456,11 @@
   "yt-dlp": "yt-dlp",
   "Reading the version…": "সংস্করণ পড়া হচ্ছে…",
   "Not available on this device": "এই ডিভাইসে নেই",
-  "Update now": "এখনই আপডেট করো"
+  "Update now": "এখনই আপডেট করো",
+  "A cookies file is set. It is used for the sites that ask you to sign in.": "একটি কুকি ফাইল সেট করা আছে। সাইন-ইন চাওয়া সাইটের জন্য এটি ব্যবহৃত হয়।",
+  "Cookies cleared.": "কুকি মুছে ফেলা হয়েছে।",
+  "Cookies file contents": "কুকি ফাইলের বিষয়বস্তু",
+  "Cookies saved. They are used only on this device.": "কুকি সংরক্ষিত হয়েছে। শুধু এই ডিভাইসে ব্যবহৃত হয়।",
+  "Paste a cookies.txt exported from your browser, for the sites that ask you to sign in.": "ব্রাউজার থেকে এক্সপোর্ট করা কুকি.txt পেস্ট করো, সাইন-ইন চাওয়া সাইটের জন্য।",
+  "Save cookies": "কুকি সংরক্ষণ করো"
 }

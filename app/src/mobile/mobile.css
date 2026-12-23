@@ -2589,3 +2589,22 @@ button {
   direction: ltr;
   text-align: start;
 }
+
+/* The cookies.txt paste box: monospace, private-feeling, bounded. */
+.vid-cookies {
+  width: 100%;
+  margin: 2px 0 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--m-surface-2);
+  border: 1px solid var(--m-line);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--m-text);
+  resize: vertical;
+  unicode-bidi: plaintext;
+  direction: ltr;
+  text-align: start;
+}
+.vid-cookies:focus-visible { outline: 2px solid var(--m-accent); outline-offset: 2px; }

@@ -1556,5 +1556,11 @@
   "yt-dlp": "yt-dlp",
   "Reading the version…": "قراءة الإصدار…",
   "Not available on this device": "غير متاح على هذا الجهاز",
-  "Update now": "تحديث الآن"
+  "Update now": "تحديث الآن",
+  "A cookies file is set. It is used for the sites that ask you to sign in.": "ملف تعريف ارتباطات مُعين. يُستخدم للمواقع التي تطلب تسجيل الدخول.",
+  "Cookies cleared.": "تم مسح ملفات تعريف الارتباط.",
+  "Cookies file contents": "محتوى ملف تعريف الارتباطات",
+  "Cookies saved. They are used only on this device.": "حُفظت ملفات تعريف الارتباط. تُستخدم فقط على هذا الجهاز.",
+  "Paste a cookies.txt exported from your browser, for the sites that ask you to sign in.": "الصق ملف تعريف ارتباطات مُصدَّرًا من متصفحك، للمواقع التي تطلب تسجيل الدخول.",
+  "Save cookies": "حفظ ملفات تعريف الارتباطات"
 }

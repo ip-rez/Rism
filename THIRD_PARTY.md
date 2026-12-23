@@ -19,6 +19,33 @@ are not listed: they are not compiled into the APK.
 | [JetBrains Mono](https://www.jetbrains.com/lp/mono/) | SIL OFL 1.1 | Monospaced font, bundled in the APK (`app/src/design/fonts/OFL-JetBrainsMono.txt`). |
 | Android System WebView | Android SDK / device component | System web view used by Tauri to render the UI. Not distributed with the APK. |
 
+## Bundled video-download runtime (Android)
+
+The Android APK ships a self-contained yt-dlp runtime so video pages (YouTube, Instagram, …) can
+be read and downloaded inside the app. It is assembled at build time by
+`.github/scripts/pack-media-runtime.sh` from the components below, every one of them verified
+against the SHA-256 recorded in `.github/scripts/media-runtime.lock.json` (change the lock, change
+the runtime). **None of it is youtubedl-android or any other GPL-3.0 code**: the packaging script
+and the launcher glue in the app are Rism's own, and every component is permissively licensed and
+credited here.
+
+| Component | Version | License | How it ships |
+|---|---|---|---|
+| [CPython](https://www.python.org/) | 3.14.11 | Python Software Foundation License 2.0 (PSF-2.0) | Termux build for Android (`usr/bin/python3.14` launcher + `usr/lib/libpython3.14.so`, the stdlib and `lib-dynload` in `librism_pydata.zip.so`). |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | 2026.12.12 | The Unlicense (with ISC/MIT parts: [meriyah](https://github.com/meriyah/meriyah) ISC, [astring](https://github.com/davidbonnet/astring) MIT) | The official zipimport release (`librism_ytdlp.so`), run by the bundled interpreter. |
+| [yt-dlp-ejs](https://github.com/yt-dlp/yt-dlp-ejs) | bundled in yt-dlp | MIT | JavaScript challenge solver, part of the zipimport. |
+| [QuickJS-ng](https://github.com/quickjs-ng/quickjs) | 0.18.0 | MIT | Termux build for Android's bionic (`librism_qjs.so` + `usr/lib/libqjs.so`): yt-dlp's JavaScript runtime (`--js-runtimes quickjs:<path>`). |
+| [OpenSSL](https://www.openssl.org/) | 1:4.1.1 (Termux) | Apache-2.0 | `usr/lib/libssl.so.4`, `libcrypto.so.4`: TLS for yt-dlp (`_ssl`, `_hashlib`). |
+| Termux support libraries | see lock | permissive, per package | `libandroid-support`, `libandroid-posix-semaphore`, `libandroid-execinfo`, `libandroid-glob`, `libandroid-shmem` (Apache-2.0/MIT), `libffi` (MIT), `libbz2` (bzip2 BSD-4-Clause-style), `liblzma` (public domain / 0BSD-style), `libexpat` (MIT), `libcrypt` (BSD-2-Clause, Termux's own crypt(3)), `zlib` (zlib license), CA certificates (MPL-2.0). |
+
+Notes: bzip2/libbz2 is BSD-4-Clause ("bzip2 license"); liblzma/XZ Embedded is public-domain with
+a BSD option; both are permissive. No copyleft (GPL/AGPL/LGPL) component is shipped: the pack
+script excludes `libsqlite3` and `libcrypt`'s old LGPL variant (Termux's is its own BSD-2-Clause
+crypt(3)) and removes the Python modules that needed them (`_sqlite3`, `_dbm`, `_zstd`,
+`_gdbm`/`_dbm` reader, `_curses`, `_tkinter`, `readline`). Python's stdlib carries its own
+PSF-2.0 copyright notices inside the archive. The exact list, versions and hashes for a given
+build are in `media-runtime.lock.json`.
+
 ## Android libraries
 
 | Library | Version | License |

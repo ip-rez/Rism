@@ -1506,5 +1506,11 @@
   "yt-dlp": "yt-dlp",
   "Reading the version…": "Čtu verzi…",
   "Not available on this device": "Na tomto zařízení není k dispozici",
-  "Update now": "Aktualizovat nyní"
+  "Update now": "Aktualizovat nyní",
+  "A cookies file is set. It is used for the sites that ask you to sign in.": "Je nastaven soubor cookies. Používá se pro weby, které vyžadují přihlášení.",
+  "Cookies cleared.": "Cookies byly vymazány.",
+  "Cookies file contents": "Obsah souboru cookies",
+  "Cookies saved. They are used only on this device.": "Cookies byly uloženy. Používají se jen v tomto zařízení.",
+  "Paste a cookies.txt exported from your browser, for the sites that ask you to sign in.": "Vložte cookies.txt exportovaný z prohlížeče, pro weby, které vyžadují přihlášení.",
+  "Save cookies": "Uložit cookies"
 }

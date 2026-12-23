@@ -1431,5 +1431,11 @@
   "yt-dlp": "yt-dlp",
   "Reading the version…": "正在读取版本…",
   "Not available on this device": "此设备上不可用",
-  "Update now": "立即更新"
+  "Update now": "立即更新",
+  "A cookies file is set. It is used for the sites that ask you to sign in.": "已设置 Cookie 文件。用于要求登录的网站。",
+  "Cookies cleared.": "Cookie 已清除。",
+  "Cookies file contents": "Cookie 文件内容",
+  "Cookies saved. They are used only on this device.": "Cookie 已保存。仅在本设备上使用。",
+  "Paste a cookies.txt exported from your browser, for the sites that ask you to sign in.": "粘贴从浏览器导出的 cookies.txt，用于要求登录的网站。",
+  "Save cookies": "保存 Cookie"
 }

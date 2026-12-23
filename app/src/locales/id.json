@@ -1431,5 +1431,11 @@
   "yt-dlp": "yt-dlp",
   "Reading the version…": "Membaca versi…",
   "Not available on this device": "Tidak tersedia di perangkat ini",
-  "Update now": "Perbarui sekarang"
+  "Update now": "Perbarui sekarang",
+  "A cookies file is set. It is used for the sites that ask you to sign in.": "File cookie sudah diatur. Digunakan untuk situs yang meminta login.",
+  "Cookies cleared.": "Cookie dihapus.",
+  "Cookies file contents": "Isi file cookie",
+  "Cookies saved. They are used only on this device.": "Cookie disimpan. Hanya digunakan di perangkat ini.",
+  "Paste a cookies.txt exported from your browser, for the sites that ask you to sign in.": "Tempel cookie.txt yang diekspor dari browser Anda, untuk situs yang meminta login.",
+  "Save cookies": "Simpan cookie"
 }

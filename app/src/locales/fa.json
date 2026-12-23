@@ -1456,5 +1456,11 @@
   "yt-dlp": "yt-dlp",
   "Reading the version…": "در حال خواندن نسخه…",
   "Not available on this device": "روی این دستگاه موجود نیست",
-  "Update now": "همین حالا به‌روزرسانی"
+  "Update now": "همین حالا به‌روزرسانی",
+  "A cookies file is set. It is used for the sites that ask you to sign in.": "یک فایل کوکی تنظیم شده است. برای سایت‌هایی که می‌خواهند وارد شوید استفاده می‌شود.",
+  "Cookies cleared.": "کوکی‌ها پاک شد.",
+  "Cookies file contents": "محتوای فایل کوکی",
+  "Cookies saved. They are used only on this device.": "کوکی‌ها ذخیره شد. فقط روی همین دستگاه استفاده می‌شوند.",
+  "Paste a cookies.txt exported from your browser, for the sites that ask you to sign in.": "یک cookies.txt که از مرورگرتان گرفته‌اید بچسبانید، برای سایت‌هایی که می‌خواهند وارد شوید.",
+  "Save cookies": "ذخیرهٔ کوکی‌ها"
 }
