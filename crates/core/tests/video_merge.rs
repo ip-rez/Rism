@@ -343,7 +343,9 @@ async fn two_separate_tracks_merge_into_one_file_in_video_without_ffmpeg() {
         item.error.clone().unwrap_or_default()
     );
     assert_eq!(item.category, "video", "a merged video goes to Video");
-    assert_eq!(item.file_name, "Merged Movie.mp4");
+    // The default template keeps the page id in brackets (`%(title)s [%(id)s].%(ext)s`),
+    // exactly as any locally-probed download is named.
+    assert_eq!(item.file_name, "Merged Movie [merge1].mp4");
     assert_eq!(item.save_dir, base.join("Video"));
     let out = item.path();
     assert!(out.is_file(), "one file where its category says");
