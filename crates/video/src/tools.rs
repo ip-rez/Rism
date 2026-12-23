@@ -539,7 +539,10 @@ fn build_http_client(
     follow_redirects: bool,
     https_only: bool,
 ) -> Result<reqwest::Client> {
-    let mut b = reqwest::Client::builder()
+    // The engine's TLS roots: a bare builder makes the platform verifier, which panics on
+    // Android's first handshake (`rism_engine::app_tls_config`).
+    let mut b = rism_engine::https_builder()
+        .map_err(VideoError::Other)?
         .user_agent(concat!(
             "Rism/",
             env!("CARGO_PKG_VERSION"),

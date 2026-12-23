@@ -55,6 +55,7 @@ pub use config::EngineConfig;
 pub use engine::Engine;
 pub use error::EngineError;
 pub use hostlimits::HostLimit;
+pub use http::client::{app_tls_config, base_tls_config, https_builder, webpki_tls_config};
 pub use http::client::app_http_client;
 pub use http::remote::{RemoteFile, RemoteStream};
 pub use job::DownloadHandle;

@@ -132,8 +132,14 @@ pub fn resolver_base() -> Result<String> {
 /// Builds the resolve client: https only, both timeouts short, redirects followed (the server
 /// is behind one domain, but its TLS may end at a proxy). No cookies of our own ever ride on
 /// it — everything the resolver needs stays on the server.
+///
+/// The TLS roots are the engine's ([`rism_engine::https_builder`]): a bare
+/// `reqwest::Client::builder()` builds the platform verifier, which panics on Android's first
+/// handshake (see `rism_engine::app_tls_config`). This client is built on a worker thread,
+/// before the first request, and must never be able to take the process down.
 pub fn resolver_client() -> Result<reqwest::Client> {
-    reqwest::Client::builder()
+    rism_engine::https_builder()
+        .map_err(|e| VideoError::Other(format!("resolver client: {e}")))?
         .user_agent(concat!("Rism/", env!("CARGO_PKG_VERSION"), " (resolver client)"))
         .https_only(true)
         .connect_timeout(CONNECT_TIMEOUT)
