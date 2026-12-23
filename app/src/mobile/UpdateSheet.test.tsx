@@ -66,11 +66,11 @@ describe("update sheet", () => {
 
   it("release notes keep their shape: paragraphs, bullets, links and code, and never render HTML", () => {
     const html = renderToStaticMarkup(
-      <Notes text={"## Rism 0.3-beta\n\nyt-dlp inside the app.\n\n- **YouTube** and Instagram\n- video → Video\n\nSee [the releases](https://github.com/ip-rez/Rism/releases) and run `yt-dlp --version`.\n<script>alert(1)</script>"} />,
+      <Notes text={"## Rism 0.4-beta\n\nresolver + merge.\n\n- **YouTube** and Instagram\n- video → Video\n\nSee [the releases](https://github.com/ip-rez/Rism/releases) and run `yt-dlp --version`.\n<script>alert(1)</script>"} />,
     );
     // A heading, a paragraph, bullets as a list.
-    expect(html).toMatch(/<h3[^>]*>Rism 0\.3-beta<\/h3>/);
-    expect(html).toMatch(/<p[^>]*>yt-dlp inside the app\.<\/p>/);
+    expect(html).toMatch(/<h3[^>]*>Rism 0\.4-beta<\/h3>/);
+    expect(html).toMatch(/<p[^>]*>resolver \+ merge\.<\/p>/);
     expect(html).toMatch(/<ul[^>]*>[\s\S]*<li[^>]*>[\s\S]*YouTube[\s\S]*<\/ul>/);
     expect(html).toContain("Instagram");
     // A link is a real link to that address, and nothing else; code is code.

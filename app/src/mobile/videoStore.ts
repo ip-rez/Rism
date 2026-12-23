@@ -88,15 +88,20 @@ export function categoryOf(choice: VideoChoice | null | undefined): "video" | "m
   return choice.kind === "audio" ? "music" : "video";
 }
 
-/** What this build can do without ffmpeg (Android): one finished track, no merge, no re-encode.
- *  A choice is "usable" when it is one track as it is; otherwise the row says why. */
+/** What this build finishes by itself (0.4): separate video + audio tracks ARE usable — the
+ *  app puts them together with its own MP4 muxer (no ffmpeg) and saves ONE file. Only a real
+ *  audio re-encode (MP3 from AAC, …; the engine's `needsEncode`) stays out: the muxer copies
+ *  media bytes, it does not encode. `needsMerge` survives as a fact for labels, not a ban. */
 export const ANDROID_LIMITS = {
-  /** Video and audio come as two files that would have to be merged. */
+  /** Video and audio come as two files; the app merges them itself (one final file). */
   needsMerge: (c: VideoChoice) => c.kind === "video" && !c.formatId && !!c.videoFormatId && !!c.audioFormatId,
   /** Sound only whose target format differs from the downloaded track (MP3 from AAC, …);
    *  the engine computes it (`Choice.needsEncode`). */
   needsReencode: (c: VideoChoice) => c.kind === "audio" && !!c.needsEncode,
-  usable: (c: VideoChoice) => !ANDROID_LIMITS.needsMerge(c) && !ANDROID_LIMITS.needsReencode(c),
+  usable: (c: VideoChoice) => !ANDROID_LIMITS.needsReencode(c),
+  /** Why a row is not offered as-is, in the picker's words — with the working alternative. */
+  note: (c: VideoChoice): string | undefined =>
+    ANDROID_LIMITS.needsReencode(c) ? t("Needs a conversion this build can't do — pick the original format or a video quality") : undefined,
 };
 
 /** The size of a choice in words (from the engine's estimate). */
@@ -125,13 +130,7 @@ export interface QualityRow {
  *  only. Codec details stay in the engine's label for whoever reads them. */
 export function qualityRows(info: VideoInfo, embedded: boolean): QualityRow[] {
   const rows = (info.choices ?? []).map((choice) => {
-    const note = embedded
-      ? ANDROID_LIMITS.needsMerge(choice)
-        ? t("Separate video and sound tracks; pick a combined quality")
-        : ANDROID_LIMITS.needsReencode(choice)
-          ? t("Needs a conversion this build can't do")
-          : undefined
-      : undefined;
+    const note = embedded ? ANDROID_LIMITS.note(choice) : undefined;
     return { choice, kind: choice.kind, label: choice.label.split("·")[0].trim(), size: sizeOf(choice), note };
   });
   // Videos by height (tallest first), sound only last; usable rows before unusable ones.
@@ -139,8 +138,8 @@ export function qualityRows(info: VideoInfo, embedded: boolean): QualityRow[] {
   return rows.sort((a, b) => rank(a) - rank(b) || (b.choice.height ?? 0) - (a.choice.height ?? 0) || (ANDROID_LIMITS.usable(a.choice) ? 0 : 1) - (ANDROID_LIMITS.usable(b.choice) ? 0 : 1));
 }
 
-/** The default choice: the best video that downloads as one finished track. Sound only when
- *  there is no such video (a music page). `None` when nothing can be used as it is. */
+/** The default choice: the best video (merged by the app when the tracks come separately).
+ *  Sound only when there is no video at all (a music page). `None` when nothing is usable. */
 export function pickDefaultChoice(info: VideoInfo, embedded: boolean): VideoChoice | null {
   const choices = info.choices ?? [];
   const usable = embedded ? choices.filter(ANDROID_LIMITS.usable) : choices;
@@ -156,7 +155,10 @@ export function explainVideoError(raw: string, offline: boolean): VideoError {
     return { kind: "offline", message: t("You seem to be offline. Check your connection and try again."), detail };
   }
   if (/not a bot|sign in to confirm|login required|log in to|HTTP Error 403|HTTP Error 401|rate-limit reached|cookies/i.test(detail)) {
-    return { kind: "needs_cookies", message: t("This site asks you to sign in. Add your cookies for it in Settings, or try another link."), detail };
+    // 0.4: no cookie entry anywhere — the resolver (which carries the site's own cookies,
+    // on the server) usually answers before the user sees this. The wording sends them to
+    // the retry, never to a Settings row that no longer exists.
+    return { kind: "needs_cookies", message: t("This link needs a sign-in Rism can't do on its own. Try again — if it keeps failing, use another link or another network."), detail };
   }
   if (/private video|is private|members-only|join this channel|purchase|paid content/i.test(detail)) {
     return { kind: "private", message: t("This video is private. It can only be downloaded by someone who can watch it."), detail };

@@ -62,12 +62,12 @@ describe("video flow", () => {
     expect(audio.category).toBe("music");
   });
 
-  it("the default choice is the best video that is one finished track, not the biggest number", () => {
-    // On Android nothing merges separate tracks, so the default is the best choice that
-    // downloads as it is; "Best" is offered as the top row only when such a choice exists.
+  it("the default choice is the best video; separate tracks are fine (the app merges them)", () => {
+    // 0.4: the app puts separate video + audio together with its own muxer, so 2160p (the
+    // tallest) is the default, exactly as on a desktop.
     const best = pickDefaultChoice(INFO, true);
     expect(best?.kind).toBe("video");
-    expect(best?.id).toBe("v360");
+    expect(best?.id).toBe("v2160");
     expect(pickDefaultChoice(INFO, false)?.id).toBe("v2160");
   });
 
@@ -76,8 +76,8 @@ describe("video flow", () => {
     expect(rows[0]).toMatchObject({ kind: "video" });
     expect(rows.map((r) => r.kind)).toEqual(["video", "video", "video", "audio", "audio"]);
     expect(rows.find((r) => r.choice.id === "v1080")?.size).toContain("412");
-    // A choice that needs a merge says so instead of failing later.
-    expect(rows.find((r) => r.choice.id === "v2160")?.note).toMatch(/separate|merge|combined/i);
+    // A merge never blocks a row (0.4 merges in the app); only a real re-encode is marked.
+    expect(rows.find((r) => r.choice.id === "v2160")?.note).toBeUndefined();
   });
 
   it("errors are said in a person's words, never yt-dlp's raw text", () => {
@@ -155,17 +155,23 @@ describe("video flow", () => {
     expect(s.errorKind).toBe("needs_cookies");
   });
 
-  it("Android limits: choices that need a merge or a re-encode are marked, never silently chosen", () => {
+  it("Android limits: a merge is the app's own work (usable); a re-encode is marked", () => {
     const [v2160, v1080, v360, am4a, amp3] = INFO.choices;
+    // The FACTS stay true (the tracks really are separate)…
     expect(ANDROID_LIMITS.needsMerge(v2160)).toBe(true);
     expect(ANDROID_LIMITS.needsMerge(v1080)).toBe(true);
     expect(ANDROID_LIMITS.needsMerge(v360)).toBe(false);
     expect(ANDROID_LIMITS.needsReencode(amp3)).toBe(true);
     expect(ANDROID_LIMITS.needsReencode(am4a)).toBe(false);
+    // …but only a re-encode is unusable now: the merge happens inside the app.
+    expect(ANDROID_LIMITS.usable(v2160)).toBe(true);
+    expect(ANDROID_LIMITS.usable(v1080)).toBe(true);
     expect(ANDROID_LIMITS.usable(v360)).toBe(true);
     expect(ANDROID_LIMITS.usable(am4a)).toBe(true);
-    // 1080p: separate tracks.
-    expect(ANDROID_LIMITS.usable(v1080)).toBe(false);
+    expect(ANDROID_LIMITS.usable(amp3)).toBe(false);
+    // The re-encode row says why, with the working alternative.
+    const rows = qualityRows(INFO, true);
+    expect(rows.find((r) => r.choice.id === "a-mp3")?.note).toMatch(/conversion|original|video/i);
   });
 
   it("throttled progress: 60 updates in a second move the state at most a few times", () => {

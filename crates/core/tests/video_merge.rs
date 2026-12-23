@@ -1,0 +1,437 @@
+//! The merge path of a video whose picture and sound come as two separate tracks (Rez's
+//! acceptance test for 0.4): the job downloads both, puts them together with the engine's own
+//! MP4 muxer (no ffmpeg — there is none on Android), and the one finished file lands in the
+//! Video category with the page's title. Cancel in the middle leaves no half file and no
+//! orphan process. The server is the local test server; the stand-in yt-dlp answers with a
+//! page of two separate progressive-http formats, exactly the shape YouTube answers with.
+
+use std::path::{Path, PathBuf};
+
+use rism_core::manager::{Core, CoreOptions, VideoDecision};
+use rism_core::model::Status;
+use serde_json::json;
+
+/// A minimal fragmented-MP4 track (init segment + one fragment with two 48-byte samples);
+/// the same bytes the merge unit tests in `rism-video` use, per track id. Served by the
+/// test server as the formats' bytes, so the engine downloads real fMP4 tracks to merge.
+fn fmp4_track(track_id: u32, fill: u8) -> Vec<u8> {
+    let mut b = Vec::new();
+    let box32 = |b: &mut Vec<u8>, kind: &[u8; 4], body: &[u8]| {
+        b.extend_from_slice(&((body.len() as u32 + 8).to_be_bytes()));
+        b.extend_from_slice(kind);
+        b.extend_from_slice(body);
+    };
+    let vf0 = [0u8, 0, 0, 0];
+    let entry: Vec<u8> = if track_id == 1 {
+        let mut e = Vec::new();
+        e.extend_from_slice(&[0u8; 6]);
+        e.extend_from_slice(&1u16.to_be_bytes());
+        e.extend_from_slice(&[0u8; 16]);
+        e.extend_from_slice(&320u16.to_be_bytes());
+        e.extend_from_slice(&240u16.to_be_bytes());
+        e.extend_from_slice(&0x0048_0000u32.to_be_bytes());
+        e.extend_from_slice(&0x0048_0000u32.to_be_bytes());
+        e.extend_from_slice(&0u32.to_be_bytes());
+        e.extend_from_slice(&1u16.to_be_bytes());
+        e.extend_from_slice(b"Rism");
+        e.extend_from_slice(&[0u8; 28]);
+        e.extend_from_slice(&0x0018u16.to_be_bytes());
+        e.extend_from_slice(&0xffffu16.to_be_bytes());
+        let avcc: Vec<u8> = [
+            1u8, 0x4D, 0x40, 0x1F, 0xFF, 0xE1, 0x00, 0x08, 0x67, 0x4D, 0x40, 0x1F, 0xD9, 0x00,
+            0xD4,
+        ]
+        .to_vec();
+        box32(&mut e, b"avcC", &avcc);
+        let mut with = ((e.len() as u32 + 8).to_be_bytes()).to_vec();
+        with.extend_from_slice(b"avc1");
+        with.extend_from_slice(&e);
+        with
+    } else {
+        let mut e = Vec::new();
+        e.extend_from_slice(&[0u8; 6]);
+        e.extend_from_slice(&1u16.to_be_bytes());
+        e.extend_from_slice(&[0u8; 8]);
+        e.extend_from_slice(&2u16.to_be_bytes());
+        e.extend_from_slice(&16u16.to_be_bytes());
+        e.extend_from_slice(&0u16.to_be_bytes());
+        e.extend_from_slice(&0u16.to_be_bytes());
+        e.extend_from_slice(&(48000u32 << 16).to_be_bytes());
+        let esds: Vec<u8> = [
+            0x03, 0x19, 0x00, 0x00, 0x00, 0x04, 0x11, 0x40, 0x15, 0x00, 0x00, 0x00, 0x01, 0xF4,
+            0x00, 0x00, 0x01, 0xF4, 0x00, 0x05, 0x02, 0x12, 0x10, 0x06, 0x01, 0x02,
+        ]
+        .to_vec();
+        let mut esds_full = vf0.to_vec();
+        esds_full.extend_from_slice(&esds);
+        box32(&mut e, b"esds", &esds_full);
+        let mut with = ((e.len() as u32 + 8).to_be_bytes()).to_vec();
+        with.extend_from_slice(b"mp4a");
+        with.extend_from_slice(&e);
+        with
+    };
+    let (timescale, handler, default_dur): (u32, &[u8; 4], u32) = if track_id == 1 {
+        (30000, b"vide", 3003)
+    } else {
+        (48000, b"soun", 1024)
+    };
+    let mut moov = Vec::new();
+    let mut mvhd = vf0.to_vec();
+    mvhd.extend_from_slice(&[0u8; 8]);
+    mvhd.extend_from_slice(&1000u32.to_be_bytes());
+    mvhd.extend_from_slice(&[0u8; 4]);
+    mvhd.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+    mvhd.extend_from_slice(&0x0100u16.to_be_bytes());
+    mvhd.extend_from_slice(&[0u8; 10]);
+    mvhd.extend_from_slice(&[
+        0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //
+        0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, //
+        0, 0, 0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0,
+    ]);
+    mvhd.extend_from_slice(&[0u8; 24]);
+    mvhd.extend_from_slice(&3u32.to_be_bytes());
+    box32(&mut moov, b"mvhd", &mvhd);
+    let (w, h) = if track_id == 1 { (320u32, 240u32) } else { (0, 0) };
+    let mut tkhd = vec![0u8];
+    tkhd.extend_from_slice(&[0, 0, 7]);
+    tkhd.extend_from_slice(&[0u8; 8]);
+    tkhd.extend_from_slice(&track_id.to_be_bytes());
+    tkhd.extend_from_slice(&[0u8; 4]);
+    tkhd.extend_from_slice(&[0u8; 8]);
+    tkhd.extend_from_slice(&[0u8; 8]);
+    tkhd.extend_from_slice(&[0u8; 4]);
+    tkhd.extend_from_slice(&[
+        0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //
+        0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, //
+        0, 0, 0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0,
+    ]);
+    tkhd.extend_from_slice(&(w << 16).to_be_bytes());
+    tkhd.extend_from_slice(&(h << 16).to_be_bytes());
+    let mut mdhd = vf0.to_vec();
+    mdhd.extend_from_slice(&[0u8; 8]);
+    mdhd.extend_from_slice(&timescale.to_be_bytes());
+    mdhd.extend_from_slice(&[0u8; 4]);
+    mdhd.extend_from_slice(b"und");
+    mdhd.extend_from_slice(&[0u8; 2]);
+    let mut hdlr = Vec::new();
+    hdlr.extend_from_slice(&[0u8; 4]);
+    hdlr.extend_from_slice(handler);
+    hdlr.extend_from_slice(&[0u8; 12]);
+    let mut stbl = Vec::new();
+    let mut stsd = vf0.to_vec();
+    stsd.extend_from_slice(&1u32.to_be_bytes());
+    stsd.extend_from_slice(&entry);
+    box32(&mut stbl, b"stsd", &stsd);
+    for kind in [b"stts" as &[u8; 4], b"stsc", b"stco"] {
+        let mut t = vf0.to_vec();
+        t.extend_from_slice(&0u32.to_be_bytes());
+        box32(&mut stbl, kind, &t);
+    }
+    let mut stsz = vf0.to_vec();
+    stsz.extend_from_slice(&0u32.to_be_bytes());
+    stsz.extend_from_slice(&0u32.to_be_bytes());
+    box32(&mut stbl, b"stsz", &stsz);
+    box32(&mut moov, b"trak", &{
+        // The parser reads moov → trak → tkhd/mdia; the wrapper is required.
+        let mut trak = Vec::new();
+        box32(&mut trak, b"tkhd", &tkhd);
+        box32(&mut trak, b"mdia", &{
+            let mut mdia = Vec::new();
+            box32(&mut mdia, b"mdhd", &mdhd);
+            box32(&mut mdia, b"hdlr", &hdlr);
+            box32(&mut mdia, b"minf", &{
+                let mut minf = Vec::new();
+                box32(&mut minf, b"stbl", &stbl);
+                minf
+            });
+            mdia
+        });
+        trak
+    });
+    box32(&mut moov, b"mvex", &{
+        let mut mvex = Vec::new();
+        let mut trex = vf0.to_vec();
+        trex.extend_from_slice(&track_id.to_be_bytes());
+        trex.extend_from_slice(&1u32.to_be_bytes());
+        trex.extend_from_slice(&default_dur.to_be_bytes());
+        trex.extend_from_slice(&0u32.to_be_bytes());
+        trex.extend_from_slice(&0u32.to_be_bytes());
+        trex.extend_from_slice(&0u32.to_be_bytes());
+        box32(&mut mvex, b"trex", &trex);
+        mvex
+    });
+    box32(&mut b, b"ftyp", b"isom\x00\x00\x02\x00isomiso2avc1mp41");
+    box32(&mut b, b"moov", &moov);
+    // One fragment, two 48-byte samples; data_offset from the moof box start to the mdat
+    // payload = moof payload + 8 (moof header) + 8 (mdat header), patched 20 bytes before
+    // the moof payload's end (the trun's data_offset field).
+    let mut trun = vec![1u8];
+    trun.extend_from_slice(&[0x00, 0x03, 0x01]);
+    trun.extend_from_slice(&2u32.to_be_bytes());
+    trun.extend_from_slice(&0i32.to_be_bytes());
+    for _ in 0..2 {
+        trun.extend_from_slice(&default_dur.to_be_bytes());
+        trun.extend_from_slice(&48u32.to_be_bytes());
+    }
+    let mut traf = Vec::new();
+    let mut tfhd = vec![0u8];
+    tfhd.extend_from_slice(&[0x02, 0x00, 0x00]);
+    tfhd.extend_from_slice(&track_id.to_be_bytes());
+    box32(&mut traf, b"tfhd", &tfhd);
+    let mut tfdt = vec![1u8];
+    tfdt.extend_from_slice(&[0u8; 3]);
+    tfdt.extend_from_slice(&0u64.to_be_bytes());
+    box32(&mut traf, b"tfdt", &tfdt);
+    box32(&mut traf, b"trun", &trun);
+    let mut moof = Vec::new();
+    box32(&mut moof, b"mfhd", &1u32.to_be_bytes());
+    box32(&mut moof, b"traf", &traf);
+    let data_offset = (moof.len() as u32 + 16) as i32;
+    let at = moof.len() - 20;
+    moof[at..at + 4].copy_from_slice(&data_offset.to_be_bytes());
+    box32(&mut b, b"moof", &moof);
+    let mut mdat = ((96u32 + 8).to_be_bytes()).to_vec();
+    mdat.extend_from_slice(b"mdat");
+    mdat.extend(std::iter::repeat(fill).take(96));
+    b.extend_from_slice(&mdat);
+    b
+}
+
+/// A page whose answer lists two SEPARATE progressive-http formats (a video-only rendition
+/// and an audio-only one) served by `server` — the shape YouTube answers with at 1080p+.
+fn page(v: &str, a: &str) -> String {
+    let vf = json!({
+        "format_id": "137", "ext": "mp4", "url": v, "protocol": "https",
+        "vcodec": "avc1.640028", "acodec": "none", "height": 1080, "width": 1920,
+        "filesize": 774, "http_headers": {"User-Agent": "Mozilla/5.0"},
+    });
+    let af = json!({
+        "format_id": "140", "ext": "m4a", "url": a, "protocol": "https",
+        "vcodec": "none", "acodec": "mp4a.40.2", "abr": 128.0,
+        "filesize": 739, "http_headers": {"User-Agent": "Mozilla/5.0"},
+    });
+    json!({
+        "id": "merge1", "title": "Merged Movie", "fulltitle": "Merged Movie",
+        "extractor": "youtube", "extractor_key": "Youtube",
+        "webpage_url": "https://www.youtube.com/watch?v=merge1",
+        "original_url": "https://www.youtube.com/watch?v=merge1",
+        "webpage_url_domain": "youtube.com", "display_id": "merge1",
+        "duration": 4.0, "thumbnail": "https://i.ytimg.com/vi/merge1/hq.jpg",
+        "formats": [vf, af], "subtitles": {}, "_type": "video",
+    })
+    .to_string()
+}
+
+/// A stand-in yt-dlp printing `probe` for anything but `--version` (see `media_filing.rs`).
+fn fake_ytdlp(dir: &Path, probe: &str) -> PathBuf {
+    std::fs::write(dir.join("probe.json"), probe).unwrap();
+    #[cfg(windows)]
+    {
+        let exe = dir.join("yt-dlp.cmd");
+        std::fs::write(
+            &exe,
+            "@echo off\r\nif \"%1\"==\"--version\" (echo 2026.12.12& exit /b 0)\r\ntype \"%~dp0probe.json\"\r\n",
+        )
+        .unwrap();
+        exe
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let exe = dir.join("yt-dlp");
+        std::fs::write(
+            &exe,
+            "#!/bin/sh\n[ \"$1\" = --version ] && echo 2026.12.12 && exit 0\ncat \"$(dirname \"$0\")/probe.json\"\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        exe
+    }
+}
+
+async fn core_with(dir: &Path, probe: &str) -> Core {
+    use rism_video::EmbeddedRuntime;
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let ytdlp = fake_ytdlp(&bin, probe);
+    let data = dir.join("data");
+    let tools = data.join("tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    std::fs::write(tools.join(format!("deno{}", std::env::consts::EXE_SUFFIX)), b"").unwrap();
+    let core = Core::start(CoreOptions {
+        data_dir: data,
+        ipc: false,
+        clipboard: false,
+    })
+    .await
+    .unwrap();
+    core.video().set_embedded_runtime(EmbeddedRuntime {
+        runner: ytdlp.clone(),
+        ytdlp,
+        js_runtime: None,
+        python_home: dir.join("py"),
+        tmp_dir: dir.join("tmp"),
+        updated_ytdlp: None,
+        cookies_file: None,
+    });
+    core.update_settings(&json!({
+        "downloads": {"defaultDir": dir.join("Rism"), "useCategoryFolders": true, "autoStart": true},
+        "general": {"showCaptureDialog": false},
+        "antivirus": {"enabled": false},
+        "video": {"autoUpdate": false, "accelerate": true, "embedSubtitles": false, "embedThumbnail": false, "embedMetadata": false, "embedChapters": false, "writeSubtitles": false},
+    }))
+    .unwrap();
+    core
+}
+
+fn decision(page_url: &str, choice: serde_json::Value) -> VideoDecision {
+    serde_json::from_value(json!({
+        "pageUrl": page_url, "title": null,
+        "choice": choice, "options": {},
+        "entries": [], "mode": {"type": "now"},
+    }))
+    .unwrap()
+}
+
+async fn wait_done(core: &Core, id: &str) -> rism_core::model::DownloadItem {
+    for _ in 0..400 {
+        let item = core.item(id).unwrap();
+        match item.status {
+            Status::Completed | Status::Failed => return item,
+            _ => {}
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the download never finished");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[cfg(unix)]
+async fn two_separate_tracks_merge_into_one_file_in_video_without_ffmpeg() {
+    let server = rism_testserver::TestServer::start(Default::default()).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("merge");
+    let base = dir.join("Rism");
+    std::fs::create_dir_all(&dir).unwrap();
+    // The formats' bytes are real fragmented-MP4 tracks served exactly (put_blob keeps the
+    // bytes byte-for-byte and answers ranges, so the engine downloads both as they are).
+    let vbytes = fmp4_track(1, 0xAA);
+    let abytes = fmp4_track(2, 0x55);
+    server.put_blob("v.f137.mp4", vbytes, "video/mp4");
+    server.put_blob("a.f140.m4a", abytes, "audio/mp4");
+    let probe = page(&server.url("/blob/v.f137.mp4"), &server.url("/blob/a.f140.m4a"));
+    let core = core_with(&dir, &probe).await;
+    let page_url = "https://www.youtube.com/watch?v=merge1";
+    let probe_json = core.probe_video_for_window(page_url).await.unwrap();
+    let choice = probe_json["choices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["kind"] == "video" && c["height"] == 1080)
+        .cloned()
+        .expect("the 1080p separate-track choice exists");
+    // The picker marks it as needing a merge — the UI shows it as usable now (0.4) because
+    // the merge happens in the app, but the engine-side fact is unchanged.
+    assert_eq!(choice["videoFormatId"], "137");
+    assert_eq!(choice["audioFormatId"], "140");
+    let items = core.confirm_video(decision(page_url, choice)).unwrap();
+    let item = wait_done(&core, &items[0].id).await;
+    assert_eq!(
+        item.status,
+        Status::Completed,
+        "{}",
+        item.error.clone().unwrap_or_default()
+    );
+    assert_eq!(item.category, "video", "a merged video goes to Video");
+    assert_eq!(item.file_name, "Merged Movie.mp4");
+    assert_eq!(item.save_dir, base.join("Video"));
+    let out = item.path();
+    assert!(out.is_file(), "one file where its category says");
+    let bytes = std::fs::read(&out).unwrap();
+    assert!(
+        bytes.windows(4).any(|w| w == b"ftyp") && bytes.windows(4).filter(|w| w == b"moov").count() == 1,
+        "one progressive MP4"
+    );
+    assert!(
+        bytes.windows(4).any(|w| w == b"avc1") && bytes.windows(4).any(|w| w == b"mp4a"),
+        "both tracks carried"
+    );
+    assert!(bytes.windows(4).all(|w| w != b"moof"), "no fragments remain");
+    // Exactly ONE file: no loose audio beside the video, nothing named after the site.
+    let mut count = 0;
+    for entry in std::fs::read_dir(base.join("Video")).unwrap() {
+        let p = entry.unwrap().path();
+        if p.is_file() {
+            count += 1;
+            let name = p.file_name().unwrap().to_string_lossy().to_lowercase();
+            for banned in ["youtube", "yt-dlp", "ytdlp"] {
+                assert!(!name.contains(banned), "{name} is named after {banned}");
+            }
+        }
+    }
+    assert_eq!(count, 1, "one finished file, no loose tracks");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[cfg(unix)]
+async fn cancelling_a_merge_midway_leaves_no_misleading_file() {
+    let server = rism_testserver::TestServer::start(Default::default()).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("cancel");
+    std::fs::create_dir_all(&dir).unwrap();
+    server.put_blob("v.f137.mp4", fmp4_track(1, 0xAA), "video/mp4");
+    server.put_blob("a.f140.m4a", fmp4_track(2, 0x55), "audio/mp4");
+    let probe = page(&server.url("/blob/v.f137.mp4"), &server.url("/blob/a.f140.m4a"));
+    let core = core_with(&dir, &probe).await;
+    let page_url = "https://www.youtube.com/watch?v=merge1";
+    let probe_json = core.probe_video_for_window(page_url).await.unwrap();
+    let choice = probe_json["choices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["kind"] == "video" && c["height"] == 1080)
+        .cloned()
+        .unwrap();
+    let items = core.confirm_video(decision(page_url, choice)).unwrap();
+    let id = items[0].id.clone();
+    // Cancel while it runs (the streams are small; a cancel anywhere in the run must land):
+    // a pause is the engine's cancel — it stops mid-download and the job reports Paused
+    // (which the merge treats as "stopped": no postprocess runs on a cancelled job).
+    core.pause_items(&[id.clone()]);
+    // Settled = Completed, Failed, or Paused (a real mid-run cancel lands here and STAYS
+    // paused — nothing resumes it).
+    let mut item = None;
+    for _ in 0..400 {
+        let i = core.item(&id).unwrap();
+        if matches!(i.status, Status::Completed | Status::Failed | Status::Paused) {
+            item = Some(i);
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let item = item.unwrap_or_else(|| panic!("the download never settled after the cancel"));
+    assert_ne!(item.status, Status::Failed, "{}", item.error.clone().unwrap_or_default());
+    // Either it stopped before writing anything (paused honestly), or it completed —
+    // what it must NEVER do is complete with a file that is not one playable MP4.
+    if item.status == Status::Completed {
+        let bytes = std::fs::read(item.path()).unwrap();
+        assert!(
+            bytes.windows(4).any(|w| w == b"ftyp"),
+            "a completed file is always a whole MP4"
+        );
+    } else {
+        // Paused mid-run: the temp staging folder may hold pieces (a resume continues
+        // them), but the CATEGORY folder must not hold a half or misleading final file.
+        let video_dir = dir.join("Rism").join("Video");
+        if video_dir.is_dir() {
+            for entry in std::fs::read_dir(&video_dir).unwrap() {
+                let p = entry.unwrap().path();
+                let name = p.file_name().unwrap().to_string_lossy().to_lowercase();
+                assert!(
+                    !name.ends_with(".rismpart") && !name.ends_with(".part"),
+                    "{name}: no half file left behind"
+                );
+            }
+        }
+    }
+}

@@ -278,6 +278,21 @@ describe("updater state machine", () => {
     expect(cancelled.info?.notes).toContain("HLS: one file");
   });
 
+  it("0.4-beta is offered to a 0.3-beta install, is up to date on itself, and never downgrades", () => {
+    // This phase's guarantee, in display and SemVer forms alike.
+    expect(androidVersionNewer("0.4-beta", "0.3-beta")).toBe(true);
+    expect(androidVersionNewer("0.4.0-beta.1", "0.3.0-beta.1")).toBe(true);
+    expect(androidVersionNewer("0.4.0-beta.1", "0.3-beta")).toBe(true);
+    expect(androidVersionNewer("0.4-beta", "0.3-beta.4")).toBe(true);
+    expect(androidVersionNewer("0.4-beta", "1.3.4-android.87")).toBe(true);
+    expect(androidVersionNewer("0.4-beta", "0.4-beta")).toBe(false);
+    expect(androidVersionNewer("0.4.0-beta.1", "0.4-beta")).toBe(false);
+    expect(androidVersionNewer("0.3-beta", "0.4-beta")).toBe(false);
+    expect(androidVersionNewer("0.3.0-beta.7", "0.4.0-beta.1")).toBe(false);
+    expect(androidVersionNewer("0.1-beta", "0.4-beta")).toBe(false);
+    expect(androidVersionNewer("0.4-beta.2", "0.4-beta")).toBe(true);
+  });
+
   it("0.3-beta is offered to a 0.2-beta install, is up to date on itself, and never downgrades", () => {
     // The next core number outranks the whole 0.2 beta line, in display and SemVer forms alike.
     expect(androidVersionNewer("0.3-beta", "0.2-beta")).toBe(true);

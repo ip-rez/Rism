@@ -134,7 +134,7 @@ Real screens from the Android build with a sample download list. File names and 
 
 ## Download and install
 
-1. Get the APK from [**GitHub Releases**](https://github.com/ip-rez/Rism/releases/latest). The current release is **Rism 0.3-beta** (`v0.3.0-beta.1`): one APK per ABI, named `Rism-0.3-beta-<abi>.apk` — **arm64-v8a** for modern phones, **armeabi-v7a** for older 32-bit devices, **x86_64** for emulators and Chromebooks.
+1. Get the APK from [**GitHub Releases**](https://github.com/ip-rez/Rism/releases/latest). The current release is **Rism 0.4-beta** (`v0.4.0-beta.1`): one APK per ABI, named `Rism-0.4-beta-<abi>.apk` — **arm64-v8a** for modern phones, **armeabi-v7a** for older 32-bit devices, **x86_64** for emulators and Chromebooks.
 2. Open it on a phone or tablet running **Android 7.0 or newer** and allow **Install unknown apps** when Android asks.
 3. Copy a link in any app, or use **Share** and pick **Rism**, then tap **Start download**.
 4. Updating is built in: **Settings &rarr; About &rarr; Check for updates** downloads the next release and installs it over the running app — your downloads, categories, and settings stay.

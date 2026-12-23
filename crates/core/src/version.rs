@@ -55,5 +55,6 @@ mod tests {
         assert_eq!(display("1.0.0"), "1.0");
         assert_eq!(display("1.2.3"), "1.2.3");
         assert_eq!(display("0.2.0-beta.1"), "0.2-beta");
+        assert_eq!(display("0.4.0-beta.1"), "0.4-beta", "this phase's own mapping");
     }
 }

@@ -121,6 +121,16 @@ jobs:
           # End to end: a video lands in Video and sound only in Music, with the title and the
           # real extension, whatever the address (a stand-in yt-dlp and a local server).
           cargo test --manifest-path Cargo.toml -p rism-core --test media_filing -- --nocapture
+          # The 0.4 merge: separate video + audio tracks become ONE file in Video with the
+          # engine's own MP4 muxer (no ffmpeg), and a cancel leaves no half file.
+          cargo test --manifest-path Cargo.toml -p rism-core --test video_merge -- --nocapture
+          # The 0.4 resolver: a page the device can't read is resolved (allowlist enforced),
+          # downloads from the answer's CDN bytes; a refused resolve keeps the device error.
+          cargo test --manifest-path Cargo.toml -p rism-core --test video_resolver -- --nocapture
+          # The resolver client itself: allowlist, https-only base URL, wire parsing.
+          cargo test --manifest-path Cargo.toml -p rism-video --lib resolver:: -- --nocapture
+          # The engine muxer the merge rides on.
+          cargo test --manifest-path Cargo.toml -p rism-engine --test mp4mux -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-core --lib updater:: -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-core --lib version:: -- --nocapture
 
@@ -196,17 +206,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_DIR: ${{ runner.temp }}/release
-          TAG: v0.3.0-beta.${{ github.run_number }}
+          TAG: v0.4.0-beta.${{ github.run_number }}
           COMMIT_SHA: ${{ github.sha }}
           RUN_NUM: ${{ github.run_number }}
-          VERSION_DISPLAY: 0.3-beta
+          VERSION_DISPLAY: 0.4-beta
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           mkdir -p "$RELEASE_DIR"
           # Each verified APK is copied under the name the in-app updater parses:
-          # `Rism-<version>-<abi>.apk` (Rism-0.3-beta-arm64-v8a.apk for this beta line).
+          # `Rism-<version>-<abi>.apk` (Rism-0.4-beta-arm64-v8a.apk for this beta line).
           # Sizes go into the release notes (`abi<TAB>MB` per line). apks.tsv is written in app/.
-          VERSION_DISPLAY="0.3-beta"
+          VERSION_DISPLAY="0.4-beta"
           : > "$RELEASE_DIR/sizes.tsv"
           while IFS=$'\t' read -r abi bytes path; do
             cp "$path" "$RELEASE_DIR/Rism-${VERSION_DISPLAY}-${abi}.apk"

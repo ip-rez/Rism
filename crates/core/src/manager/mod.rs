@@ -160,6 +160,14 @@ impl Core {
         &self.0.video
     }
 
+    /// Seeds the video-probe cache (TEST SEAM, `#[doc(hidden)]`): an integration test
+    /// injects a resolver answer the way `resolve_via_server` would have cached it. Not
+    /// part of the app's surface; the production path writes this cache only itself.
+    #[doc(hidden)]
+    pub fn seed_video_probe(&self, page_url: &str, probe: serde_json::Value) {
+        crate::manager::jobs::remember_probe(&mut self.0.state.lock().video_probes, page_url, probe);
+    }
+
     /// Open storage, restore state and start background services.
     pub async fn start(opts: CoreOptions) -> Result<Self> {
         crate::rt::init();
