@@ -82,10 +82,14 @@ pub struct ResolveAnswer {
     pub error: Option<String>,
 }
 
-/// Whether `url` is a link the resolver may ever see: the host (and, for YouTube, its common
-/// short forms) decides, never the path.
+/// Whether `url` is a link the resolver may ever see: an http(s) scheme and the host (and,
+/// for YouTube, its common short forms) decide, never the path.
 pub fn site_of(url: &str) -> Option<&'static str> {
-    let host = url::Url::parse(url).ok()?.host_str()?.to_ascii_lowercase();
+    let u = url::Url::parse(url).ok()?;
+    if u.scheme() != "https" && u.scheme() != "http" {
+        return None;
+    }
+    let host = u.host_str()?.to_ascii_lowercase();
     let host = host.trim_start_matches("www.");
     // YouTube's own domains plus the short ones people paste.
     for yt in [
