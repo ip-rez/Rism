@@ -615,7 +615,7 @@ mod tests {
         trex.extend_from_slice(&vf0);
         trex.extend_from_slice(&track_id.to_be_bytes());
         trex.extend_from_slice(&1u32.to_be_bytes()); // sample_description_index
-        let default_dur = if track_id == 1 { 3003 } else { 1024 };
+        let default_dur: u32 = if track_id == 1 { 3003 } else { 1024 };
         trex.extend_from_slice(&default_dur.to_be_bytes());
         trex.extend_from_slice(&0u32.to_be_bytes());
         trex.extend_from_slice(&0u32.to_be_bytes());
