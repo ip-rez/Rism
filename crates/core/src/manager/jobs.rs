@@ -2186,6 +2186,7 @@ pub(crate) fn resolver_site(page_url: &str) -> Option<&'static str> {
 
 /// Why a page the resolver serves could not be read: the resolver's own error, or the
 /// cancellation of the wait for it. One sentence each, to the user; the detail to the log.
+#[derive(Debug)]
 pub(crate) enum PageReadError {
     Resolver(rism_video::resolver::ResolveError),
     Cancelled,
