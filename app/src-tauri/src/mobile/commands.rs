@@ -2235,9 +2235,11 @@ mod android_jni {
     /// Java's own answer; `Err` when Java threw, as `jni:<Exception>`; `fallback` when there
     /// was no bridge at all (no VM, no context) or Java answered `null`.
     fn bridge_status(method: &str, sig: &str, arg: &str, fallback: &str) -> String {
+        // Java's answer, or the code of what it threw; `fallback` only when Java answered null
+        // or there was no bridge at all.
         with_env(|env, ctx| Some(call_static_string_reported(env, ctx, method, sig, arg)))
-            .unwrap_or_else(|| Err("jni:no_vm".to_string()))
-            .unwrap_or_else(|code| code)
+            .unwrap_or(Err("jni:no_vm".to_string()))
+            .unwrap_or_else(String::from)
             .unwrap_or_else(|| fallback.to_string())
     }
 

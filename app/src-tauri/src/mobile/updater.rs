@@ -145,7 +145,7 @@ pub async fn download(app: AppHandle) -> CmdResult<String> {
         return Err("nothing_to_download".into());
     };
     // Remembered for the resume, for as long as this update is the one in hand.
-    *UpdaterState::state(&app).paused_update.lock().unwrap() = Some(update);
+    *UpdaterState::state(&app).paused_update.lock().unwrap() = Some(update.clone());
     let dir = update_dir(&app);
     if let Err(e) = std::fs::create_dir_all(&dir) {
         return Err(format!("download_failed:could not write the update: {e}"));
