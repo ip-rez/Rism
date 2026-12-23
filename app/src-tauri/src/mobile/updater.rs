@@ -50,7 +50,7 @@ impl UpdaterState {
 fn device(app: &AppHandle) -> Option<(Abi, String)> {
     let info = crate::mobile::commands::android_updater_info()?;
     let abi = Abi::from_android(info.abi.as_str())?;
-    // The version name as the build carries it (`0.1-beta`, or a legacy `1.3.4-android.87`
+    // The version name as the build carries it (`0.3-beta`, or a legacy `1.3.4-android.87`
     // on an install that has not yet moved to the beta line). It is passed through
     // unchanged: the beta line's build number lives in `versionCode` (a separate monotonic
     // counter), not in the name, and the version comparison understands both shapes.

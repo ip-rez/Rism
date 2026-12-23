@@ -49,7 +49,7 @@ impl Abi {
     }
 
     /// The ABI as the release's asset names carry it. The workflow names this beta line's
-    /// files `Rism-0.1-beta-arm64-v8a.apk`, so the full Android token is the matcher; the
+    /// files `Rism-0.3-beta-arm64-v8a.apk`, so the full Android token is the matcher; the
     /// legacy line's `-arm64-` shape still matches through [`Abi::android_token`]'s arm64-v8a
     /// alternative in `is_allowed_asset`.
     pub fn asset_token(self) -> &'static str {
@@ -750,6 +750,46 @@ mod tests {
         );
         assert!(find_update(&beta_01, "0.2-beta", Abi::Arm64).is_none(), "never 0.1-beta to a 0.2-beta install");
         assert!(find_update(&beta_01, "0.2.0-beta.1", Abi::Arm64).is_none());
+    }
+
+    #[test]
+    fn the_0_3_beta_is_offered_to_a_0_2_beta_install_and_never_the_other_way() {
+        // This phase's core guarantee: 0.3-beta is newer than 0.2-beta, in display and SemVer
+        // forms, on every ABI; the same version is never an update; never a downgrade.
+        let dl = |f: &str| format!("https://github.com/ip-rez/Rism/releases/download/v0.3.0-beta.1/{f}");
+        let beta_03 = release(
+            "v0.3.0-beta.1",
+            vec![
+                asset("Rism-0.3-beta-arm64-v8a.apk", &dl("Rism-0.3-beta-arm64-v8a.apk")),
+                asset("Rism-0.3-beta-armeabi-v7a.apk", &dl("Rism-0.3-beta-armeabi-v7a.apk")),
+                asset("Rism-0.3-beta-x86_64.apk", &dl("Rism-0.3-beta-x86_64.apk")),
+            ],
+        );
+        for (abi, name) in [
+            (Abi::Arm64, "Rism-0.3-beta-arm64-v8a.apk"),
+            (Abi::ArmV7, "Rism-0.3-beta-armeabi-v7a.apk"),
+            (Abi::X86_64, "Rism-0.3-beta-x86_64.apk"),
+        ] {
+            for current in ["0.2-beta", "0.2.0-beta.1", "0.1-beta", "1.3.4-android.87"] {
+                let u = find_update(&beta_03, current, abi)
+                    .unwrap_or_else(|| panic!("0.3-beta offered to a {current} install on {name}"));
+                assert_eq!(u.version, "0.3.0-beta.1");
+                assert_eq!(u.asset.name, name, "each device gets its own APK");
+            }
+        }
+        // Up to date on itself, both forms, and never a downgrade.
+        for same in ["0.3-beta", "0.3.0-beta.1"] {
+            assert!(find_update(&beta_03, same, Abi::Arm64).is_none(), "the same beta is no update");
+        }
+        let beta_02 = release(
+            "v0.2.0-beta.1",
+            vec![asset("Rism-0.2-beta-arm64-v8a.apk", "https://github.com/ip-rez/Rism/releases/download/v0.2.0-beta.1/Rism-0.2-beta-arm64-v8a.apk")],
+        );
+        for current in ["0.3-beta", "0.3.0-beta.1", "0.3-beta.2"] {
+            assert!(find_update(&beta_02, current, Abi::Arm64).is_none(), "never 0.2-beta to a {current} install");
+        }
+        assert!(Version::parse("0.3-beta").unwrap() > Version::parse("0.2-beta").unwrap());
+        assert_eq!(Version::parse("0.3-beta"), Version::parse("0.3.0-beta.1"), "display and SemVer of one release are equal");
     }
 
     #[test]

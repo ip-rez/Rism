@@ -1445,6 +1445,11 @@ fn room_to_merge(needed: u64, free: Option<u64>) -> std::result::Result<(), NotE
 /// still missing is an error.
 async fn prepare_video_tools(core: &Core) -> Result<()> {
     let video = &core.0.video;
+    // Android runs the runtime bundled in the APK: there is nothing to download, and no
+    // deno or ffmpeg download could be used there anyway.
+    if video.is_embedded() {
+        return Ok(());
+    }
     if !video.needs_tools().await {
         return Ok(());
     }

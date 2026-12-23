@@ -13,6 +13,8 @@
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::io::Write;
 
 use crate::error::{Result, VideoError};
 
@@ -132,10 +134,20 @@ pub fn can_finish_without_ffmpeg(job: &PostProcess) -> bool {
     if media.len() != 1 {
         return false;
     }
-    if job.audio_conversion.is_some() || job.embed_subtitles || job.embed_thumbnail || job.embed_chapters || job.cut.is_some() {
+    // Sound only: the plan asks for a conversion for every audio choice. When the downloaded
+    // track already IS the target format (an AAC track asked for as M4A), finishing is a
+    // rename; any other conversion (MP3, Opus, FLAC, WAV from another codec) needs an encoder.
+    if let Some(conv) = &job.audio_conversion {
+        let same = media
+            .iter()
+            .any(|i| i.ext.trim_start_matches('.').eq_ignore_ascii_case(conv.format.ext()));
+        if !same {
+            return false;
+        }
+    }
+    if job.embed_subtitles || job.embed_thumbnail || job.embed_chapters || job.cut.is_some() {
         return false;
     }
-    // Subtitle files kept beside the video need no muxing; fine.
     true
 }
 
@@ -306,6 +318,43 @@ mod tests {
             ext: "m4a".into(),
         });
         assert!(!can_finish_without_ffmpeg(&separate), "two tracks need a muxer");
+    }
+
+    #[test]
+    fn sound_only_is_a_rename_when_the_track_is_already_in_the_target_format_and_an_encode_otherwise() {
+        use crate::ffmpeg::AudioConversion;
+        use crate::model::AudioFormat;
+        let mut job = PostProcess {
+            inputs: vec![crate::ffmpeg::PostInput {
+                role: PlanStreamRole::Audio,
+                file_name: "a.m4a".into(),
+                path: Some(PathBuf::from("/tmp/a.m4a")),
+                language: None,
+                name: None,
+                codec: Some("mp4a.40.2".into()),
+                ext: "m4a".into(),
+            }],
+            output_path: PathBuf::from("/out/final.m4a"),
+            container: Container::Mp4,
+            audio_conversion: Some(AudioConversion { format: AudioFormat::M4a, bitrate_kbps: None, source_codec: Some("mp4a.40.2".into()) }),
+            metadata: None,
+            chapters: Vec::new(),
+            embed_subtitles: false,
+            embed_thumbnail: false,
+            embed_chapters: false,
+            write_subtitles: false,
+            subtitle_format: Default::default(),
+            write_thumbnail: false,
+            sponsorblock: None,
+            duration: None,
+            delete_inputs: true,
+            cut: None,
+        };
+        assert!(can_finish_without_ffmpeg(&job), "M4A asked from an AAC track: a rename");
+        job.audio_conversion = Some(AudioConversion { format: AudioFormat::Mp3, bitrate_kbps: Some(320), source_codec: Some("mp4a.40.2".into()) });
+        assert!(!can_finish_without_ffmpeg(&job), "MP3 from an AAC track needs an encoder");
+        job.audio_conversion = Some(AudioConversion { format: AudioFormat::Opus, bitrate_kbps: None, source_codec: Some("opus".into()) });
+        assert!(!can_finish_without_ffmpeg(&job), "the file is an .m4a whatever its codec says");
     }
 
     #[test]

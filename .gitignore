@@ -34,3 +34,4 @@ Thumbs.db
 # Python bytecode from the CI helper scripts (.github/scripts/*.py)
 __pycache__/
 *.pyc
+app/src-tauri/gen/android/app/src/main/jniLibs/

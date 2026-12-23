@@ -1,0 +1,218 @@
+// The video flow on Android (yt-dlp inside the app): one state machine from "a link was pasted"
+// to "it is downloaded and filed in its category". Pure (`reduceVideo`) so every step is
+// tested; `useVideo` is what the sheet reads. The category follows the FINAL FILE's type
+// (Rez's rule): a video → Video, sound only → Music, whatever the site.
+import { t } from "../lib/i18n";
+import { create } from "zustand";
+import type { VideoChoice, VideoInfo } from "../lib/api";
+
+export type VideoStep = "idle" | "detecting" | "ready" | "starting" | "downloading" | "paused" | "merging" | "done" | "error";
+
+/** What went wrong, in the terms the sheet can act on. */
+export type VideoErrorKind = "offline" | "needs_cookies" | "private" | "gone" | "unsupported" | "engine" | "unknown";
+
+export interface VideoError {
+  kind: VideoErrorKind;
+  /** In a person's words, in the app's language. */
+  message: string;
+  /** The engine's own text, for "Details". Never shown on its own. */
+  detail: string;
+}
+
+export interface VideoState {
+  step: VideoStep;
+  url: string;
+  /** The page's formats, once read. */
+  info: VideoInfo | null;
+  /** The quality picked (the default, or the user's). */
+  choice: VideoChoice | null;
+  /** The category the file will be filed in: `video` or `music`. */
+  category: "video" | "music" | null;
+  /** The ids of the downloads this flow started (one, or a playlist's). */
+  itemIds: string[];
+  /** 0..1 across every item. */
+  progress: number | null;
+  received: number;
+  total: number;
+  speed: number;
+  eta: number;
+  error: VideoError | null;
+  errorKind: VideoErrorKind | null;
+  donePath: string | null;
+  doneName: string | null;
+  /** When the store last took a progress update (ms): the throttle's clock. */
+  lastProgressAt: number;
+}
+
+export type VideoAction =
+  | { type: "detect"; url: string }
+  | { type: "detected"; info: VideoInfo }
+  | { type: "failed"; raw: string; offline: boolean }
+  | { type: "pick"; choice: VideoChoice }
+  | { type: "start" }
+  | { type: "started"; itemId: string; itemIdList: string[] }
+  | { type: "progress"; itemId: string; received: number; total: number; speed: number; eta: number; now?: number }
+  | { type: "item"; itemId: string; status: "active" | "paused" | "completed" | "error"; path?: string; fileName?: string; message?: string }
+  | { type: "retry" }
+  | { type: "cancel" }
+  | { type: "close" };
+
+export const initialVideo = (): VideoState => ({
+  step: "idle",
+  url: "",
+  info: null,
+  choice: null,
+  category: null,
+  itemIds: [],
+  progress: null,
+  received: 0,
+  total: 0,
+  speed: 0,
+  eta: 0,
+  error: null,
+  errorKind: null,
+  donePath: null,
+  doneName: null,
+  lastProgressAt: 0,
+});
+
+/** The category a choice lands in: sound only is Music, a video is Video. */
+export function categoryOf(choice: VideoChoice | null | undefined): "video" | "music" | null {
+  if (!choice) return null;
+  return choice.kind === "audio" ? "music" : "video";
+}
+
+/** What this build can do without ffmpeg (Android): one finished track, no merge, no re-encode.
+ *  A choice is "usable" when it is one track as it is; otherwise the row says why. */
+export const ANDROID_LIMITS = {
+  /** Video and audio come as two files that would have to be merged. */
+  needsMerge: (c: VideoChoice) => c.kind === "video" && !c.formatId && !!c.videoFormatId && !!c.audioFormatId,
+  /** Sound only in a format the track is not already in (MP3 from an M4A/Opus track, …). */
+  needsReencode: (c: VideoChoice) => c.kind === "audio" && !!c.audioFormat && !c.formatId,
+  usable: (c: VideoChoice) => !ANDROID_LIMITS.needsMerge(c) && !ANDROID_LIMITS.needsReencode(c),
+};
+
+/** The size of a choice in words (from the engine's estimate). */
+function sizeOf(c: VideoChoice): string {
+  if (c.estSize && c.estSize > 0) {
+    const mb = c.estSize / 1_048_576;
+    return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb >= 100 ? mb.toFixed(0) : mb.toFixed(1)} MB`;
+  }
+  // The sub label carries it as text ("MP4 · ~412 MB"): keep the size part.
+  const m = /~?\s*([\d.,]+\s*(?:KB|MB|GB))/i.exec(c.subLabel);
+  return m ? `≈ ${m[1]}` : "";
+}
+
+export interface QualityRow {
+  choice: VideoChoice;
+  kind: "video" | "audio";
+  /** `1080p`, `Audio`… */
+  label: string;
+  /** `~412 MB` */
+  size: string;
+  /** Why this row cannot be used as it is on this build (Android), if it cannot. */
+  note?: string;
+}
+
+/** The quality menu: simplified on purpose — resolution and size, videos first, then sound
+ *  only. Codec details stay in the engine's label for whoever reads them. */
+export function qualityRows(info: VideoInfo, embedded: boolean): QualityRow[] {
+  const rows = (info.choices ?? []).map((choice) => {
+    const note = embedded
+      ? ANDROID_LIMITS.needsMerge(choice)
+        ? t("Separate video and sound tracks; pick a combined quality")
+        : ANDROID_LIMITS.needsReencode(choice)
+          ? t("Needs a conversion this build can't do")
+          : undefined
+      : undefined;
+    return { choice, kind: choice.kind, label: choice.label.split("·")[0].trim(), size: sizeOf(choice), note };
+  });
+  // Videos by height (tallest first), sound only last; usable rows before unusable ones.
+  const rank = (r: QualityRow) => (r.kind === "audio" ? 1 : 0);
+  return rows.sort((a, b) => rank(a) - rank(b) || (b.choice.height ?? 0) - (a.choice.height ?? 0) || (ANDROID_LIMITS.usable(a.choice) ? 0 : 1) - (ANDROID_LIMITS.usable(b.choice) ? 0 : 1));
+}
+
+/** The default choice: the best video that downloads as one finished track. Sound only when
+ *  there is no such video (a music page). `None` when nothing can be used as it is. */
+export function pickDefaultChoice(info: VideoInfo, embedded: boolean): VideoChoice | null {
+  const choices = info.choices ?? [];
+  const usable = embedded ? choices.filter(ANDROID_LIMITS.usable) : choices;
+  const video = usable.filter((c) => c.kind === "video").sort((a, b) => (b.height ?? 0) - (a.height ?? 0))[0];
+  if (video) return video;
+  return usable.find((c) => c.kind === "audio") ?? null;
+}
+
+/** An engine failure in a person's words. `offline` wins when the device has no network. */
+export function explainVideoError(raw: string, offline: boolean): VideoError {
+  const detail = raw.trim();
+  if (offline || /network is unreachable|temporary failure in name resolution|could not resolve|no route to host|connection refused|timed out|network error|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED/i.test(detail)) {
+    return { kind: "offline", message: t("You seem to be offline. Check your connection and try again."), detail };
+  }
+  if (/not a bot|sign in to confirm|login required|log in to|HTTP Error 403|HTTP Error 401|rate-limit reached|cookies/i.test(detail)) {
+    return { kind: "needs_cookies", message: t("This site asks you to sign in. Add your cookies for it in Settings, or try another link."), detail };
+  }
+  if (/private video|is private|members-only|join this channel|purchase|paid content/i.test(detail)) {
+    return { kind: "private", message: t("This video is private. It can only be downloaded by someone who can watch it."), detail };
+  }
+  if (/video unavailable|this video is unavailable|has been removed|no longer available|deleted|does not exist|not found|404/i.test(detail)) {
+    return { kind: "gone", message: t("This video is gone: it was removed, or the link is wrong."), detail };
+  }
+  if (/unsupported url|no video formats|unable to extract|is not a valid url|unable to recognize/i.test(detail)) {
+    return { kind: "unsupported", message: t("Rism can't read this link. Check it, or try the page's video itself."), detail };
+  }
+  if (/javascript runtime|js runtime|solver|runtime/i.test(detail)) {
+    return { kind: "engine", message: t("The video engine needs an update to read this page. Update it in Settings."), detail };
+  }
+  return { kind: "unknown", message: t("Rism couldn't read this page."), detail };
+}
+
+/** How often the store takes a progress update (ms). The last one (100 %) always lands. */
+export const PROGRESS_EVERY_MS = 100;
+
+export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
+  switch (a.type) {
+    case "detect":
+      return { ...initialVideo(), step: "detecting", url: a.url };
+    case "detected":
+      return { ...s, step: "ready", info: a.info, error: null, errorKind: null };
+    case "failed":
+      return { ...s, step: "error", error: explainVideoError(a.raw, a.offline), errorKind: explainVideoError(a.raw, a.offline).kind };
+    case "pick":
+      return s.step === "ready" ? { ...s, choice: a.choice, category: categoryOf(a.choice) } : s;
+    case "start":
+      return s.step === "ready" && s.choice ? { ...s, step: "starting", progress: null, received: 0, total: 0, speed: 0, eta: 0 } : s;
+    case "started":
+      return { ...s, step: "downloading", itemIds: a.itemIdList, progress: 0 };
+    case "progress": {
+      if (s.step !== "downloading" && s.step !== "paused") return s;
+      const done = a.total > 0 && a.received >= a.total;
+      const now = a.now ?? Date.now();
+      // Throttled: the WebView re-renders at most ~10×/s; the final tick is never dropped.
+      if (!done && now - s.lastProgressAt < PROGRESS_EVERY_MS) return s;
+      const progress = a.total > 0 ? Math.min(1, Math.max(s.progress ?? 0, a.received / a.total)) : s.progress;
+      return { ...s, step: "downloading", progress, received: a.received, total: a.total, speed: a.speed, eta: a.eta, lastProgressAt: now };
+    }
+    case "item":
+      if (a.status === "completed") {
+        return { ...s, step: "done", progress: 1, donePath: a.path ?? null, doneName: a.fileName ?? null };
+      }
+      if (a.status === "error") {
+        const err = explainVideoError(a.message ?? "", false);
+        return { ...s, step: "error", error: err, errorKind: err.kind };
+      }
+      return { ...s, step: a.status === "paused" ? "paused" : "downloading" };
+    case "retry":
+      return s.step === "error" && s.url ? { ...initialVideo(), step: "detecting", url: s.url } : s;
+    case "cancel":
+    case "close":
+      return { ...initialVideo(), url: a.type === "cancel" ? "" : s.url };
+    default:
+      return s;
+  }
+}
+
+export const useVideo = create<VideoState>(() => initialVideo());
+
+export function dispatchVideo(a: VideoAction) {
+  useVideo.setState(reduceVideo(useVideo.getState(), a));
+}
