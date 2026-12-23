@@ -502,10 +502,13 @@ class MainActivity : TauriActivity() {
     @JvmStatic
     fun installApk(path: String): String {
       val act = activityRef?.get() ?: return "no_activity_ref"
+      // An activity on its way out cannot launch another activity (its main thread may not
+      // get to the runnable before it goes). `runOnUiThread` returns Unit, not a Boolean.
+      if (act.isFinishing || act.isDestroyed) return "no_activity_ref"
       val result = arrayOf<String?>(null)
       val done = CountDownLatch(1)
       // startActivity must run on the main thread; the bridge calls this from a worker.
-      val posted = act.runOnUiThread {
+      act.runOnUiThread {
         try {
           result[0] = launchInstaller(act, path)
         } catch (t: Throwable) {
@@ -515,7 +518,6 @@ class MainActivity : TauriActivity() {
           done.countDown()
         }
       }
-      if (!posted && result[0] == null) return "no_activity_ref"
       // The main thread is normally here at once. If it never comes (an ANR, a destroyed
       // activity) the wait is bounded, and the sheet gets a code — never a hang, never "error".
       if (!done.await(10, TimeUnit.SECONDS)) return "launcher_timeout"
