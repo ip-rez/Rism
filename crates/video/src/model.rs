@@ -490,6 +490,8 @@ pub struct Choice {
     /// Android: finishing this choice needs a re-encode the bundled build cannot do (MP3 from
     /// an AAC track, …). `false` when the downloaded track already is the target format (a
     /// plain rename), for video, and on desktop. Computed by the engine, never by the UI.
+    /// `default` so a stored probe JSON from an older build still deserializes.
+    #[serde(default)]
     pub needs_encode: bool,
 }
 
