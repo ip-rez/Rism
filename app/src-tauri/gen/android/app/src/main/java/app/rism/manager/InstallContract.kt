@@ -7,7 +7,7 @@ import java.io.File
  * JVM (the CI runs `testReleaseUnitTest`): which APK may be handed to the installer, and
  * what became of an install. `MainActivity` calls these — the tests cover the code the
  * phone runs, not a copy of it. The launch codes themselves (`ok`, `needs_install_permission`,
- * `no_app`, …) are documented on `MainActivity.installApk` and pinned by `InstallCodesTest`
+ * `no_app`, …) are documented on `MainActivity.installApk` and pinned by `InstallContractTest`
  * against the list the UI translates.
  */
 internal object InstallContract {
