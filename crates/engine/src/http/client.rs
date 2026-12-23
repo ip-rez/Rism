@@ -355,10 +355,12 @@ mod tests {
     // REFUSES a certificate that is not signed by a trusted root. The loopback server below
     // stands in for the resolver: the same path a phone takes, minus only the real host.
 
-    /// A self-signed certificate for `localhost` / `127.0.0.1` (EC P-256). A public test
+    /// A self-signed certificate for `localhost` / `127.0.0.1` (EC P-256) and its key, as
+    /// PKCS #8 DER (`openssl pkcs8 -topk8 -nocrypt … -outform DER`). `openssl ec -outform
+    /// DER` gives SEC 1, which rustls refuses as a PKCS #8 key (CI run #21). A public test
     /// fixture: it can sign nothing but this loopback server, and is not a secret.
     const SELF_SIGNED_CERT_B64: &str = "MIIBmzCCAUGgAwIBAgIUXEN582OaOh2593xAoZKba2Oub/kwCgYIKoZIzj0EAwIwFDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MTIyMzE2NTMzNFoYDzIxMjYxMTI5MTY1MzM0WjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASEhZgl4t8Mc4jBxXZfkYw62NkWGyw5KzwIDReKeZP7+VMloiVUOs/kC11svk+vzpZv8pGhr2QwMUJjXpIeNMino28wbTAdBgNVHQ4EFgQUxDmptNkXN98fvTQZ15nWXAe54TQwHwYDVR0jBBgwFoAUxDmptNkXN98fvTQZ15nWXAe54TQwDwYDVR0TAQH/BAUwAwEB/zAaBgNVHREEEzARggtsb2NhbGhvc3SHBH8AAAEwCgYIKoZIzj0EAwIDSAAwRQIhAJIhkss7ZeClenMCqplRbGGls1ZqkFzb6bTDEH8BzvlfAiBt4Lu8mmNOJcSnsswgpsLND4sQbgdMQf3c977npDs5VA==";
-    const SELF_SIGNED_KEY_B64: &str = "MHcCAQEEIKJRkFm7JtpBVO4AEsLfKqFm7UWBSmlFg+8+OJQU1IsWoAoGCCqGSM49AwEHoUQDQgAEhIWYJeLfDHOIwcV2X5GMOtjZFhssOSs8CA0XinmT+/lTJaIlVDrP5AtdbL5Pr86Wb/KRoa9kMDFCY16SHjTIpw==";
+    const SELF_SIGNED_KEY_B64: &str = "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgolGQWbsm2kFU7gASwt8qoWbtRYFKaUWD7z44lBTUixahRANCAASEhZgl4t8Mc4jBxXZfkYw62NkWGyw5KzwIDReKeZP7+VMloiVUOs/kC11svk+vzpZv8pGhr2QwMUJjXpIeNMin";
 
     fn der(b64: &str) -> Vec<u8> {
         use base64::Engine as _;
