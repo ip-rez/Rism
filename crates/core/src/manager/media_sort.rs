@@ -88,7 +88,8 @@ pub fn final_file_name(title: &str, playlist_index: Option<u32>, ext: &str) -> S
     let clean_ext = ext.trim().trim_start_matches('.');
     let ext = if clean_ext.is_empty() { "mp4" } else { clean_ext };
     let clean = rism_video::template::sanitize_component(title);
-    let clean = if clean.is_empty() { "Video" } else { clean.as_str() };
+    // The sanitizer's fallback for an empty name is `_`; a person sees "Video" instead.
+    let clean = if clean.is_empty() || clean == "_" { "Video" } else { clean.as_str() };
     match playlist_index {
         Some(i) => format!("{i:02} - {clean}.{ext}"),
         None => format!("{clean}.{ext}"),
