@@ -9,6 +9,8 @@
 
 pub mod commands;
 pub mod updater;
+#[cfg(target_os = "android")]
+mod ytdlp_runtime;
 
 use rism_core::manager::{Core, CoreOptions};
 use tauri::{Emitter, Manager};
@@ -229,6 +231,8 @@ pub fn run_shell() {
     };
     app.manage(core.clone());
     app.manage(updater::UpdaterState::default());
+    #[cfg(target_os = "android")]
+    ytdlp_runtime::install(app.handle().clone(), core.clone());
     spawn_event_forwarder(app.handle().clone(), core);
 
     // Single fullscreen activity window; the UI renders after `bootstrap` answers.

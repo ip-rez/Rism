@@ -38,7 +38,11 @@ pub fn global_args(tools: &ToolPaths, opts: &VideoOptions, url: &str) -> Vec<Str
         a.push("--ffmpeg-location".into());
         a.push(loc.to_string_lossy().into_owned());
     }
-    if let Some(deno) = &tools.deno {
+    // The runtime this build ships (Android: QuickJS inside the APK) wins over a deno on PATH.
+    if let Some((name, path)) = &opts.js_runtime {
+        a.push("--js-runtimes".into());
+        a.push(format!("{name}:{}", path.to_string_lossy()));
+    } else if let Some(deno) = &tools.deno {
         a.push("--js-runtimes".into());
         a.push(format!("deno:{}", deno.to_string_lossy()));
     }
@@ -528,5 +532,27 @@ mod tests {
         let path = a.0.clone();
         drop(a);
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn an_embedded_js_runtime_is_named_in_the_js_runtimes_option() {
+        // Android: no deno there; QuickJS ships inside the APK and yt-dlp is told its path.
+        let opts = VideoOptions {
+            js_runtime: Some(("quickjs".into(), PathBuf::from("/n/lib/librism_qjs.so"))),
+            ..Default::default()
+        };
+        let tools = ToolPaths { ytdlp: Some("/n/lib/librism_ytdlp.so".into()), ffmpeg: None, ffprobe: None, deno: None };
+        let a = global_args(&tools, &opts, "https://www.youtube.com/watch?v=x");
+        let i = a.iter().position(|x| x == "--js-runtimes").expect("--js-runtimes is passed");
+        assert_eq!(a[i + 1], "quickjs:/n/lib/librism_qjs.so");
+        // deno is never offered at the same time (one runtime, the one this device has).
+        assert!(!a.iter().any(|x| x.starts_with("deno:")));
+        // Everywhere else (desktop): nothing changes.
+        let plain = global_args(
+            &ToolPaths { ytdlp: Some("/bin/yt-dlp".into()), ffmpeg: None, ffprobe: None, deno: Some("/bin/deno".into()) },
+            &VideoOptions::default(),
+            "https://x/",
+        );
+        assert!(plain.contains(&"deno:/bin/deno".to_string()));
     }
 }

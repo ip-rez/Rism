@@ -155,6 +155,11 @@ pub(crate) struct Inner {
 pub struct Core(pub(crate) Arc<Inner>);
 
 impl Core {
+    /// The video backend (yt-dlp on desktop; the bundled runtime on Android).
+    pub fn video(&self) -> &rism_video::VideoService {
+        &self.0.video
+    }
+
     /// Open storage, restore state and start background services.
     pub async fn start(opts: CoreOptions) -> Result<Self> {
         crate::rt::init();

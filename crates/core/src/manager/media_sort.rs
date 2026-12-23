@@ -73,6 +73,14 @@ pub fn media_save_dir(
     categories::save_dir_for(category, base, use_category_folders)
 }
 
+/// The extension of the file a quality choice produces: the audio format for sound-only
+/// choices (converted or not), else the choice's container.
+pub fn final_ext(choice: &rism_video::Choice) -> String {
+    choice
+        .audio_format
+        .map_or_else(|| choice.container.ext().to_string(), |f| f.ext().to_string())
+}
+
 /// The clean final file name for one media item: its title (sanitized with the same table
 /// yt-dlp's `--windows-filenames` uses, [`rism_video::template::sanitize_component`]), its
 /// playlist number when part of one, and the real extension of the final file.
@@ -154,6 +162,20 @@ mod tests {
                 assert!(!name.contains(banned), "{name} contains {banned}");
             }
         }
+    }
+
+    #[test]
+    fn the_final_extension_is_the_formats_own_not_the_sites() {
+        let base = rism_video::Choice {
+            id: "x".into(),
+            kind: rism_video::ChoiceKind::Audio,
+            container: rism_video::Container::Mp4,
+            audio_format: Some(rism_video::AudioFormat::M4a),
+            ..Default::default()
+        };
+        assert_eq!(final_ext(&base), "m4a", "an audio choice carries its audio format");
+        let video = rism_video::Choice { kind: rism_video::ChoiceKind::Video, audio_format: None, container: rism_video::Container::Webm, ..base.clone() };
+        assert_eq!(final_ext(&video), "webm", "a video choice carries its container");
     }
 
     #[test]

@@ -60,6 +60,15 @@ pub struct VideoOptions {
     /// `None` = Rism's usual order. See [`crate::choices::compute_choices_preferring`].
     #[serde(deserialize_with = "empty_as_none")]
     pub preferred_codec: Option<String>,
+    /// Android only: the JavaScript runtime shipped inside the APK, as yt-dlp names it
+    /// (`("quickjs", <path>)` → `--js-runtimes quickjs:<path>`). `None` everywhere else.
+    /// Set by the shell from the device, never read from settings or import/export.
+    #[serde(skip)]
+    pub js_runtime: Option<(String, PathBuf)>,
+    /// Android only: the Python interpreter shipped inside the APK that runs yt-dlp (a
+    /// script there, not an executable). `None` everywhere else. Set by the shell.
+    #[serde(skip)]
+    pub embedded_runner: Option<PathBuf>,
 }
 
 impl Default for VideoOptions {
@@ -78,6 +87,8 @@ impl Default for VideoOptions {
             delete_temp_inputs: true,
             extra_ytdlp_args: Vec::new(),
             preferred_codec: None,
+            js_runtime: None,
+            embedded_runner: None,
         }
     }
 }
