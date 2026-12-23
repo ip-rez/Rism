@@ -1456,5 +1456,11 @@
   "yt-dlp": "yt-dlp",
   "Reading the version…": "Ανάγνωση έκδοσης…",
   "Not available on this device": "Μη διαθέσιμο σε αυτή τη συσκευή",
-  "Update now": "Ενημέρωση τώρα"
+  "Update now": "Ενημέρωση τώρα",
+  "A cookies file is set. It is used for the sites that ask you to sign in.": "Έχει οριστεί αρχείο cookies. Χρησιμοποιείται για τους ιστότοπους που ζητούν σύνδεση.",
+  "Cookies cleared.": "Τα cookies διαγράφηκαν.",
+  "Cookies file contents": "Περιεχόμενο αρχείου cookies",
+  "Cookies saved. They are used only on this device.": "Τα cookies αποθηκεύτηκαν. Χρησιμοποιούνται μόνο σε αυτή τη συσκευή.",
+  "Paste a cookies.txt exported from your browser, for the sites that ask you to sign in.": "Επικολλήστε ένα cookies.txt εξαγόμενο από το πρόγραμμα περιήγησής σας, για ιστότοπους που ζητούν σύνδεση.",
+  "Save cookies": "Αποθήκευση cookies"
 }

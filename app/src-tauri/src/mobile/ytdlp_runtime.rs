@@ -85,6 +85,8 @@ fn install_inner(app: &AppHandle, core: &Core) -> bool {
             // Where an update downloaded from inside the app is written (writable, and it
             // takes precedence over the copy bundled in the APK).
             updated_ytdlp: Some(data_dir.join("yt-dlp")),
+            // A cookies.txt the user pasted in Settings, if they have one already.
+            cookies_file: Some(data_dir.join("cookies/cookies.txt")).filter(|p| p.is_file()),
         };
         tracing::info!(
             "yt-dlp runtime ready: runner={} js_runtime={:?}",

@@ -123,6 +123,8 @@ pub fn run_shell() {
             commands::update_ytdlp,
             commands::update_embedded_ytdlp,
             commands::video_engine_info,
+            commands::set_video_cookies,
+            commands::video_cookies_state,
             commands::integration_status,
             commands::repair_integration,
             commands::extension_dir,

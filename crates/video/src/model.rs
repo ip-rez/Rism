@@ -36,6 +36,11 @@ pub struct VideoOptions {
     /// Custom deno binary. `None` = managed copy, then system PATH.
     #[serde(deserialize_with = "empty_as_none")]
     pub deno_path: Option<PathBuf>,
+    /// A cookies.txt (Netscape format) the user exported from a browser and pointed Rism at.
+    /// Sent to yt-dlp as `--cookies`; read from the app's private dir, never embedded in the
+    /// APK and never leaving the device. `None` = none.
+    #[serde(deserialize_with = "empty_as_none")]
+    pub cookies_file: Option<PathBuf>,
     pub channel: UpdateChannel,
     /// Passed as `--cookies-from-browser` (e.g. `firefox`, `chrome:Profile 1`).
     #[serde(deserialize_with = "empty_as_none")]
@@ -77,6 +82,7 @@ impl Default for VideoOptions {
             ytdlp_path: None,
             ffmpeg_path: None,
             deno_path: None,
+            cookies_file: None,
             channel: UpdateChannel::Nightly,
             cookies_from_browser: None,
             user_agent: None,

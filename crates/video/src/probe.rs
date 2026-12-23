@@ -28,6 +28,12 @@ pub struct ToolPaths {
 /// browser cookies.
 pub fn global_args(tools: &ToolPaths, opts: &VideoOptions, url: &str) -> Vec<String> {
     let mut a = vec!["--ignore-config".to_string()];
+    // The user's own cookies.txt (Android: pasted into Settings) — before anything else that
+    // could also carry cookies, and instead of `--cookies-from-browser`, which is desktop-only.
+    if let Some(cf) = &opts.cookies_file {
+        a.push("--cookies".into());
+        a.push(cf.to_string_lossy().into_owned());
+    }
     if let Some(ff) = &tools.ffmpeg {
         // Pass the directory when ffprobe sits next to ffmpeg so yt-dlp finds both.
         let dir = ff.parent();
@@ -532,6 +538,23 @@ mod tests {
         let path = a.0.clone();
         drop(a);
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn the_users_cookies_file_is_passed_and_the_browser_one_is_not() {
+        let opts = VideoOptions {
+            cookies_file: Some(PathBuf::from("/data/cookies/cookies.txt")),
+            ..Default::default()
+        };
+        let tools = ToolPaths { ytdlp: Some("/n/lib/librism_ytdlp.so".into()), ffmpeg: None, ffprobe: None, deno: None };
+        let a = global_args(&tools, &opts, "https://www.instagram.com/reel/1/");
+        let i = a.iter().position(|x| x == "--cookies").expect("--cookies is passed");
+        assert_eq!(a[i + 1], "/data/cookies/cookies.txt");
+        // `--cookies-from-browser` is desktop-only and never reaches an Android call.
+        assert!(!a.iter().any(|x| x == "--cookies-from-browser"));
+        // No file, no flag.
+        let plain = global_args(&tools, &VideoOptions::default(), "https://x/");
+        assert!(!plain.iter().any(|x| x == "--cookies"));
     }
 
     #[test]

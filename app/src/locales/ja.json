@@ -1431,5 +1431,11 @@
   "yt-dlp": "yt-dlp",
   "Reading the version…": "バージョンを読み込み中…",
   "Not available on this device": "この端末では利用できません",
-  "Update now": "今すぐ更新"
+  "Update now": "今すぐ更新",
+  "A cookies file is set. It is used for the sites that ask you to sign in.": "Cookie ファイルが設定されています。ログインが必要なサイトに使われます。",
+  "Cookies cleared.": "Cookie を消去しました。",
+  "Cookies file contents": "Cookie ファイルの内容",
+  "Cookies saved. They are used only on this device.": "Cookie を保存しました。この端末でのみ使用されます。",
+  "Paste a cookies.txt exported from your browser, for the sites that ask you to sign in.": "ブラウザーから書き出した cookies.txt を貼り付けてください。ログインが必要なサイトのためのものです。",
+  "Save cookies": "Cookie を保存"
 }

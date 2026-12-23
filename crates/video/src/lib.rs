@@ -103,6 +103,10 @@ pub struct EmbeddedRuntime {
     /// Where an update downloaded from inside the app is written (a writable dir). `None`
     /// means only the bundled copy exists.
     pub updated_ytdlp: Option<PathBuf>,
+    /// The user's own cookies.txt (Netscape format), in the app's private dir, sent to yt-dlp
+    /// as `--cookies`. The user pastes or exports it; Rism never embeds one and never sends
+    /// it anywhere. `None` = none.
+    pub cookies_file: Option<PathBuf>,
 }
 
 /// Entry point used by the app core. Cheap to clone.
@@ -134,6 +138,7 @@ impl VideoService {
             opts.ytdlp_path = Some(rt.updated_ytdlp.clone().filter(|p| p.is_file()).unwrap_or_else(|| rt.ytdlp.clone()));
             opts.js_runtime = rt.js_runtime.clone();
             opts.embedded_runner = Some(rt.runner.clone());
+            opts.cookies_file = rt.cookies_file.clone().filter(|p| p.is_file());
         }
         if let Ok(mut o) = self.inner.opts.write() {
             *o = opts;
@@ -214,6 +219,23 @@ impl VideoService {
         self.inner.embedded.read().ok().and_then(|e| e.clone())
     }
 
+    /// Points the bundled runtime at the user's cookies file (`None` clears it), and re-applies
+    /// the options so the very next yt-dlp call carries `--cookies`.
+    pub fn set_cookies_file(&self, path: Option<PathBuf>) {
+        if let Ok(mut emb) = self.inner.embedded.write()
+            && let Some(rt) = emb.as_mut()
+        {
+            rt.cookies_file = path;
+        }
+        let o = self.options();
+        self.set_options(o);
+    }
+
+    /// The cookies file the bundled runtime is pointed at, if any.
+    pub fn cookies_file(&self) -> Option<PathBuf> {
+        self.inner.embedded.read().ok().and_then(|e| e.as_ref().and_then(|rt| rt.cookies_file.clone()))
+    }
+
     pub fn options(&self) -> VideoOptions {
         let mut o = self.inner.opts.read().map(|o| o.clone()).unwrap_or_default();
         if let Ok(emb) = self.inner.embedded.read()
@@ -222,6 +244,7 @@ impl VideoService {
             o.ytdlp_path = Some(rt.updated_ytdlp.clone().filter(|p| p.is_file()).unwrap_or_else(|| rt.ytdlp.clone()));
             o.js_runtime = rt.js_runtime.clone();
             o.embedded_runner = Some(rt.runner.clone());
+            o.cookies_file = rt.cookies_file.clone().filter(|p| p.is_file());
         }
         o
     }

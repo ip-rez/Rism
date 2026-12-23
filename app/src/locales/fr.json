@@ -1480,5 +1480,11 @@
   "yt-dlp": "yt-dlp",
   "Reading the version…": "Lecture de la version…",
   "Not available on this device": "Indisponible sur cet appareil",
-  "Update now": "Mettre à jour"
+  "Update now": "Mettre à jour",
+  "A cookies file is set. It is used for the sites that ask you to sign in.": "Un fichier cookies est défini. Il sert aux sites qui demandent une connexion.",
+  "Cookies cleared.": "Cookies effacés.",
+  "Cookies file contents": "Contenu du fichier cookies",
+  "Cookies saved. They are used only on this device.": "Cookies enregistrés. Ils ne sont utilisés que sur cet appareil.",
+  "Paste a cookies.txt exported from your browser, for the sites that ask you to sign in.": "Collez un cookies.txt exporté depuis votre navigateur, pour les sites qui demandent une connexion.",
+  "Save cookies": "Enregistrer les cookies"
 }

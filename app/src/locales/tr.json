@@ -1456,5 +1456,11 @@
   "yt-dlp": "yt-dlp",
   "Reading the version…": "Sürüm okunuyor…",
   "Not available on this device": "Bu cihazda kullanılamıyor",
-  "Update now": "Şimdi güncelle"
+  "Update now": "Şimdi güncelle",
+  "A cookies file is set. It is used for the sites that ask you to sign in.": "Bir çerez dosyası ayarlandı. Giriş isteyen siteler için kullanılır.",
+  "Cookies cleared.": "Çerezler silindi.",
+  "Cookies file contents": "Çerez dosyasının içeriği",
+  "Cookies saved. They are used only on this device.": "Çerezler kaydedildi. Yalnızca bu cihazda kullanılır.",
+  "Paste a cookies.txt exported from your browser, for the sites that ask you to sign in.": "Tarayıcınızdan dışa aktardığınız bir cookies.txt yapıştırın; giriş isteyen siteler için.",
+  "Save cookies": "Çerezleri kaydet"
 }
