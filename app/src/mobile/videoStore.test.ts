@@ -33,7 +33,7 @@ const INFO: VideoInfo = {
     { id: "v360", kind: "video", label: "360p · H.264", subLabel: "MP4 · ~86 MB", height: 360, fps: 30, hdr: false, container: "mp4", formatId: "18", accelerable: true },
     // The sound track IS AAC/M4A: asking for M4A is a rename; asking for MP3 is an encode.
     { id: "a-m4a", kind: "audio", label: "M4A · 128 kbps", subLabel: "~9 MB", container: "mp4", audioFormat: "m4a", formatId: "140", accelerable: true },
-    { id: "a-mp3", kind: "audio", label: "MP3 · 320 kbps", subLabel: "~22 MB", container: "mp4", audioFormat: "mp3", audioBitrateKbps: 320, audioFormatId: "140", accelerable: false },
+    { id: "a-mp3", kind: "audio", label: "MP3 · 320 kbps", subLabel: "~22 MB", container: "mp4", audioFormat: "mp3", audioBitrateKbps: 320, audioFormatId: "140", accelerable: false, needsEncode: true },
   ] as VideoChoice[],
 } as unknown as VideoInfo;
 

@@ -31,6 +31,15 @@ pub(crate) fn embedded_runtime() -> Option<crate::EmbeddedRuntime> {
     EMBEDDED.read().ok().and_then(|g| g.clone())
 }
 
+/// The yt-dlp file yt-dlp calls should actually run: an update downloaded from inside the
+/// app takes precedence over the copy bundled in the APK (the same rule `options()` applies).
+pub(crate) fn effective_ytdlp(rt: &crate::EmbeddedRuntime) -> std::path::PathBuf {
+    rt.updated_ytdlp
+        .clone()
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| rt.ytdlp.clone())
+}
+
 /// A command preconfigured for a background tool: no console window, UTF-8
 /// Python I/O, null stdin, piped stdout/stderr, killed when dropped.
 ///
@@ -40,7 +49,7 @@ pub(crate) fn embedded_runtime() -> Option<crate::EmbeddedRuntime> {
 pub(crate) fn command(program: &Path) -> Command {
     #[cfg(target_os = "android")]
     if let Some(rt) = embedded_runtime()
-        && program == rt.ytdlp
+        && program == effective_ytdlp(&rt)
     {
         let mut cmd = Command::new(&rt.runner);
         cmd.arg(program)

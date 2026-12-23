@@ -467,6 +467,7 @@ pub fn compute_choices_preferring(
             audio_format: None,
             audio_bitrate_kbps: None,
             accelerable,
+            needs_encode: false,
         });
     }
 
@@ -492,6 +493,9 @@ fn audio_choices(formats: &[Format], duration: Option<f64>) -> Vec<Choice> {
         if let Some(s) = est {
             sub.push_str(&format!(" · ~{}", human_size(s)));
         }
+        // Android: finishing is a rename only when the downloaded track already is the target
+        // format; any other target needs an encoder the bundled build does not ship.
+        let needs_encode = src.ext.trim_start_matches('.').ne(fmt.ext());
         Choice {
             id: id.to_string(),
             kind: ChoiceKind::Audio,
@@ -507,6 +511,7 @@ fn audio_choices(formats: &[Format], duration: Option<f64>) -> Vec<Choice> {
             audio_format: Some(fmt),
             audio_bitrate_kbps: kbps,
             accelerable: src.is_progressive_http(),
+            needs_encode,
             ..Default::default()
         }
     };

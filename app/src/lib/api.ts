@@ -482,6 +482,8 @@ export interface VideoChoice {
   audioFormat?: "mp3" | "m4a" | "opus" | "flac" | "wav" | null;
   audioBitrateKbps?: number | null;
   accelerable: boolean;
+  /** Android: finishing this choice needs a re-encode this build cannot do (MP3 from AAC, …). */
+  needsEncode?: boolean;
 }
 
 export interface SubtitleTrack {
