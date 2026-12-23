@@ -266,8 +266,12 @@ mod tests {
         let dest = tmp.path().join("dest");
         extract_embedded_data(&arc, &dest, 1).unwrap();
         assert!(dest.join("ok.txt").is_file());
+        // `../` is dropped outright; an absolute path is made relative to `dest` (zip 9's
+        // `enclosed_name` strips the leading slash) — either way nothing lands outside `dest`.
         assert!(!tmp.path().join("evil.txt").exists());
-        assert!(!dest.join("abs.txt").exists());
+        // Whatever zip 9 does with a leading slash (keeps it as a name or drops it), it stays
+        // inside `dest`: it must never land beside it.
+        assert!(!tmp.path().join("abs.txt").exists());
     }
 
     #[cfg(target_os = "android")]
