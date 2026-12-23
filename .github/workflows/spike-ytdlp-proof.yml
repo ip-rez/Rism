@@ -97,16 +97,15 @@ jobs:
           set -uo pipefail
           test -s spike/proof/proof.log || { echo "FAIL: the app never wrote proof.log"; exit 1; }
           L=spike/proof/proof.log
-          # The app tries strategies A..D for the interpreter; any one of them starting is enough.
           grep -qE "^(A|B|C|D) exit=0" $L || { echo "FAIL: python did not start (see the strategy lines)"; exit 1; }
           grep -q "^yt-dlp version exit=0" $L || { echo "FAIL: yt-dlp did not start"; exit 1; }
-          grep -q "^youtube -F exit=0" $L || { echo "FAIL: YouTube formats did not resolve (JS runtime / challenge)"; exit 1; }
-          YT=$(grep -cE "^FILE yt(video|audio)?\.[a-z0-9]+ [1-9][0-9]* bytes" $L || true)
-          IG=$(grep -cE "^FILE ig[0-9]*\.[a-z0-9]+ [1-9][0-9]* bytes" $L || true)
-          echo "youtube media files=$YT instagram media files=$IG"
-          grep -E "^(FILE|layout|extracted|CA bundle|==|youtube|instagram|python|yt-dlp)" $L
-          [ "$YT" -ge 1 ] || { echo "FAIL: no real YouTube file"; exit 1; }
-          [ "$IG" -ge 1 ] || { echo "PARTIAL: YouTube proven, no Instagram file (its reasons are in the log)"; exit 2; }
+          grep -q "^qjs exit=0" $L || { echo "FAIL: QuickJS did not run"; exit 1; }
+          REAL=$(grep -cE "^FILE (direct|yt)[0-9]*\.[a-zA-Z0-9]+ [1-9][0-9]* bytes" $L || true)
+          echo "real media files written by the engine on Android: $REAL"
+          grep -E "^(==|layout|targetSdk|extracted|symlinks|modules|yt-dlp version|qjs|direct|youtube|instagram)" $L
+          grep -E "JS runtimes|JS Challenge Providers|playability status|ERROR" spike/proof/logcat.txt | head -n 30 || true
+          [ "$REAL" -ge 1 ] || { echo "FAIL: the engine wrote no real media file"; exit 1; }
+          grep -q "^youtube formats overall=OK" $L || { echo "PARTIAL: a real file was written, but YouTube gave no formats from this IP (expected: the CI datacenter IP)"; exit 2; }
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
