@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rism_core::manager::{Core, CoreOptions, StartMode, VideoDecision};
+use rism_core::manager::{Core, CoreOptions, VideoDecision};
 use rism_core::model::{DownloadItem, Status};
 use serde_json::json;
 
@@ -128,10 +128,13 @@ async fn choice_of(core: &Core, page_url: &str, kind: &str, id: Option<&str>) ->
 }
 
 async fn wait_done(core: &Core, id: &str) -> DownloadItem {
+    // Only a terminal status counts: an item observed before it was started (Idle/Queued)
+    // must not be mistaken for a finished download.
     for _ in 0..400 {
         let item = core.item(id).unwrap();
-        if !item.status.is_active() {
-            return item;
+        match item.status {
+            Status::Completed | Status::Failed => return item,
+            _ => {}
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
@@ -142,10 +145,11 @@ async fn wait_done(core: &Core, id: &str) -> DownloadItem {
 async fn a_video_lands_in_video_and_sound_only_lands_in_music_whatever_the_address() {
     let server = rism_testserver::TestServer::start(Default::default()).await.unwrap();
     let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().join("Rism");
 
-    // The same page, asked for a video.
+    // The same page, asked for a video. The case's own folder is the download base
+    // (core_with sets defaultDir = dir.join("Rism")).
     let dir = tmp.path().join("video");
+    let base = dir.join("Rism");
     std::fs::create_dir_all(&dir).unwrap();
     let probe = page(&server, "Big Buck Bunny", "mp4", false);
     let core = core_with(&dir, &probe).await;
@@ -160,6 +164,7 @@ async fn a_video_lands_in_video_and_sound_only_lands_in_music_whatever_the_addre
 
     // The same address, asked for sound only.
     let dir = tmp.path().join("audio");
+    let base = dir.join("Rism");
     std::fs::create_dir_all(&dir).unwrap();
     let probe = page(&server, "Big Buck Bunny", "m4a", true);
     let core = core_with(&dir, &probe).await;
@@ -176,8 +181,8 @@ async fn a_video_lands_in_video_and_sound_only_lands_in_music_whatever_the_addre
 async fn a_mixed_playlist_files_each_item_by_its_own_type() {
     let server = rism_testserver::TestServer::start(Default::default()).await.unwrap();
     let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().join("Rism");
     let dir = tmp.path().join("mix");
+    let base = dir.join("Rism");
     std::fs::create_dir_all(&dir).unwrap();
     let clip = page(&server, "Clip", "mp4", false);
     let song = page(&server, "Song", "m4a", true);
@@ -193,6 +198,7 @@ async fn a_mixed_playlist_files_each_item_by_its_own_type() {
     assert_eq!(v.file_name, "Clip.mp4");
 
     let dir2 = tmp.path().join("mix2");
+    let base2 = dir2.join("Rism");
     std::fs::create_dir_all(&dir2).unwrap();
     let core = core_with(&dir2, &song).await;
     let a = core.confirm_video(decision(audio_url, choice_of(&core, audio_url, "audio", Some("a-m4a")).await)).unwrap();
@@ -201,8 +207,8 @@ async fn a_mixed_playlist_files_each_item_by_its_own_type() {
     assert_eq!(a.file_name, "Song.m4a");
 
     // Where they went: two categories, no folder named after a site, the engine or a channel.
-    assert_eq!(v.save_dir, base.join("Video"));
-    assert_eq!(a.save_dir, base.join("Music"));
+    assert_eq!(v.save_dir, base.join("Video"), "the video's folder");
+    assert_eq!(a.save_dir, base2.join("Music"), "the song's folder");
     for d in [&v.save_dir, &a.save_dir] {
         let name = d.file_name().unwrap().to_string_lossy().to_ascii_lowercase();
         for banned in ["youtube", "yt-dlp", "ytdlp", "instagram", "example"] {

@@ -459,6 +459,10 @@ pub fn ytdlp_asset() -> Option<&'static str> {
         ("windows", "x86") => "yt-dlp_x86.exe",
         ("linux", "x86_64") => "yt-dlp_linux",
         ("linux", "aarch64") => "yt-dlp_linux_aarch64",
+        // Android: only the zipapp (`yt-dlp`, no extension) — it is what the bundled runtime
+        // packs, it is the script the bundled interpreter runs, and it is the asset whose
+        // SHA-256 the update verifies. The desktop binaries cannot run on Android.
+        ("android", _) => "yt-dlp",
         ("macos", _) => "yt-dlp_macos",
         _ => return None,
     })
