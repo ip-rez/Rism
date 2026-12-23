@@ -101,48 +101,52 @@ class MainActivity : android.app.Activity() {
                 rep("== 2. python modules ==")
                 val m = py(listOf("-c", "import sys,ssl,hashlib,zlib,lzma,bz2,ctypes;print(sys.version);print('OPENSSL',ssl.OPENSSL_VERSION)"), 60)
                 rep("modules exit=$m")
-                rep("== 3. yt-dlp --version ==")
                 val v = spawn(listOf(pyExe.path, ytExe.path, "--version"), 180); rep("yt-dlp version exit=$v")
-                rep("== 3b. QuickJS on this device (why yt-dlp says 'quickjs (unavailable)') ==")
-                // yt-dlp runs `<qjs> --help` and reads stdout+stderr; an empty output means
-                // "unavailable". Measure exactly that, from the app, with the same environment.
-                val h = spawn(listOf(qjsExe.path, "--help"), 60); rep("qjs --help exit=$h")
-                val v2 = spawn(listOf(qjsExe.path, "--version"), 60); rep("qjs --version exit=$v2")
-                val e = spawn(listOf(qjsExe.path, "-e", "print(1+1)"), 60); rep("qjs -e print(1+1) exit=$e")
-                // The same with an EMPTY environment (in case LD_LIBRARY_PATH or TERM matters for a static musl binary).
-                val saved = env.toMap()
-                env.clear(); env.putAll(mapOf("PATH" to native.path, "TMPDIR" to cacheDir.path))
-                val h2 = spawn(listOf(qjsExe.path, "--help"), 60); rep("qjs --help (clean env) exit=$h2")
-                env.clear(); env.putAll(saved)
-                // What does the kernel/loader say when it is run through /system/bin/sh? (dlerror text)
-                val sh = spawn(listOf("/system/bin/sh", "-c", "\"${qjsExe.path}\" --help; echo sh-exit=\$?"), 60); rep("via sh exit=$sh")
-                File(out, "qjs-head.txt").writeText(qjsExe.inputStream().use { i -> ByteArray(64).also { i.read(it) }.joinToString("") { b -> "%02x".format((b.toInt() and 0xff)) } })
-                rep("qjs canExecute=${qjsExe.canExecute()} canRead=${qjsExe.canRead()} length=${qjsExe.length()}")
-                rep("== 4. YouTube ==")
-                val yt = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
-                // yt-dlp is a Python script (a zip that is also a script): the interpreter runs it.
-                val common = listOf(pyExe.path, ytExe.path, "--js-runtimes", "quickjs:${qjsExe.path}", "--no-playlist", "--no-progress", "--no-warnings", "--verbose")
-                val cf = spawn(common + listOf("-F", "--", yt), 900); rep("youtube -F exit=$cf")
-                val c2 = spawn(common + listOf("-f", "b[filesize<80M]/b", "-o", File(out, "yt.%(ext)s").path, "--", yt), 1200)
-                rep("youtube exit=$c2")
-                if (c2 != 0) {
-                    val c2b = spawn(common + listOf("-f", "bv*[filesize<40M]", "-o", File(out, "ytvideo.%(ext)s").path, "--", yt), 900); rep("youtube video-only exit=$c2b")
-                    val c2c = spawn(common + listOf("-f", "ba", "-o", File(out, "ytaudio.%(ext)s").path, "--", yt), 600); rep("youtube audio-only exit=$c2c")
-                }
-                rep("== 5. Instagram ==")
-                val igLinks = listOf(
-                    "https://www.instagram.com/reel/C0D7lS6tYjA/",
-                    "https://www.instagram.com/nasa/reel/DDRxYtGxyQe/",
-                    "https://www.instagram.com/p/C0D7lS6tYjA/",
+                val q = spawn(listOf(qjsExe.path, "--version"), 60); rep("qjs exit=$q")
+
+                // A. A REAL FILE, end to end, from a public CC link that needs no login and no
+                //    JS challenge: proves the whole download chain (TLS, HTTP, file writing) on Android.
+                rep("== A. real file from a direct public link (CC) ==")
+                val direct = listOf(
+                    "https://download.blender.org/peach/trailer/trailer_480p.mov",
+                    "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4",
                 )
-                var igOk = false
-                for ((i, ig) in igLinks.withIndex()) {
-                    val c3 = spawn(listOf(pyExe.path, ytExe.path, "--js-runtimes", "quickjs:${qjsExe.path}", "--no-progress", "--no-warnings",
-                        "-o", File(out, "ig${i}.%(ext)s").path, "--", ig), 600)
-                    rep("instagram[$i] exit=$c3 url=$ig")
-                    if (c3 == 0) { igOk = true; break }
+                var gotFile = false
+                for ((i, u) in direct.withIndex()) {
+                    val r = spawn(listOf(pyExe.path, ytExe.path, "--no-progress", "--no-warnings", "-o", File(out, "direct${i}.%(ext)s").path, "--", u), 600)
+                    rep("direct[$i] exit=$r url=$u")
+                    if (r == 0) { gotFile = true; break }
                 }
-                rep("instagram overall=${if (igOk) "OK" else "NO FILE"}")
+                rep("direct overall=${if (gotFile) "OK" else "NO FILE"}")
+
+                // B. YouTube: formats as JSON (-J). The default clients refuse a datacenter IP
+                //    ("Sign in to confirm you're not a bot"); try the clients the research names
+                //    as needing no PO token, one at a time, and keep every answer.
+                rep("== B. YouTube formats by client (JS runtime on) ==")
+                val yt = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+                val base = listOf(pyExe.path, ytExe.path, "--js-runtimes", "quickjs:${qjsExe.path}", "--no-playlist", "--no-progress", "--no-warnings")
+                val clients = listOf("default", "android_vr", "tv", "web_embedded", "tv_simply", "mweb")
+                var ytOk = false
+                for (cl in clients) {
+                    val extra = if (cl == "default") emptyList() else listOf("--extractor-args", "youtube:player_client=$cl")
+                    val r = spawn(base + extra + listOf("-J", "--", yt), 420)
+                    rep("youtube[$cl] -J exit=$r")
+                    if (r == 0) { ytOk = true; rep("youtube client that worked: $cl"); break }
+                }
+                rep("youtube formats overall=${if (ytOk) "OK" else "NO FORMATS"}")
+
+                // C. A real YouTube file, only if some client gave formats.
+                if (ytOk) {
+                    rep("== C. real YouTube file ==")
+                    val r = spawn(base + listOf("-f", "b[filesize<80M]/b", "-o", File(out, "yt.%(ext)s").path, "--", yt), 1200)
+                    rep("youtube exit=$r")
+                }
+
+                // D. Instagram: the login wall is expected without cookies; one attempt documents it.
+                rep("== D. Instagram ==")
+                val ig = "https://www.instagram.com/reel/C0D7lS6tYjA/"
+                val r = spawn(listOf(pyExe.path, ytExe.path, "--js-runtimes", "quickjs:${qjsExe.path}", "--no-progress", "--no-warnings", "-o", File(out, "ig.%(ext)s").path, "--", ig), 600)
+                rep("instagram exit=$r")
             }
             out.listFiles()?.filter { it.isFile && !it.name.endsWith(".txt") }?.sortedBy { it.name }?.forEach { f ->
                 val head = f.inputStream().use { s -> ByteArray(16).also { s.read(it) }.joinToString("") { b -> "%02x".format((b.toInt() and 0xff)) } }
