@@ -2340,8 +2340,12 @@ async fn a_truncated_or_tampered_update_is_refused_with_nothing_left_to_install(
     let part = updater::part_path(&dest);
     assert!(part.exists(), "an interrupted download is kept for a resume");
     assert_eq!(std::fs::metadata(&part).unwrap().len(), (body.len() / 2) as u64);
-    // Against a server with no Range support (this one), the second attempt starts over and
-    // says nothing false: the whole file arrives and is kept.
+    // Against a server with no Range support (a plain one like this), the second attempt
+    // starts over and says nothing false: asked for the rest, answered the whole file, the
+    // saved bytes are set aside and the whole of it arrives and is kept. (The whole file must
+    // come from a server that HAS it: the same truncated answer twice would be twice short.)
+    let base = apk_server(body.clone(), None).await;
+    let u = update_for(format!("{base}/apk"), body.len() as u64, None);
     let got = updater::download_for_test(&reqwest::Client::new(), &u, &dest, Box::new(|_, _| {}))
         .await
         .unwrap_or_else(|e| panic!("the second attempt finishes the download: {e}"));
@@ -2370,7 +2374,11 @@ async fn an_interrupted_update_download_resumes_from_where_it_stopped() {
     const SEED: u64 = 7;
     let body = rism_testserver::expected_bytes(SEED, 0..SIZE);
     let server = rism_testserver::TestServer::start(Default::default()).await.unwrap();
-    let cut = server.url(&format!("/file/u.apk?size={SIZE}&seed={SEED}&drop_after=120000&type=application/vnd.android.package-archive"));
+    // The cut is throttled (2 MB/s, 16 KB blocks every 8 ms) so the response headers and the
+    // first blocks are on the wire before the line drops: unthrottled, the whole 120 KB was
+    // still unwritten when the body errored, and the server failed the response outright
+    // ("could not reach the update") instead of cutting a download under way (CI run #24).
+    let cut = server.url(&format!("/file/u.apk?size={SIZE}&seed={SEED}&throttle=2M&drop_after=120000&type=application/vnd.android.package-archive"));
     let whole = server.url(&format!("/file/u.apk?size={SIZE}&seed={SEED}&type=application/vnd.android.package-archive"));
     let digest = Some(format!("sha256:{}", sha256_hex(&body)));
 
@@ -2382,11 +2390,14 @@ async fn an_interrupted_update_download_resumes_from_where_it_stopped() {
     let err = updater::download_for_test(&reqwest::Client::new(), &u, &dest, Box::new(|_, _| {}))
         .await
         .unwrap_err();
-    assert!(err.contains("stopped") || err.contains("incomplete"), "{err}");
+    assert!(
+        err.contains("stopped") || err.contains("incomplete"),
+        "a cut download is a download that stopped, not a server that could not be reached: {err}"
+    );
     assert!(!dest.exists(), "nothing to install");
     let part = updater::part_path(&dest);
     let kept = std::fs::metadata(&part).unwrap().len();
-    assert!(kept > 0 && kept < SIZE, "the part holds what arrived: {kept}");
+    assert!(kept > 0 && kept <= 120_000, "the part holds what arrived before the cut: {kept}");
     assert_eq!(std::fs::read(&part).unwrap(), body[..kept as usize], "and it is the file's own head");
 
     // 2. The second attempt asks for the REST (a Range header starting at the kept length):
