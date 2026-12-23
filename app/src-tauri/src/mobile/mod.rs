@@ -56,6 +56,7 @@ pub fn run_shell() {
             commands::get_video,
             commands::open_video_url,
             commands::probe_video,
+            commands::cancel_page_read,
             commands::confirm_video,
             commands::video_file_exists,
             commands::cancel_video,

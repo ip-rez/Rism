@@ -1065,33 +1065,27 @@ impl VideoJob {
         }
 
         self.set(|s| s.detail = Some("Resolving formats".into()));
-        let probed = tokio::select! {
-            r = video.probe(&page_url, &ctx) => r,
-            _ = self.cancel.cancelled() => return Err(anyhow!("stopped")),
-        };
-        // The page the device itself could not read: the resolver answers (0.4). Only the
-        // sites the resolver serves are ever sent (its own allowlist gates again), and only
-        // after the local attempt failed — the user sees the qualities exactly as before,
-        // no account, no cookie entry. A resolver failure keeps the LOCAL error: the
-        // resolver never turns "this needs sign-in" into a dead end.
-        let mut info = match probed {
-            Ok(Probe::Video(info)) => info,
-            Ok(Probe::Playlist(_)) => {
-                return Err(anyhow!(
-                    "This address is a playlist; pick its videos in the video dialog"
-                ));
+        // YouTube and Instagram are read by the resolver ONLY (0.5): the device's own yt-dlp
+        // is never run for them — not first, not after a failure — so a sign-in / bot-check
+        // error cannot reach the user, and a resolver failure is said as what it is.
+        let mut info = if resolver_site(&page_url).is_some() {
+            match resolve_page(core, &page_url, &self.cancel).await {
+                Ok(info) => info,
+                Err(e) => return Err(anyhow!("{e}")),
             }
-            Err(local_err) => {
-                let resolver_note = |d: &str| {
-                    self.set(|s| {
-                        s.status = Status::Processing;
-                        s.detail = Some(d.to_string());
-                    });
-                };
-                match resolve_via_server(core, &page_url, &resolver_note).await {
-                    Some(info) => info,
-                    None => return Err(anyhow!("{local_err}")),
+        } else {
+            let probed = tokio::select! {
+                r = video.probe(&page_url, &ctx) => r,
+                _ = self.cancel.cancelled() => return Err(anyhow!("stopped")),
+            };
+            match probed {
+                Ok(Probe::Video(info)) => info,
+                Ok(Probe::Playlist(_)) => {
+                    return Err(anyhow!(
+                        "This address is a playlist; pick its videos in the video dialog"
+                    ));
                 }
+                Err(local_err) => return Err(anyhow!("{local_err}")),
             }
         };
         // The formats for the container asked for (the dialog's, else Settings › Video): the
@@ -2182,29 +2176,56 @@ fn recent_probe(core: &Core, page_url: &str) -> Option<serde_json::Value> {
         .map(|(_, p)| p.clone())
 }
 
-/// Asks the resolver server for a page the device could not read itself (0.4). Only the
-/// allowed sites are ever sent; one flight per page (the probe locks) and the probe cache
-/// mean a retry does not hit the server again for the same link. `None` = the resolver has
-/// nothing for this link (refused, failed, or the link is not one it serves) — the caller
-/// keeps its own error.
-async fn resolve_via_server(
-    core: &Core,
-    page_url: &str,
-    // Send + Sync: the caller spawns this job on tokio, and the note is held across the
-    // resolve's await — the same bound the crate's own ProgressFn<'a> carries.
-    note: &(dyn Fn(&str) + Send + Sync),
-) -> Option<Box<rism_video::VideoInfo>> {
-    if let Some(p) = recent_probe(core, page_url) {
-        // A probe remembered (from here or the device) within its TTL answers.
-        if let Ok(rism_video::Probe::Video(info)) =
-            serde_json::from_value::<rism_video::Probe>(p.clone())
-        {
-            return Some(info);
+/// The site the resolver reads `url` for (YouTube, Instagram), or `None` for any other page.
+pub(crate) fn resolver_site(page_url: &str) -> Option<&'static str> {
+    let site = rism_video::resolver::site_of(page_url)?;
+    rism_video::resolver::ALLOWED_SITES
+        .contains(&site)
+        .then_some(site)
+}
+
+/// Why a page the resolver serves could not be read: the resolver's own error, or the
+/// cancellation of the wait for it. One sentence each, to the user; the detail to the log.
+pub(crate) enum PageReadError {
+    Resolver(rism_video::resolver::ResolveError),
+    Cancelled,
+}
+
+impl From<rism_video::resolver::ResolveError> for PageReadError {
+    fn from(e: rism_video::resolver::ResolveError) -> Self {
+        PageReadError::Resolver(e)
+    }
+}
+
+impl std::fmt::Display for PageReadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            // The code is what the UI keys its own translated sentence on.
+            PageReadError::Resolver(e) => write!(f, "{}", e.code()),
+            PageReadError::Cancelled => write!(f, "cancelled"),
         }
     }
-    let site = rism_video::resolver::site_of(page_url)?;
-    if !rism_video::resolver::ALLOWED_SITES.contains(&site) {
-        return None;
+}
+
+/// Reads a page the resolver serves — the ONLY way those pages are read (0.5): the device's
+/// own yt-dlp is never run for YouTube or Instagram, so its sign-in / bot-check failures
+/// cannot reach the user. A recent answer is reused (within its TTL), one request per page
+/// is in flight at a time, and the answer is kept like a probe so the download that follows
+/// does not ask again. Every failure is a [`PageReadError`] the UI can name; a resolver
+/// failure never turns into a local probe.
+pub(crate) async fn resolve_page(
+    core: &Core,
+    page_url: &str,
+    cancel: &CancellationToken,
+) -> std::result::Result<Box<rism_video::VideoInfo>, PageReadError> {
+    use rism_video::resolver::ResolveError;
+    if resolver_site(page_url).is_none() {
+        // Not a page the resolver reads; the callers check first, so this is a programming
+        // error and is said as one (never shown as "the link could not be read").
+        return Err(ResolveError::Refused.into());
+    }
+    if let Some(info) = cached_video_info(core, page_url) {
+        return Ok(info);
     }
     // One flight per page: a second item with the same link waits for the first's answer.
     let lock = core
@@ -2214,32 +2235,51 @@ async fn resolve_via_server(
         .entry(format!("resolve:{page_url}"))
         .or_default()
         .clone();
-    let _flight = lock.lock().await;
-    if let Some(p) = recent_probe(core, page_url) {
+    let _flight = tokio::select! {
+        g = lock.lock() => g,
+        _ = cancel.cancelled() => return Err(PageReadError::Cancelled),
+    };
+    if let Some(info) = cached_video_info(core, page_url) {
         // The flight that just finished cached its answer.
-        if let Ok(rism_video::Probe::Video(info)) =
-            serde_json::from_value::<rism_video::Probe>(p.clone())
-        {
-            return Some(info);
-        }
+        return Ok(info);
     }
-    let client = rism_video::resolver::resolver_client().ok()?;
-    let base = rism_video::resolver::resolver_base().ok()?;
-    note("Asking the Rism resolver to read this page");
+    core.0
+        .resolver_calls
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let base = rism_video::resolver::resolver_base().map_err(|e| {
+        tracing::warn!("resolver base is unusable: {e}");
+        ResolveError::NoClient
+    })?;
+    // A test's stand-in transport receives the same request where the HTTPS one is made.
+    let transport = core.0.resolver.lock().clone();
     let answer = tokio::select! {
-        r = rism_video::resolver::resolve(&client, &base, page_url) => r,
-        _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => return None,
-    };
-    let Ok(answer) = answer else {
-        tracing::info!("resolver: no answer for {site}; keeping the device's own error");
-        return None;
-    };
+        r = async {
+            match transport {
+                Some(t) => t(page_url.to_string()).await,
+                None => {
+                    let client = rism_video::resolver::resolver_client()?;
+                    rism_video::resolver::resolve(&client, &base, page_url).await
+                }
+            }
+        } => r,
+        _ = cancel.cancelled() => return Err(PageReadError::Cancelled),
+    }?;
     let info = rism_video::resolver::answer_to_video_info(&answer, page_url, &base);
-    let probe = serde_json::to_value(rism_video::Probe::Video(Box::new(info.clone()))).ok()?;
+    let probe = serde_json::to_value(rism_video::Probe::Video(Box::new(info.clone())))
+        .map_err(|_| ResolveError::BadAnswer)?;
     // The resolver's answer is cached like a probe: a retry within the TTL does not ask
     // the server again (its CDN links outlive this cache; the stream tokens do too).
     remember_probe(&mut core.0.state.lock().video_probes, page_url, probe);
-    Some(Box::new(info))
+    Ok(Box::new(info))
+}
+
+/// The page's remembered answer, while it is fresh.
+fn cached_video_info(core: &Core, page_url: &str) -> Option<Box<rism_video::VideoInfo>> {
+    let p = recent_probe(core, page_url)?;
+    match serde_json::from_value::<rism_video::Probe>(p) {
+        Ok(rism_video::Probe::Video(info)) => Some(info),
+        _ => None,
+    }
 }
 
 /// Probe a video page for the quality picker: a recent result is reused and a probe of the
@@ -2278,6 +2318,21 @@ async fn probe_video_cached(
     if let Some(p) = recent_probe(core, page_url) {
         return Ok(p);
     }
+    // YouTube and Instagram: the resolver reads the page, and nothing else does. The
+    // device's own yt-dlp is not run for them (not first, not in parallel, not after a
+    // resolver failure): its "sign in to confirm you're not a bot" never reaches the user,
+    // and a resolver error is said as what it is, with a retry that asks the resolver again.
+    if resolver_site(page_url).is_some() {
+        let cancel = CancellationToken::new();
+        core.0
+            .page_reads
+            .lock()
+            .insert(page_url.to_string(), cancel.clone());
+        let res = resolve_page(core, page_url, &cancel).await;
+        core.0.page_reads.lock().remove(page_url);
+        let info = res?;
+        return Ok(serde_json::to_value(Probe::Video(info))?);
+    }
     let lock = core
         .0
         .probe_locks
@@ -2290,6 +2345,9 @@ async fn probe_video_cached(
         match recent_probe(core, page_url) {
             Some(p) => Ok(p),
             None => {
+                core.0
+                    .local_probes
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let res = run_probe_video(core, page_url, ctx).await;
                 if let Ok(p) = &res {
                     remember_probe(&mut core.0.state.lock().video_probes, page_url, p.clone());
@@ -2306,6 +2364,14 @@ async fn probe_video_cached(
         locks.remove(page_url);
     }
     res
+}
+
+/// Stops the resolver request for `page_url` that is in flight (the user closed the sheet
+/// or pasted another link): the wait for it ends at once and leaves nothing behind.
+pub(crate) fn cancel_page_read(core: &Core, page_url: &str) {
+    if let Some(cancel) = core.0.page_reads.lock().remove(page_url) {
+        cancel.cancel();
+    }
 }
 
 /// Resolve a page with yt-dlp for the quality picker (raw `rism_video::Probe` JSON). The

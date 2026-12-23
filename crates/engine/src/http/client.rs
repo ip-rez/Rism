@@ -72,6 +72,62 @@ pub fn https_builder() -> Result<reqwest::ClientBuilder, String> {
     Ok(reqwest::Client::builder().tls_backend_preconfigured(app_tls_config()?))
 }
 
+/// Why an app request did not get through to its server, in the terms a person can be told.
+/// Derived from the error's own chain (kinds and error types), never from its text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransportFailure {
+    /// This server could not be reached (DNS, refused, no route to it).
+    Unreachable,
+    /// The server did not answer in time.
+    Timeout,
+    /// The secure connection failed: the certificate was not trusted, or the handshake broke.
+    Tls,
+    /// Something else (a body cut off, a bad redirect, …).
+    Other,
+}
+
+/// Classifies a request that failed before or while connecting. TLS is told apart from an
+/// unreachable server by walking the error's sources for the TLS layer's own error type, so
+/// "its certificate is not trusted" is never reported as "the server is down".
+pub fn classify_transport_error(e: &reqwest::Error) -> TransportFailure {
+    use std::error::Error as _;
+    if e.is_timeout() {
+        return TransportFailure::Timeout;
+    }
+    let mut tls = false;
+    let mut unreachable = false;
+    let mut source: Option<&(dyn std::error::Error + 'static)> = Some(e);
+    while let Some(err) = source {
+        if let Some(io) = err.downcast_ref::<std::io::Error>() {
+            // tokio-rustls hands the TLS layer's errors over as `io::Error`s: the cause is
+            // inside them, and it is what says "certificate", not "connection".
+            let inner = io.get_ref();
+            let is_tls = inner.is_some_and(|c| c.downcast_ref::<rustls::Error>().is_some());
+            tls |= is_tls;
+            unreachable |= !is_tls
+                && matches!(
+                    io.kind(),
+                    std::io::ErrorKind::NetworkUnreachable
+                        | std::io::ErrorKind::HostNotFound
+                        | std::io::ErrorKind::ConnectionRefused
+                        | std::io::ErrorKind::NotConnected
+                        | std::io::ErrorKind::AddrNotAvailable
+                );
+        }
+        if err.downcast_ref::<rustls::Error>().is_some() {
+            tls = true;
+        }
+        source = err.source();
+    }
+    if tls {
+        return TransportFailure::Tls;
+    }
+    if e.is_connect() || unreachable {
+        return TransportFailure::Unreachable;
+    }
+    TransportFailure::Other
+}
+
 /// Everything needed to build a client for a download.
 #[derive(Clone)]
 pub(crate) struct ClientSpec {
