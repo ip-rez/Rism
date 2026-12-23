@@ -1882,11 +1882,12 @@ mod android_jni {
         let thrown = env.exception_occurred().ok();
         let _ = env.exception_clear();
         let text = thrown.and_then(|t| {
+            // The text is copied out here: a JavaStr borrows the local it was read from, and
+            // that local dies with this frame.
             env.call_method(&t, "toString", "()Ljava/lang/String;", &[])
                 .ok()
                 .and_then(|v| v.l().ok())
-                .and_then(|o| env.get_string(&JString::from(o)).ok())
-                .map(|s| s.to_string_lossy().to_string())
+                .and_then(|o| env.get_string(&JString::from(o)).ok().map(|s| s.to_string_lossy().to_string()))
         });
         let text = text.unwrap_or_else(|| "a Java exception (message unavailable)".to_string());
         // The same file the panic hook writes (`logs/rism-crash.log`): one place to look.
@@ -2133,12 +2134,13 @@ mod android_jni {
             return None;
         }
         let jstr = JString::from(obj);
-        env.get_string(&jstr)
-            .inspect_err(|_| {
-                let _ = clear_exc(env);
-            })
-            .ok()
-            .map(|s| s.to_string_lossy().to_string())
+        // The JavaStr borrows `jstr`, a local of this frame: the text is copied out of it
+        // before anything else touches `env`.
+        let text = env.get_string(&jstr);
+        if text.is_err() {
+            let _ = clear_exc(env);
+        }
+        text.ok().map(|s| s.to_string_lossy().to_string())
     }
 
     /// A static `String` bridge call that reports WHY it failed: `Ok(None)` when Java
@@ -2239,7 +2241,8 @@ mod android_jni {
         // or there was no bridge at all.
         with_env(|env, ctx| Some(call_static_string_reported(env, ctx, method, sig, arg)))
             .unwrap_or(Err("jni:no_vm".to_string()))
-            .unwrap_or_else(String::from)
+            // Either side becomes the answer, so a failure wins over "Java answered null".
+            .map_or_else(|code| Some(code), |answer| answer)
             .unwrap_or_else(|| fallback.to_string())
     }
 
