@@ -2,10 +2,13 @@
 //! acceptance test for 0.4): the job downloads both, puts them together with the engine's own
 //! MP4 muxer (no ffmpeg — there is none on Android), and the one finished file lands in the
 //! Video category with the page's title. Cancel in the middle leaves no half file and no
-//! orphan process. The server is the local test server; the stand-in yt-dlp answers with a
-//! page of two separate progressive-http formats, exactly the shape YouTube answers with.
+//! orphan process. The bytes are the local test server's. The page itself is read from a
+//! stand-in RESOLVER (0.5: a YouTube link is read by Rism's resolver and by nothing else —
+//! the device's own yt-dlp never runs for it), which answers with two separate tracks whose
+//! `direct_url`s point at the test server, exactly the shape the resolver answers with.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::sync::Arc;
 
 use rism_core::manager::{Core, CoreOptions, VideoDecision};
 use rism_core::model::Status;
@@ -199,65 +202,32 @@ fn fmp4_track(track_id: u32, fill: u8) -> Vec<u8> {
 
 /// A page whose answer lists two SEPARATE progressive-http formats (a video-only rendition
 /// and an audio-only one) served by `server` — the shape YouTube answers with at 1080p+.
+/// The resolver's answer for the page: one 1080p video-only track and one audio track, each
+/// to be fetched straight from the test server, with the merge left to the app.
 fn page(v: &str, a: &str) -> String {
-    let vf = json!({
-        "format_id": "137", "ext": "mp4", "url": v, "protocol": "https",
-        "vcodec": "avc1.640028", "acodec": "none", "height": 1080, "width": 1920,
-        "filesize": 774, "http_headers": {"User-Agent": "Mozilla/5.0"},
-    });
-    let af = json!({
-        "format_id": "140", "ext": "m4a", "url": a, "protocol": "https",
-        "vcodec": "none", "acodec": "mp4a.40.2", "abr": 128.0,
-        "filesize": 739, "http_headers": {"User-Agent": "Mozilla/5.0"},
-    });
     json!({
-        "id": "merge1", "title": "Merged Movie", "fulltitle": "Merged Movie",
-        "extractor": "youtube", "extractor_key": "Youtube",
-        "webpage_url": "https://www.youtube.com/watch?v=merge1",
-        "original_url": "https://www.youtube.com/watch?v=merge1",
-        "webpage_url_domain": "youtube.com", "display_id": "merge1",
-        "duration": 4.0, "thumbnail": "https://i.ytimg.com/vi/merge1/hq.jpg",
-        "formats": [vf, af], "subtitles": {}, "_type": "video",
+        "ok": true, "site": "youtube", "title": "Merged Movie", "duration": 4.0,
+        "thumbnail": "https://i.ytimg.com/vi/merge1/hq.jpg",
+        "formats": [
+            {
+                "id": "137", "label": "1080p", "height": 1080, "ext": "mp4",
+                "filesize_approx": 774, "has_video": true, "has_audio": false,
+                "needs_merge": true, "direct_url": v,
+            },
+            {
+                "id": "140", "label": "Audio", "ext": "m4a",
+                "filesize_approx": 739, "has_video": false, "has_audio": true,
+                "direct_url": a,
+            },
+        ],
     })
     .to_string()
 }
 
-/// A stand-in yt-dlp printing `probe` for anything but `--version` (see `media_filing.rs`).
-fn fake_ytdlp(dir: &Path, probe: &str) -> PathBuf {
-    std::fs::write(dir.join("probe.json"), probe).unwrap();
-    #[cfg(windows)]
-    {
-        let exe = dir.join("yt-dlp.cmd");
-        std::fs::write(
-            &exe,
-            "@echo off\r\nif \"%1\"==\"--version\" (echo 2026.12.12& exit /b 0)\r\ntype \"%~dp0probe.json\"\r\n",
-        )
-        .unwrap();
-        exe
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let exe = dir.join("yt-dlp");
-        std::fs::write(
-            &exe,
-            "#!/bin/sh\n[ \"$1\" = --version ] && echo 2026.12.12 && exit 0\ncat \"$(dirname \"$0\")/probe.json\"\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
-        exe
-    }
-}
-
-async fn core_with(dir: &Path, probe: &str) -> Core {
-    use rism_video::EmbeddedRuntime;
-    let bin = dir.join("bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    let ytdlp = fake_ytdlp(&bin, probe);
+async fn core_with(dir: &Path, answer: &str) -> Core {
+    use rism_core::manager::ResolverTransport;
+    use rism_video::resolver::ResolveAnswer;
     let data = dir.join("data");
-    let tools = data.join("tools");
-    std::fs::create_dir_all(&tools).unwrap();
-    std::fs::write(tools.join(format!("deno{}", std::env::consts::EXE_SUFFIX)), b"").unwrap();
     let core = Core::start(CoreOptions {
         data_dir: data,
         ipc: false,
@@ -265,15 +235,14 @@ async fn core_with(dir: &Path, probe: &str) -> Core {
     })
     .await
     .unwrap();
-    core.video().set_embedded_runtime(EmbeddedRuntime {
-        runner: ytdlp.clone(),
-        ytdlp,
-        js_runtime: None,
-        python_home: dir.join("py"),
-        tmp_dir: dir.join("tmp"),
-        updated_ytdlp: None,
-        cookies_file: None,
+    // The resolver's TRANSPORT is replaced where the HTTPS request is made; the answer goes
+    // through the same parsing the real client feeds.
+    let answer: ResolveAnswer = serde_json::from_str(answer).unwrap();
+    let transport: ResolverTransport = Arc::new(move |_: String| {
+        let answer = answer.clone();
+        Box::pin(async move { Ok(answer) })
     });
+    core.set_resolver_transport(transport);
     core.update_settings(&json!({
         "downloads": {"defaultDir": dir.join("Rism"), "useCategoryFolders": true, "autoStart": true},
         "general": {"showCaptureDialog": false},
