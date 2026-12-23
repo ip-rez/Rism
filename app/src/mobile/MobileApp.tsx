@@ -17,7 +17,8 @@ import { BatchSheet } from "./BatchSheet";
 import { CardActionsSheet } from "./CardActionsSheet";
 import { CrashLogSheet } from "./CrashLogSheet";
 import { UpdateSheet } from "./UpdateSheet";
-import { UpdateBanner, autoCheck } from "./UpdateBanner";
+import { UpdateBanner, autoCheck, forgetInstalled } from "./UpdateBanner";
+import { dispatch as dispatchUpdate } from "./updaterStore";
 import { CategoriesPage } from "./CategoriesPage";
 import { DownloadsPage } from "./DownloadsPage";
 import { CategoryFormSheet, QueueFormSheet } from "./EntityFormSheets";
@@ -75,6 +76,13 @@ export function MobileApp() {
   useEffect(() => {
     showOnboardingRef.current = showOnboarding;
   }, [showOnboarding]);
+
+  // A new version's first start: a short welcome with what is new, once (the release that
+  // was installed is remembered just before the installer opened).
+  useEffect(() => {
+    const installed = forgetInstalled();
+    if (installed) dispatchUpdate({ type: "installed", info: installed });
+  }, []);
 
   // Looks for a newer version by itself, once a day, quietly (a found update shows as a
   // banner on the home screen, never a dialog).

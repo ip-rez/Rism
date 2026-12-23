@@ -209,10 +209,15 @@ describe("The updater's installer on the device (Kotlin bridge)", () => {
   });
 
   it("installOutcome answers installed / needs_permission / pending / not_installed from the device's own state", () => {
+    // MainActivity reads the device (the running version code, the install permission, whether
+    // the user is away) and hands the facts to InstallContract, which decides; the decision is
+    // unit-tested on the JVM (InstallContractTest). Both halves are pinned here.
     const body = kt.slice(kt.indexOf("fun installOutcome("), kt.indexOf("fun openFolder("));
-    for (const s of ['"installed"', '"needs_permission"', '"pending"', '"not_installed"']) expect(body).toContain(s);
     expect(body).toContain("longVersionCode");
     expect(body).toContain("canRequestPackageInstalls()");
+    expect(body).toMatch(/InstallContract\.outcome\(installStartedVersionCode,\s*now,\s*canInstall,\s*installAway\)/);
+    const contract = read("../../src-tauri/gen/android/app/src/main/java/app/rism/manager/InstallContract.kt");
+    for (const s of ['"installed"', '"needs_permission"', '"pending"', '"not_installed"']) expect(contract).toContain(s);
   });
 
   it("onResume marks the return from the installer or the permission screen", () => {

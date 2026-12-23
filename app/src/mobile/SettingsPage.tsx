@@ -17,7 +17,8 @@ import {
   SectionCard,
   SettingRow,
 } from "./MobilePrimitives";
-import { manualCheck } from "./UpdateBanner";
+import { openUpdate } from "./UpdateBanner";
+import { UpdateEntry } from "./UpdateEntry";
 import { PullToRefresh } from "./PullToRefresh";
 import { useMobileUi } from "./mobileStore";
 
@@ -671,11 +672,9 @@ export function SettingsPage({ onRefresh }: { onRefresh: () => Promise<void> }) 
             title={t("About Rism")}
             value={t("Version {version}", { version: version || "1.3.4" })}
           />
-          <SettingRow
-            icon="refresh-url"
-            title={t("Check for updates")}
-            description={t("From github.com/ip-rez/Rism, verified before installing")}
-            onClick={() => void manualCheck(openSheet)}
+          <UpdateEntry
+            version={version || "1.3.4"}
+            onOpen={() => void openUpdate(openSheet)}
           />
         </SectionCard>
       </div>

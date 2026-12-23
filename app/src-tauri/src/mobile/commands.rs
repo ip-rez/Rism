@@ -1108,6 +1108,13 @@ pub async fn install_update_status(app: AppHandle) -> CmdResult<String> {
     Ok(super::updater::install_status(app).await?.to_string())
 }
 
+/// Pauses the update download in flight; what arrived is kept for the resume.
+#[tauri::command]
+pub async fn pause_update(app: AppHandle) -> CmdResult<()> {
+    super::updater::pause(&app);
+    Ok(())
+}
+
 /// Forgets the downloaded update and deletes its file.
 #[tauri::command]
 pub async fn discard_update(app: AppHandle) -> CmdResult<()> {

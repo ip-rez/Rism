@@ -28,7 +28,6 @@ pub struct UpdateInfo {
     pub can_install: bool,
 }
 
-#[derive(Default)]
 pub struct UpdaterState {
     /// The update the last check found, waiting to be downloaded.
     pending: Mutex<Option<Update>>,
@@ -36,9 +35,28 @@ pub struct UpdaterState {
     ready: Mutex<Option<PathBuf>>,
     /// Bumped by every cancel/discard: a download started before it is not "ready" after.
     generation: Mutex<u64>,
+    /// The update the last check found, kept for a paused download's resume (the pending one
+    /// is taken by `download`, and a resume needs it again).
+    paused_update: Mutex<Option<Update>>,
+    /// Set by `pause` and cleared when a download starts: while it is set, the download in
+    /// flight ends at once and its part stays on disk for the resume. (A watch, not a notify:
+    /// a pause pressed with nothing in flight must not pause the NEXT download.)
+    paused: tokio::sync::watch::Sender<bool>,
 }
 
 impl UpdaterState {
+    /// The state with its pause channel open (nothing is paused).
+    pub fn new() -> Self {
+        let (paused, _) = tokio::sync::watch::channel(false);
+        Self {
+            pending: Mutex::new(None),
+            ready: Mutex::new(None),
+            generation: Mutex::new(0),
+            paused,
+            paused_update: Mutex::new(None),
+        }
+    }
+
     fn state<'a>(app: &'a AppHandle) -> &'a UpdaterState {
         app.try_state::<UpdaterState>()
             .map(|s| s.inner())
@@ -121,14 +139,19 @@ pub async fn check(app: AppHandle) -> CmdResult<Option<UpdateInfo>> {
 /// app's key. A refused APK is deleted and said so; a verified one waits for [`install`].
 pub async fn download(app: AppHandle) -> CmdResult<String> {
     let pending = UpdaterState::state(&app).pending.lock().unwrap().take();
-    let Some(update) = pending else {
+    // A resume after a pause finds the update here (the first `download` took it).
+    let update = pending.or_else(|| UpdaterState::state(&app).paused_update.lock().unwrap().clone());
+    let Some(update) = update else {
         return Err("nothing_to_download".into());
     };
+    // Remembered for the resume, for as long as this update is the one in hand.
+    *UpdaterState::state(&app).paused_update.lock().unwrap() = Some(update);
     let dir = update_dir(&app);
     if let Err(e) = std::fs::create_dir_all(&dir) {
         return Err(format!("download_failed:could not write the update: {e}"));
     }
-    // The previous download, if any, starts over: a `.part` is never trusted.
+    // A finished APK from an earlier attempt is not trusted: only the one this download
+    // verifies is. The `.part` beside it is another matter — those bytes are resumed from.
     let dest = dir.join(format!("rism-{}.apk", update.version));
     let _ = std::fs::remove_file(&dest);
     // A cancel while this runs must not have its result turned into a "ready" APK.
@@ -144,9 +167,19 @@ pub async fn download(app: AppHandle) -> CmdResult<String> {
     let progress: updater::Progress = Box::new(move |received, total| {
         let _ = emitter.emit("update-progress", (received, total));
     });
-    let path = updater::download(&client, &update, &dest, progress)
-        .await
-        .map_err(|e| format!("download_failed:{e}"))?;
+    // A pause ends the wait here; the download future is dropped, and the part it wrote stays
+    // for the resume (the core never deletes it on an interrupted attempt). A pause left over
+    // from an earlier download is cleared first, so it cannot stop this one.
+    let _ = UpdaterState::state(&app).paused.send(false);
+    let mut is_paused = UpdaterState::state(&app).paused.subscribe();
+    let download = updater::download(&client, &update, &dest, progress);
+    tokio::pin!(download);
+    let path = tokio::select! {
+        r = &mut download => r.map_err(|e| format!("download_failed:{e}"))?,
+        _ = is_paused.wait_for(|p| *p) => {
+            return Err("download_paused".into());
+        }
+    };
     match crate::mobile::commands::android_verify_apk(&path.to_string_lossy()) {
         Ok(status) if status == "ok" => {}
         Ok(status) => {
@@ -165,6 +198,12 @@ pub async fn download(app: AppHandle) -> CmdResult<String> {
     }
     *UpdaterState::state(&app).ready.lock().unwrap() = Some(path.clone());
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// Ends the download in flight and keeps what arrived: the sheet shows "paused", and its
+/// Resume calls [`download`] again, which asks the server for the rest.
+pub fn pause(app: &AppHandle) {
+    let _ = UpdaterState::state(app).paused.send(true);
 }
 
 fn update_dir(app: &AppHandle) -> PathBuf {
@@ -220,6 +259,7 @@ pub fn discard(app: &AppHandle) {
     }
     let _ = std::fs::remove_dir_all(update_dir(app));
     *UpdaterState::state(app).pending.lock().unwrap() = None;
+    *UpdaterState::state(app).paused_update.lock().unwrap() = None;
     // A download still running gets its result thrown away when it lands.
     *UpdaterState::state(app).generation.lock().unwrap() += 1;
 }

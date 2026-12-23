@@ -1,12 +1,20 @@
-// The update sheet: one surface for every state of getting a new version. The chrome stays
-// quiet; the one thing that carries the colour is the version change, which is what the
-// user came for. Every state has a way forward: nothing here is a dead end.
+// The update sheet: one surface for every state of getting a new version.
+//
+// DIRECTION (Operate): an update is a short journey with three stops — download, verify,
+// install — and the sheet is a stage that keeps its shape while the journey moves. Rism's
+// crystal mark sits at the top of every state inside a ring that fills as the bytes arrive;
+// nothing above the fold changes size between states, so the sheet never jumps. The one
+// moment the sheet owns is Verify → Ready: the ring closes, the accent turns to green and a
+// check appears. Everything else stays quiet. The chrome is Rism's own (Inter, the app's
+// accent, its surfaces, its icon set); colour does the two jobs it is for — where you are,
+// and what to press next. Every error has a name, a sentence and a way forward; no state is
+// a dead end, and no message is a bare word.
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../design/icons";
 import { t } from "../lib/i18n";
 import type { UpdateInfo } from "../lib/api";
 import { formatBytes, formatDate } from "../lib/format";
-import { MobileProgressBar, CompletionCheck } from "./MobilePrimitives";
+import { AnimatedNumber, MobileProgressBar } from "./MobilePrimitives";
 
 /** Where the APKs live, the repository the updater itself downloads from. */
 export const RELEASES_URL = "https://github.com/ip-rez/Rism/releases";
@@ -14,47 +22,207 @@ export const RELEASES_URL = "https://github.com/ip-rez/Rism/releases";
 /** The states the sheet draws; everything else is the caller's. */
 export type UpdaterView =
   | { step: "checking" }
-  | { step: "up_to_date"; current: string }
+  | { step: "up_to_date"; current: string; checkedAt?: number }
   | { step: "available"; info: UpdateInfo }
-  | { step: "downloading" | "verifying"; received: number; total: number; progress: number | null; verifying: boolean }
-  | { step: "ready"; note?: string | null }
+  | {
+      step: "downloading" | "verifying";
+      received: number;
+      total: number;
+      progress: number | null;
+      /** Kept from the first shape of this view; the step already says whether it is verifying. */
+      verifying?: boolean;
+      /** Bytes a second and seconds left, as the device reports them. */
+      speed?: number;
+      eta?: number;
+    }
+  /** The download broke off; what arrived is kept. */
+  | { step: "paused"; received: number; total: number; progress: number | null; reason: string }
+  | { step: "ready"; info?: UpdateInfo | null; note?: string | null }
   | { step: "installing" }
   | { step: "awaiting" }
-  | { step: "error"; message: string; canRetry: boolean };
+  /** The install permission is not granted; the APK is ready. */
+  | { step: "permission" }
+  /** A new version just opened for the first time. */
+  | { step: "installed"; info?: UpdateInfo | null }
+  | { step: "error"; message: string; code?: ErrorCode; canRetry: boolean };
 
-/** Which step of the rail a state is on (0 = download, 1 = verify, 2 = install), or nothing
- *  when there is no position to show (checking, up to date, an error). The steps before it
- *  are done; the current one is not. */
-function railOf(step: UpdaterView["step"]): { current: number } | null {
-  switch (step) {
-    case "available":
-    case "downloading":
-      return { current: 0 };
-    case "verifying":
-      return { current: 1 };
-    case "ready":
-    case "installing":
-    case "awaiting":
-      return { current: 2 };
-    default:
-      return null;
-  }
+/** Why something failed, in the terms the sheet can act on. Stable; never a bare word. */
+export type ErrorCode =
+  | "offline"
+  | "server"
+  | "timeout"
+  | "rate_limited"
+  | "no_release"
+  | "incomplete"
+  | "no_space"
+  | "not_rism"
+  | "wrong_address"
+  | "install_permission"
+  | "no_installer"
+  | "file_gone"
+  | "installer_refused"
+  | "install_failed"
+  | "jni"
+  | "unknown";
+
+/** What the user can do about an error. Each is a button on the sheet. */
+export type ErrorAction = "retry" | "install_again" | "open_settings" | "download_again" | "close" | "releases";
+
+/** An error in words: a code (stable, for the tests and the styling), a sentence, and the
+ *  action(s) that move it forward. The raw text is for the log — it is never shown. */
+export interface Explained {
+  code: ErrorCode;
+  title: string;
+  body: string;
+  actions: ErrorAction[];
 }
 
-/** An error from the updater in words: what went wrong, and what to do. */
-export function humanizeError(err: string | null): string {
+/** Reads the core's raw reason into an [`Explained`]. The reasons are the updater's own
+ *  strings (`rism_core::updater`, `mobile::updater`, the JNI bridge): matched on their
+ *  stable parts, never shown. The order matters: the most specific first. */
+export function explainUpdaterError(err: string | null | undefined): Explained {
   const e = err ?? "";
-  if (/no connection|timed out|dns|connect/i.test(e)) return t("You seem to be offline. Check your connection and try again.");
-  if (/rate limited|429|403/i.test(e)) return t("GitHub is limiting requests right now. Try again in a little while.");
-  if (/incomplete|stopped|checksum/i.test(e)) return t("The download didn't arrive complete. It was not installed; try again.");
-  if (/signature_mismatch|other_app|not_an_apk|apk_refused|no_signature/i.test(e)) {
-    return t("The downloaded file is not a genuine Rism build, so it was not installed. Download it again, or get it from the releases page.");
-  }
-  if (/not one Rism downloads from|unexpected address/i.test(e)) return t("The update came from an unexpected address and was refused.");
-  if (/needs_install_permission/i.test(e)) return t("Allow Rism to install apps, then tap Install again.");
-  if (/no_app/i.test(e)) return t("Android has no app that can install this update. Get the APK from the releases page.");
-  if (/not_found/i.test(e)) return t("The downloaded update is gone. Download it again.");
-  return e.replace(/^check_failed:|^download_failed:/, "") || t("Something went wrong.");
+  const has = (re: RegExp) => re.test(e);
+  if (has(/needs_install_permission/))
+    return {
+      code: "install_permission",
+      title: t("Allow installs to continue"),
+      body: t("Rism needs your permission to install apps. Open the settings, allow it, and come back — the update is ready."),
+      actions: ["open_settings"],
+    };
+  if (has(/^jni:/) || has(/no_bridge|no_vm/))
+    return {
+      code: "jni",
+      title: t("The installer couldn't be reached"),
+      body: t("Something inside Rism didn't answer. Try again; if it keeps happening, restart Rism."),
+      actions: ["install_again", "releases"],
+    };
+  if (has(/launcher_timeout|no_activity_ref/))
+    return {
+      code: "install_failed",
+      title: t("The installer couldn't be opened"),
+      body: t("Rism was not in the foreground when it tried. Tap Install again with Rism open."),
+      actions: ["install_again"],
+    };
+  if (has(/permission_denied/))
+    return {
+      code: "installer_refused",
+      title: t("Android didn't let the installer read the update"),
+      body: t("Tap Install to try again, or get the APK from the releases page."),
+      actions: ["install_again", "releases"],
+    };
+  if (has(/no_activity/))
+    return {
+      code: "installer_refused",
+      title: t("The installer didn't open"),
+      body: t("Android's installer refused to open. Tap Install to try again."),
+      actions: ["install_again", "releases"],
+    };
+  if (has(/install_failed/))
+    return {
+      code: "install_failed",
+      title: t("The install didn't start"),
+      body: t("Android stopped the install before it began. Tap Install to try again."),
+      actions: ["install_again", "releases"],
+    };
+  if (has(/no_app|no_uri/))
+    return {
+      code: "no_installer",
+      title: t("Nothing on this phone can install the update"),
+      body: t("Android has no app that can install an APK. Get it from the releases page."),
+      actions: ["releases"],
+    };
+  if (has(/not_found/))
+    return {
+      code: "file_gone",
+      title: t("The downloaded update is gone"),
+      body: t("The file was removed before it could be installed. Download it again."),
+      actions: ["download_again"],
+    };
+  if (has(/signature_mismatch|other_app|not_an_apk|apk_refused|no_signature|checksum/))
+    return {
+      code: "not_rism",
+      title: t("This isn't a genuine Rism build"),
+      body: t("The downloaded file is not a genuine Rism build, so it was not installed. Download it again, or get it from the releases page."),
+      actions: ["download_again", "releases"],
+    };
+  if (has(/not one Rism downloads from|unexpected address/))
+    return {
+      code: "wrong_address",
+      title: t("The update came from somewhere else"),
+      body: t("Rism only installs its own releases. Nothing was installed."),
+      actions: ["download_again", "releases"],
+    };
+  if (has(/no space/))
+    return {
+      code: "no_space",
+      title: t("Not enough space"),
+      body: t("The phone doesn't have room for the update. Free some space and try again."),
+      actions: ["retry"],
+    };
+  // Two different things, said differently: the line broke mid-way (the bytes that arrived
+  // are kept and the next attempt continues), and the server said "that's all" with less
+  // than the whole file (nothing is installed until the whole of it has arrived).
+  if (has(/stopped|didn't arrive|connection closed|reset by peer/))
+    return {
+      code: "incomplete",
+      title: t("The download was cut off"),
+      body: t("The download was cut off. What arrived was kept — try again and it continues from where it stopped."),
+      actions: ["retry"],
+    };
+  if (has(/incomplete/))
+    return {
+      code: "incomplete",
+      title: t("The download didn't arrive complete"),
+      body: t("The update didn't arrive complete, so it was not installed. Try again and it picks up where it stopped."),
+      actions: ["retry"],
+    };
+  if (has(/timed out|timeout/))
+    return {
+      code: "timeout",
+      title: t("The server didn't answer in time"),
+      body: t("The update server took too long. Check your connection and try again."),
+      actions: ["retry"],
+    };
+  if (has(/no connection|unreachable|dns|connect|offline|network/))
+    return {
+      code: "offline",
+      title: t("You seem to be offline"),
+      body: t("You seem to be offline. Check your connection and try again."),
+      actions: ["retry"],
+    };
+  if (has(/rate limited|429|403/))
+    return {
+      code: "rate_limited",
+      title: t("Too many requests"),
+      body: t("GitHub is limiting requests right now. Try again in a little while."),
+      actions: ["close"],
+    };
+  if (has(/HTTP 5\d\d/))
+    return {
+      code: "server",
+      title: t("The update server isn't answering"),
+      body: t("It may be down for a moment. Try again in a little while."),
+      actions: ["retry"],
+    };
+  if (has(/HTTP \d{3}|unreadable|unknown_device|nothing_to_download/))
+    return {
+      code: "no_release",
+      title: t("Couldn't read the release"),
+      body: t("The release information was incomplete. Try again, or get the APK from the releases page."),
+      actions: ["retry", "releases"],
+    };
+  return {
+    code: "unknown",
+    title: t("Couldn't update"),
+    body: t("Something went wrong. Try again; if it keeps happening, get the APK from the releases page."),
+    actions: ["retry", "releases"],
+  };
+}
+
+/** An error from the updater in words: what went wrong. (The sentence; the action is on the sheet.) */
+export function humanizeError(err: string | null): string {
+  return explainUpdaterError(err).body;
 }
 
 /** Why the sheet is back on "ready", in words (`installNote` of the store). */
@@ -66,99 +234,276 @@ export function installNoteText(note: string | null | undefined): string | null 
       return t("The install didn't finish in time. Tap Install to try again.");
     case "needs_permission":
       return t("Allow Rism to install apps, then tap Install again.");
-    case "no_app":
-    case "not_found":
-    case "error":
-      return humanizeError(note ?? "");
     default:
       return note ? humanizeError(note) : null;
   }
 }
 
+/** Which of the three stops a state is on (0 = download, 1 = verify, 2 = install), or nothing
+ *  when there is no position to show. The stops before it are done; this one is not. */
+function railOf(step: UpdaterView["step"]): { current: number } | null {
+  switch (step) {
+    case "available":
+    case "downloading":
+    case "paused":
+      return { current: 0 };
+    case "verifying":
+      return { current: 1 };
+    case "ready":
+    case "installing":
+    case "awaiting":
+    case "permission":
+      return { current: 2 };
+    default:
+      return null;
+  }
+}
+
+/** How full the ring around the mark is: a closed ring means "this stop is done". */
+function ringOf(view: UpdaterView): { value: number; done: boolean; active: boolean } {
+  switch (view.step) {
+    case "downloading":
+      return { value: view.progress ?? 0, done: false, active: true };
+    case "paused":
+      return { value: view.progress ?? 0, done: false, active: false };
+    case "verifying":
+      return { value: 1, done: true, active: true };
+    case "ready":
+    case "installing":
+    case "awaiting":
+    case "permission":
+      return { value: 1, done: true, active: false };
+    default:
+      return { value: 0, done: false, active: false };
+  }
+}
+
+/** The ring's circumference in the 96-unit viewBox (2π·45), less a hair so the ends meet. */
+const RING = 283;
+
 export function UpdateBody({ view }: { view: UpdaterView }) {
   const rail = railOf(view.step);
+  const ring = ringOf(view);
+  const code = view.step === "error" ? explainUpdaterError(view.message).code : undefined;
   return (
-    <div className={`upd upd--${view.step}`}>
+    <div className={`upd upd--${view.step}`} data-code={code}>
       {rail ? <StepRail current={rail.current} /> : null}
-      {view.step === "checking" ? <Checking /> : null}
+      <Stage view={view} ring={ring} />
       {view.step === "up_to_date" ? (
-        <div className="upd-status" role="status">
-          <CompletionCheck size={44} />
-          <p className="upd-status__title">{t("You're on the latest version")}</p>
-          <p className="m-row__desc m-tnum">{view.current}</p>
-        </div>
+        <p className="upd-status__sub m-tnum">
+          {t("Version {version}", { version: view.current })}
+          {view.checkedAt ? ` · ${t("Checked {when}", { when: formatDate(view.checkedAt) })}` : ""}
+        </p>
       ) : null}
       {view.step === "available" ? <Available info={view.info} /> : null}
-      {view.step === "downloading" || view.step === "verifying" ? (
-        <div className="upd-dl" role="status" aria-live="off">
-          <p className="upd-dl__label">
-            {view.verifying ? (
-              <>
-                <span className="m-spin upd-status__spin" aria-hidden="true" />
-                {t("Verifying…")}
-              </>
-            ) : (
-              t("Downloading…")
-            )}
-          </p>
-          <MobileProgressBar fraction={view.progress} state="active" label={t("Update download")} />
-          <div className="upd-dl__stats m-tnum">
-            <span>{formatBytes(view.received)}</span>
-            <span>{view.progress == null ? "" : `${Math.round(view.progress * 100)} %`}</span>
-            <span>{view.total ? t("of {size}", { size: formatBytes(view.total) }) : ""}</span>
-          </div>
-          <p className="m-row__desc">{t("You can keep using Rism; it continues in the background.")}</p>
-        </div>
+      {view.step === "downloading" || view.step === "verifying" || view.step === "paused" ? <DownloadFigures view={view} /> : null}
+      {view.step === "ready" && view.note ? (
+        <p className="upd-note" role="note">
+          <Icon name="info" size={16} aria-hidden="true" />
+          <span>{installNoteText(view.note)}</span>
+        </p>
       ) : null}
-      {view.step === "ready" ? (
-        <div className="upd-status" role="status">
-          <CompletionCheck size={44} />
-          <p className="upd-status__title">{t("Ready to install")}</p>
-          {view.note ? (
-            <p className="upd-note" role="note">
-              <Icon name="info" size={16} aria-hidden="true" />
-              <span>{installNoteText(view.note)}</span>
-            </p>
-          ) : (
-            <p className="m-row__desc">{t("Verified: it is Rism, signed by Rism. Android will ask you to confirm.")}</p>
-          )}
-        </div>
+      {view.step === "ready" && !view.note ? (
+        <p className="upd-status__sub">{t("Verified: it is Rism, signed by Rism. Android will ask you to confirm.")}</p>
       ) : null}
-      {view.step === "installing" ? (
-        <div className="upd-status" role="status" aria-live="polite">
-          <span className="m-spin upd-status__spin" aria-hidden="true" />
-          <p>{t("Opening the Android installer…")}</p>
-        </div>
+      {view.step === "ready" && view.info ? <ReadySummary info={view.info} /> : null}
+      {view.step === "permission" ? (
+        <p className="upd-status__sub">{t("Android asks this once per app. Turn it on for Rism, then come back — the update is ready and waiting.")}</p>
       ) : null}
       {view.step === "awaiting" ? (
-        <div className="upd-status" role="status" aria-live="polite">
-          <span className="upd-wait" aria-hidden="true">
-            <Icon name="shield" size={26} />
-          </span>
-          <p className="upd-status__title">{t("Confirm the install")}</p>
-          <p className="m-row__desc">{t("Android is asking you to install Rism. Rism restarts when it's done.")}</p>
-        </div>
+        <p className="upd-status__sub">{t("Android is asking you to install Rism. Rism restarts when it's done.")}</p>
       ) : null}
-      {view.step === "error" ? (
-        <div className="upd-error" role="alert">
-          <Icon name="warning" size={20} />
-          <div className="upd-error__body">
-            <p>{view.message}</p>
-            <p className="m-row__desc">{t("Retry, or get the APK from the releases page.")}</p>
-          </div>
-        </div>
-      ) : null}
+      {view.step === "error" ? <ErrorFigure message={view.message} /> : null}
+      {view.step === "installed" && view.info ? <WelcomeNotes info={view.info} /> : null}
     </div>
   );
 }
 
-function Checking() {
+/** The part of the sheet that keeps one size in every state: the mark, its ring, and one line
+ *  saying where things stand. It is the same box in every state, so the content under it never
+ *  jumps when the state changes. While something is being done (checking, verifying, opening
+ *  the installer) the ring turns slowly: alive, never a bare spinner. */
+function Stage({ view, ring }: { view: UpdaterView; ring: { value: number; done: boolean; active: boolean } }) {
+  const spinning = view.step === "checking" || view.step === "verifying" || view.step === "installing";
+  const isError = view.step === "error";
+  const code = isError ? explainUpdaterError(view.message).code : null;
+  const filled = Math.max(0, Math.min(1, ring.value));
   return (
-    <div className="upd-status" role="status" aria-live="polite">
-      <span className="m-spin upd-status__spin" aria-hidden="true" />
-      <p>{t("Checking the latest version on GitHub…")}</p>
+    <div
+      className={`upd-stage${ring.done ? " is-done" : ""}${ring.active ? " is-active" : ""}${spinning ? " is-spinning" : ""}${isError ? " is-error" : ""}${view.step === "paused" ? " is-paused" : ""}`}
+      role={isError ? undefined : "status"}
+      aria-live={isError ? undefined : "polite"}
+    >
+      <div className="upd-stage__orb" aria-hidden="true">
+        <span className="upd-stage__aura" />
+        <svg className="upd-stage__ring" viewBox="0 0 96 96">
+          <circle className="upd-stage__track" cx="48" cy="48" r="45" />
+          <circle
+            className="upd-stage__fill"
+            cx="48"
+            cy="48"
+            r="45"
+            style={spinning ? undefined : { strokeDashoffset: RING * (1 - filled) }}
+          />
+        </svg>
+        {isError ? (
+          <span className="upd-stage__err">
+            <Icon name={errorIcon(code as ErrorCode)} size={28} />
+          </span>
+        ) : (
+          <img src="/rism-logo.png" alt="" className="upd-stage__mark" width={58} height={58} decoding="async" />
+        )}
+        {ring.done && !isError ? (
+          <span className="upd-stage__check">
+            <Icon name="check" size={14} />
+          </span>
+        ) : null}
+      </div>
+      <div className="upd-stage__text">
+        <p className="upd-stage__title">{stageTitle(view)}</p>
+        {spinning ? (
+          <p className="upd-stage__sub">
+            {view.step === "checking"
+              ? t("Checking the latest version on GitHub…")
+              : view.step === "verifying"
+                ? t("Checking that it's really Rism")
+                : t("Opening the Android installer…")}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
+}
+
+function stageTitle(view: UpdaterView): string {
+  switch (view.step) {
+    case "checking":
+      return t("Checking for updates…");
+    case "up_to_date":
+      return t("You're on the latest version");
+    case "available":
+      return t("Rism {version} is ready", { version: view.info.version });
+    case "downloading":
+      return t("Downloading update");
+    case "verifying":
+      return t("Verifying…");
+    case "paused":
+      return t("Download paused");
+    case "ready":
+      return t("Ready to install");
+    case "installing":
+      return t("Installing…");
+    case "awaiting":
+      return t("Confirm the install");
+    case "permission":
+      return t("Allow installs to continue");
+    case "installed":
+      return view.info ? t("Rism {version} is ready to use", { version: view.info.version }) : t("Rism is up to date");
+    case "error":
+      return explainUpdaterError(view.message).title;
+  }
+}
+
+/** The numbers of a download: a big percentage, the bar, the bytes, the speed and the time
+ *  left. Each figure is its own left-to-right run, so `62 %` never comes out `% 62` in an RTL
+ *  sheet, and the percentage eases between values so the digits never flicker. */
+function DownloadFigures({ view }: { view: Extract<UpdaterView, { step: "downloading" | "verifying" | "paused" }> }) {
+  const pct = view.progress == null ? null : Math.round(view.progress * 100);
+  const paused = view.step === "paused";
+  const speed = "speed" in view ? (view.speed ?? 0) : 0;
+  const eta = "eta" in view ? (view.eta ?? 0) : 0;
+  return (
+    <div className={`upd-dl${paused ? " is-paused" : ""}`}>
+      <div className="upd-dl__pct m-tnum" aria-hidden="true">
+        {pct == null ? <span className="upd-dl__pct-unknown">—</span> : <AnimatedNumber value={pct} format={(n) => `${Math.round(n)} %`} />}
+      </div>
+      <MobileProgressBar
+        fraction={view.progress}
+        state={paused ? "paused" : view.step === "verifying" ? "completed" : "active"}
+        label={paused ? t("Update download, paused") : t("Update download")}
+      />
+      <div className="upd-dl__stats m-tnum">
+        <span>
+          {view.total
+            ? t("{received} of {size}", { received: formatBytes(view.received), size: formatBytes(view.total) })
+            : formatBytes(view.received)}
+        </span>
+        {!paused && speed > 0 ? <span>{formatRate(speed)}</span> : null}
+        {!paused && eta > 0 && view.step !== "verifying" ? <span>{t("{time} left", { time: formatEta(eta) })}</span> : null}
+      </div>
+      {paused ? (
+        <p className="upd-note" role="note">
+          <Icon name="pause" size={16} aria-hidden="true" />
+          <span>{explainUpdaterError(view.reason).body}</span>
+        </p>
+      ) : null}
+      {view.step === "downloading" && speed === 0 && view.received === 0 ? <p className="upd-status__sub">{t("Starting…")}</p> : null}
+    </div>
+  );
+}
+
+/** A speed in bytes a second, in the app's words. The unit is called straight through `t()`
+ *  so every catalog carries it (a catalogue key has to be a literal in the code). */
+function formatRate(bps: number): string {
+  const steps: Array<[number, () => string]> = [
+    [1024 ** 3, () => t("GB/s")],
+    [1024 ** 2, () => t("MB/s")],
+    [1024, () => t("KB/s")],
+  ];
+  for (const [size, unit] of steps) {
+    if (bps >= size) {
+      const n = bps / size;
+      return `${n >= 100 ? n.toFixed(0) : n.toFixed(1)} ${unit()}`;
+    }
+  }
+  return `${Math.round(bps)} ${t("B/s")}`;
+}
+
+/** Seconds left, as "2m 10s": minutes and seconds, never a bare number. */
+export function formatEta(secs: number): string {
+  const s = Math.max(0, Math.round(secs));
+  if (s < 60) return t("{n}s", { n: s });
+  const m = Math.floor(s / 60);
+  if (m < 60) return t("{m}m {s}s", { m, s: s % 60 });
+  return t("{h}h {m}m", { h: Math.floor(m / 60), m: m % 60 });
+}
+
+function ErrorFigure({ message }: { message: string }) {
+  const e = explainUpdaterError(message);
+  return (
+    <div className="upd-error" role="alert">
+      <div className="upd-error__body">
+        <p className="upd-error__title">{e.title}</p>
+        <p className="upd-error__text">{e.body}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Each error carries a picture from Rism's own icon set, saying which kind it is. */
+function errorIcon(code: ErrorCode): "warning" | "shield" | "globe" | "clock" | "file" | "hard-drive" | "lock-closed" {
+  switch (code) {
+    case "offline":
+      return "globe";
+    case "timeout":
+      return "clock";
+    case "server":
+    case "rate_limited":
+    case "no_release":
+      return "globe";
+    case "incomplete":
+    case "file_gone":
+      return "file";
+    case "no_space":
+      return "hard-drive";
+    case "not_rism":
+    case "wrong_address":
+      return "shield";
+    case "install_permission":
+      return "lock-closed";
+    default:
+      return "warning";
+  }
 }
 
 /** Where the update is: Download → Verify → Install. It says the position, nothing more. */
@@ -190,7 +535,7 @@ function Available({ info }: { info: UpdateInfo }) {
         <span className="upd__to m-tnum">{info.version}</span>
       </div>
       <p className="upd__meta m-tnum">
-        {info.size ? <span>{formatBytes(info.size)}</span> : null}
+        {info.size ? <span>{t("APK, {size}", { size: formatBytes(info.size) })}</span> : null}
         {info.size && info.publishedAt ? " · " : ""}
         {info.publishedAt ? <span>{formatDate(Date.parse(info.publishedAt) || null)}</span> : null}
       </p>
@@ -212,50 +557,172 @@ function Available({ info }: { info: UpdateInfo }) {
   );
 }
 
+/** The first sentence of a release note, without its markdown. */
+function firstLine(notes?: string | null): string | null {
+  const line = (notes ?? "")
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^#+\s*/, "").replace(/^[-*+]\s+/, "").replace(/[*_`]/g, "").trim())
+    .find((l) => l.length > 0);
+  return line || null;
+}
+
+/** Ready to install: the version, its size, and one line of what is new. */
+function ReadySummary({ info }: { info: UpdateInfo }) {
+  const first = firstLine(info.notes);
+  return (
+    <dl className="upd-ready">
+      <div className="upd-ready__row">
+        <dt>{t("Version")}</dt>
+        <dd className="m-tnum">{info.version}</dd>
+      </div>
+      {info.size ? (
+        <div className="upd-ready__row">
+          <dt>{t("Size")}</dt>
+          <dd className="m-tnum">{formatBytes(info.size)}</dd>
+        </div>
+      ) : null}
+      {first ? (
+        <div className="upd-ready__row upd-ready__row--wide">
+          <dt>{t("What's new")}</dt>
+          <dd>{first}</dd>
+        </div>
+      ) : null}
+    </dl>
+  );
+}
+
+/** A new version's first open: what changed, in full, read here. */
+function WelcomeNotes({ info }: { info: UpdateInfo }) {
+  return (
+    <section className="upd__notes" aria-label={t("What's new")}>
+      <h3 className="upd__notes-title">{t("What's new")}</h3>
+      {info.notes?.trim() ? (
+        <div className="upd__notes-body m-selectable">
+          <Notes text={info.notes} />
+        </div>
+      ) : (
+        <p className="m-row__desc upd__notes-empty">{t("No notes for this release.")}</p>
+      )}
+    </section>
+  );
+}
+
 type Actions = {
   onDownload: () => void;
   onInstall: () => void;
   onCancel: () => void;
   onRetry: () => void;
   onReleases: () => void;
+  /** Pauses the download in flight (the bytes so far are kept). */
+  onPause?: () => void;
+  /** Continues a paused download from where it stopped. */
+  onResume?: () => void;
+  /** Opens the system settings for "install unknown apps". */
+  onOpenSettings?: () => void;
+  /** Closes the welcome after an update. */
+  onDismiss?: () => void;
+};
+
+/** What an error's button says. Called directly through `t()` so every catalog carries it. */
+function actionLabel(a: ErrorAction): string {
+  switch (a) {
+    case "retry":
+      return t("Retry");
+    case "install_again":
+      return t("Install again");
+    case "open_settings":
+      return t("Open settings");
+    case "download_again":
+      return t("Download again");
+    case "close":
+      return t("Close");
+    case "releases":
+      return t("Open releases page");
+  }
+}
+
+const ACTION_ICON: Partial<Record<ErrorAction, "retry" | "external" | "download" | "shield">> = {
+  retry: "retry",
+  download_again: "download",
+  install_again: "shield",
+  open_settings: "external",
+  releases: "external",
 };
 
 /** The buttons of a state. They live in the sheet's fixed footer, under the scrolling body, so
  *  a long release note can never push the one button the user needs out of the sheet. A state
- *  without an action renders nothing here. */
+ *  without an action renders nothing here. The first button of a state is the primary one. */
 export function UpdateActions({ view, ...handlers }: { view: UpdaterView } & Actions) {
-  const { onDownload, onInstall, onCancel, onRetry, onReleases } = handlers;
+  const h = handlers;
   let buttons: ReactNode = null;
   switch (view.step) {
     case "available":
       buttons = (
         <>
-          <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={onDownload}>
+          <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={h.onDownload}>
             <Icon name="download" size={18} />
             {t("Download")}
           </button>
-          <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={onCancel}>
+          <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={h.onCancel}>
             {t("Not now")}
           </button>
         </>
       );
       break;
     case "downloading":
+      buttons = (
+        <>
+          <button type="button" className="m-btn m-btn--tonal m-btn--full" onClick={h.onPause}>
+            <Icon name="pause" size={18} />
+            {t("Pause")}
+          </button>
+          <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={h.onCancel}>
+            {t("Cancel")}
+          </button>
+        </>
+      );
+      break;
     case "verifying":
       buttons = (
-        <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={onCancel} disabled={view.verifying}>
+        <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={h.onCancel} disabled>
           {t("Cancel")}
         </button>
+      );
+      break;
+    case "paused":
+      buttons = (
+        <>
+          <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={h.onResume}>
+            <Icon name="resume" size={18} />
+            {t("Resume")}
+          </button>
+          <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={h.onCancel}>
+            {t("Cancel")}
+          </button>
+        </>
       );
       break;
     case "ready":
       buttons = (
         <>
-          <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={onInstall}>
+          <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={h.onInstall}>
             <Icon name="shield" size={18} />
             {t("Install")}
           </button>
-          <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={onCancel}>
+          <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={h.onCancel}>
+            {t("Later")}
+          </button>
+        </>
+      );
+      break;
+    case "permission":
+      buttons = (
+        <>
+          <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={h.onOpenSettings}>
+            <Icon name="external" size={18} />
+            {t("Open settings")}
+          </button>
+          <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={h.onCancel}>
             {t("Later")}
           </button>
         </>
@@ -263,27 +730,45 @@ export function UpdateActions({ view, ...handlers }: { view: UpdaterView } & Act
       break;
     case "awaiting":
       buttons = (
-        <button type="button" className="m-btn m-btn--tonal m-btn--full" onClick={onCancel}>
+        <button type="button" className="m-btn m-btn--tonal m-btn--full" onClick={h.onCancel}>
           {t("I cancelled it")}
         </button>
       );
       break;
-    case "error":
+    case "installed":
       buttons = (
-        <>
-          {view.canRetry ? (
-            <button type="button" className="m-btn m-btn--primary m-btn--full" onClick={onRetry}>
-              <Icon name="retry" size={18} />
-              {t("Retry")}
-            </button>
-          ) : null}
-          <button type="button" className="m-btn m-btn--tonal m-btn--full" onClick={onReleases}>
-            <Icon name="external" size={18} />
-            {t("Open releases page")}
-          </button>
-        </>
+        <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={h.onDismiss}>
+          {t("Let's go")}
+        </button>
       );
       break;
+    case "error": {
+      // What the error can do, in the order the explanation names; at most two buttons, the
+      // first one primary. An action with no handler is not offered.
+      const doIt: Record<ErrorAction, (() => void) | undefined> = {
+        retry: h.onRetry,
+        install_again: h.onInstall,
+        open_settings: h.onOpenSettings,
+        download_again: h.onDownload,
+        close: h.onCancel,
+        releases: h.onReleases,
+      };
+      const [primary, ...rest] = explainUpdaterError(view.message).actions.filter((a) => doIt[a]).slice(0, 2);
+      buttons = primary ? (
+        <>
+          <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={doIt[primary]}>
+            {ACTION_ICON[primary] ? <Icon name={ACTION_ICON[primary] as "retry"} size={18} /> : null}
+            {actionLabel(primary)}
+          </button>
+          {rest.map((a) => (
+            <button key={a} type="button" className="m-btn m-btn--ghost m-btn--full" onClick={doIt[a]}>
+              {actionLabel(a)}
+            </button>
+          ))}
+        </>
+      ) : null;
+      break;
+    }
     default:
       buttons = null;
   }
@@ -360,7 +845,15 @@ function Inline({ text }: { text: string }) {
     else if (italic) out.push(<em key={key++}>{italic}</em>);
     else if (linkText) {
       const href = safeHref(linkHref);
-      out.push(href ? <a key={key++} href={href} target="_blank" rel="noopener noreferrer">{linkText}</a> : linkText);
+      out.push(
+        href ? (
+          <a key={key++} href={href} target="_blank" rel="noopener noreferrer">
+            {linkText}
+          </a>
+        ) : (
+          linkText
+        ),
+      );
     } else if (bare) out.push(<a key={key++} href={safeHref(bare) ?? "#"} target="_blank" rel="noopener noreferrer">{bare}</a>);
     // An HTML tag in the note stays the text it is.
     else if (tag) out.push(whole);
@@ -386,31 +879,31 @@ export function Notes({ text, collapsed = false }: { text: string; collapsed?: b
   const blocks = parseNotes(text);
   return (
     <>
-    <div ref={ref} className={`upd-notes${collapsed && !open ? " upd-notes--clamp" : ""}`}>
-      {blocks.map((b, i) => {
-        if (b.kind === "h") return <h3 key={i}><Inline text={b.text} /></h3>;
-        if (b.kind === "ul")
+      <div ref={ref} className={`upd-notes${collapsed && !open ? " upd-notes--clamp" : ""}`}>
+        {blocks.map((b, i) => {
+          if (b.kind === "h") return <h3 key={i}><Inline text={b.text} /></h3>;
+          if (b.kind === "ul")
+            return (
+              <ul key={i}>
+                {b.items.map((item, j) => (
+                  <li key={j}>
+                    <Inline text={item} />
+                  </li>
+                ))}
+              </ul>
+            );
           return (
-            <ul key={i}>
-              {b.items.map((item, j) => (
-                <li key={j}>
-                  <Inline text={item} />
-                </li>
-              ))}
-            </ul>
+            <p key={i}>
+              <Inline text={b.text} />
+            </p>
           );
-        return (
-          <p key={i}>
-            <Inline text={b.text} />
-          </p>
-        );
-      })}
-    </div>
-    {collapsed && !open && overflows ? (
-      <button type="button" className="upd-notes__more" aria-expanded={false} onClick={() => setOpen(true)}>
-        {t("Show all")}
-      </button>
-    ) : null}
+        })}
+      </div>
+      {collapsed && !open && overflows ? (
+        <button type="button" className="upd-notes__more" aria-expanded={false} onClick={() => setOpen(true)}>
+          {t("Show all")}
+        </button>
+      ) : null}
     </>
   );
 }

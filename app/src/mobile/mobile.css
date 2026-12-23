@@ -2044,12 +2044,12 @@ button {
 }
 
 /* ---- in-app updater (sheet + banner) ------------------------------------------------------ */
-/* Chrome stays quiet; the version change is the one thing that carries the accent. Every
-   state has a way forward. All colours are the --m-* tokens, so light mode and RTL come from
-   the system: no raw hex here except the scrim of the step connector. */
+/* An update is a journey with three stops, and the sheet is a stage that keeps its shape
+   while the journey moves: the crystal mark in a ring at the top (one size in every state,
+   so nothing under it jumps), the rail that says where it is, then the numbers or the words.
+   The accent does two jobs only — where you are, and what to press next. All colours are the
+   --m-* tokens, so light mode and RTL come from the system; no raw hex in this block. */
 
-/* The body changes height between states. It eases instead of snapping where the WebView
-   understands `interpolate-size`; elsewhere it changes at once (never broken, only plainer). */
 /* The body scrolls under the fixed footer; its last lines fade instead of being cut by a hard
    edge. The mask only appears once the content really overflows (the class is set by the
    sheet's own scroll observer in UpdateSheet.tsx). */
@@ -2062,28 +2062,218 @@ button {
 /* `plaintext`: every sentence takes its direction from its own first strong character, so an
    English note in an RTL sheet reads as English (no "again." jumping to the start), and a
    Persian note in an LTR sheet reads as Persian. Numbers inside stay LTR (isolate). */
-.upd, .upd-note span, .upd-notes, .upd-status > p, .upd-error__body p {
+.upd, .upd-note span, .upd-notes, .upd-stage__text, .upd-error__body p, .upd-entry .m-row__desc {
   unicode-bidi: plaintext;
 }
 .upd {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 4px 2px 6px;
+  gap: 14px;
+  padding: 0 2px 6px;
   animation: upd-in var(--dur-slow, 320ms) var(--m-ease) both;
 }
 @keyframes upd-in {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
 .reduce-motion .upd { animation: none; }
+
+/* ---- the stage: the mark, its ring, one line ------------------------------------------------ */
+/* One box for every state: 176px tall, the mark in the middle. The ring is an SVG circle whose
+   visible part follows the download; while something is being done a short arc turns around it. */
+.upd-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 176px;
+  padding: 10px 8px 6px;
+  text-align: center;
+  color: var(--m-text);
+}
+/* A soft halo behind the mark, from the accent: a static gradient (no filter, no blur), the
+   one place the sheet is allowed to glow. It brightens while the download runs and goes green
+   once the file is verified. */
+.upd-stage__orb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+}
+.upd-stage__aura {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: 50%;
+  width: 168px;
+  height: 168px;
+  margin-top: -84px;
+  margin-inline-start: -84px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(var(--m-accent-rgb) / 0.16) 0%, rgb(var(--m-accent-rgb) / 0) 68%);
+  opacity: 0.7;
+  transition: opacity var(--dur-slow, 320ms) var(--m-ease), background var(--dur-slow, 320ms) var(--m-ease);
+  pointer-events: none;
+}
+.upd-stage.is-active .upd-stage__aura { opacity: 1; }
+.upd-stage.is-done .upd-stage__aura { background: radial-gradient(circle, rgb(var(--m-success-rgb) / 0.18) 0%, rgb(var(--m-success-rgb) / 0) 68%); }
+.upd-stage.is-paused .upd-stage__aura { background: radial-gradient(circle, rgb(var(--m-warning-rgb) / 0.16) 0%, rgb(var(--m-warning-rgb) / 0) 68%); }
+.upd-stage.is-error .upd-stage__aura { background: radial-gradient(circle, rgb(var(--m-danger-rgb) / 0.14) 0%, rgb(var(--m-danger-rgb) / 0) 68%); }
+
+.upd-stage__ring {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  transform: rotate(-90deg);
+}
+.upd-stage__track,
+.upd-stage__fill {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.upd-stage__track { stroke: var(--m-line-strong); }
+.upd-stage__fill {
+  stroke: var(--m-accent);
+  stroke-dasharray: 283;
+  stroke-dashoffset: 283;
+  transition: stroke-dashoffset 420ms var(--m-ease), stroke var(--dur-slow, 320ms) var(--m-ease);
+}
+/* The ring turns while a step is being done: a short arc travels around it (one authored
+   motion, slow enough to be calm). The dash pattern is the arc, the rotation is the turn. */
+.upd-stage.is-spinning .upd-stage__fill {
+  stroke-dasharray: 46 237;
+  stroke-dashoffset: 0;
+  animation: upd-turn 1.6s linear infinite;
+}
+@keyframes upd-turn { to { stroke-dashoffset: -283; } }
+.upd-stage.is-done .upd-stage__fill { stroke: var(--m-success); stroke-dashoffset: 0; }
+.upd-stage.is-paused .upd-stage__fill { stroke: var(--m-warning); }
+.upd-stage.is-error .upd-stage__fill,
+.upd-stage.is-error .upd-stage__track { stroke: var(--m-line-strong); }
+
+/* The mark sits inside the ring: Rism's own crystal, still. */
+.upd-stage__mark {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: 50%;
+  width: 58px;
+  height: 58px;
+  margin-top: -29px;
+  margin-inline-start: -29px;
+  border-radius: 16px;
+  object-fit: contain;
+}
+/* An error's picture, in the mark's place. */
+.upd-stage__err {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: 50%;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  margin-top: -29px;
+  margin-inline-start: -29px;
+  border-radius: 16px;
+  background: rgb(var(--m-danger-rgb) / 0.14);
+  color: var(--m-danger);
+}
+/* A verified file: a small check at the ring's corner, arriving with a spring. */
+.upd-stage__check {
+  position: absolute;
+  bottom: 2px;
+  inset-inline-end: 2px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--m-success);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.28);
+  animation: upd-pop var(--dur-slow, 320ms) var(--m-spring) both;
+}
+@keyframes upd-pop {
+  from { transform: scale(0); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+/* Reduced motion: the arc stops turning but still says "in progress" (a third of the ring),
+   the check simply appears. The states stay as clear; only the movement goes. */
+.reduce-motion .upd-stage.is-spinning .upd-stage__fill { animation: none; stroke-dasharray: 94 189; }
+.reduce-motion .upd-stage__check { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .upd-stage.is-spinning .upd-stage__fill { animation: none; stroke-dasharray: 94 189; }
+  .upd-stage__check { animation: none; }
+}
+
+.upd-stage__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 100%;
+}
+.upd-stage__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.upd-stage__sub {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--m-text-2);
+}
+/* The old status block (still used by the video sheet's "Saved"). */
+.upd-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 8px 10px;
+  text-align: center;
+  color: var(--m-text);
+}
+.upd-status > p { margin: 0; text-align: center; }
+/* The updater's spinner is a ring drawn by CSS (the rest of the app spins an icon inside
+   `.m-spin`; an empty span there shows nothing, which is why the sheet never had a spinner). */
+.upd-status__spin {
+  display: inline-block;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border: 2.5px solid rgb(var(--m-accent-rgb) / 0.22);
+  border-top-color: var(--m-accent);
+  border-radius: 50%;
+  animation: m-rotate 0.85s linear infinite;
+}
+.upd-status__title {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+/* One quiet line under the stage. */
+.upd-status__sub {
+  margin: -6px 0 0;
+  text-align: center;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--m-text-2);
+}
 
 /* Where the update is: Download → Verify → Install. */
 .upd-rail {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 0;
-  margin: 0 0 6px;
+  margin: 2px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -2131,43 +2321,7 @@ button {
   transform: scale(1.08);
 }
 
-.upd-status {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 18px 8px 10px;
-  text-align: center;
-  color: var(--m-text);
-}
-.upd-status > p { margin: 0; text-align: center; }
-/* The updater's spinner is a ring drawn by CSS (the rest of the app spins an icon inside
-   `.m-spin`; an empty span there shows nothing, which is why the sheet never had a spinner). */
-.upd-status__spin {
-  display: inline-block;
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
-  border: 2.5px solid rgb(var(--m-accent-rgb) / 0.22);
-  border-top-color: var(--m-accent);
-  border-radius: 50%;
-}
-.upd-status__title {
-  font-size: 18px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-/* The installer is up: a quiet shield, waiting, not spinning (nothing is loading). */
-.upd-wait {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: var(--m-accent-soft);
-  color: var(--m-accent);
-}
-/* Why the sheet is back on Ready, said in one line. */
+/* Why the sheet is back on Ready, or why a download paused: one line in a soft box. */
 .upd-note {
   display: flex;
   align-items: flex-start;
@@ -2183,12 +2337,13 @@ button {
 }
 .upd-note > svg { flex-shrink: 0; margin-top: 2px; color: var(--m-info); }
 
+/* ---- an update is available --------------------------------------------------------------- */
 .upd__version {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 16px 14px;
+  padding: 14px;
   border-radius: 16px;
   background: var(--m-accent-soft);
   color: var(--m-text);
@@ -2212,9 +2367,9 @@ button {
   text-decoration-color: var(--m-line-strong);
 }
 .upd__to {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--m-accent);
 }
 /* Size and date are LTR runs too (`39.9 MB`, `Dec 23`); the separator between them follows
@@ -2231,7 +2386,7 @@ button {
 }
 .upd__notes {
   margin: 0;
-  padding: 14px 16px 4px;
+  padding: 14px 16px 6px;
   border-radius: 16px;
   background: var(--m-surface-2);
   box-shadow: var(--m-glass-highlight);
@@ -2255,6 +2410,8 @@ button {
 .upd-notes--clamp {
   max-height: 150px;
   overflow: hidden;
+  interpolate-size: allow-keywords;
+  transition: max-height var(--dur-slow, 320ms) var(--m-ease);
   /* A soft edge where the text is cut, instead of a hard line. */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent);
 }
@@ -2324,39 +2481,76 @@ button {
   color: var(--m-success);
 }
 
-.upd-actions {
+/* Ready to install: what it is, in three short rows. */
+.upd-ready {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: 100%;
-  margin-top: 4px;
+  gap: 0;
+  margin: 0;
+  padding: 4px 14px;
+  border-radius: 14px;
+  background: var(--m-surface-2);
 }
-.upd-actions .m-btn {
-  min-height: 48px;
+.upd-ready__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 8px 0;
 }
-.upd-actions .m-btn:only-child { margin-top: 0; }
+.upd-ready__row + .upd-ready__row {
+  box-shadow: inset 0 1px 0 var(--m-line);
+}
+.upd-ready__row dt {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--m-text-3);
+  flex-shrink: 0;
+}
+.upd-ready__row dd {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--m-text);
+  text-align: end;
+}
+.upd-ready__row--wide {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.upd-ready__row--wide dd {
+  text-align: start;
+  line-height: 1.5;
+  color: var(--m-text-2);
+}
 
+/* ---- the download's numbers --------------------------------------------------------------- */
 .upd-dl {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 10px 4px 4px;
+  padding: 0 4px;
 }
-.upd-dl__label {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+/* The percentage is the headline of this state: large, tabular, never jittering. */
+.upd-dl__pct {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-align: center;
   color: var(--m-text);
+  unicode-bidi: isolate;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
 }
+.upd-dl__pct-unknown { color: var(--m-text-3); }
+.upd-dl.is-paused .upd-dl__pct { color: var(--m-warning); }
 /* Each figure is its own LTR run: `62 %` stays `62 %` in an RTL sheet (never `% 62`). */
 .upd-dl__stats {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
   font-size: 13px;
   color: var(--m-text-2);
   font-variant-numeric: tabular-nums;
@@ -2374,34 +2568,76 @@ button {
   margin-top: 6px;
 }
 
+/* ---- an error ---------------------------------------------------------------------------- */
 .upd-error {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 12px;
-  align-items: start;
-  padding: 16px 4px 4px;
+  padding: 2px 4px 4px;
   color: var(--m-text);
-}
-.upd-error > svg {
-  color: var(--m-danger);
-  margin-top: 2px;
 }
 .upd-error__body p {
   margin: 0;
-  font-size: 14.5px;
-  line-height: 1.5;
 }
-.upd-error .upd-actions {
-  grid-column: 1 / -1;
+.upd-error__title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.upd-error__text {
+  margin-top: 4px !important;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--m-text-2);
 }
 
 .upd-banner .m-perm-banner__text {
   min-width: 0;
 }
+.upd-banner.is-paused {
+  border-color: rgb(var(--m-warning-rgb) / 0.4);
+}
+.upd-banner.is-paused .m-perm-banner__icon {
+  background: rgb(var(--m-warning-rgb) / 0.16);
+  color: var(--m-warning);
+}
 /* The action is a touch target like any other (44px), not the compact row button. */
 .upd-banner .m-btn--sm {
   min-height: 44px;
 }
+
+/* ---- the updater's door in Settings ------------------------------------------------------- */
+/* The same row as its neighbours, until there is an update: then the icon carries the accent
+   and the new version sits in a pill on the end, so the eye finds it without a badge. */
+.upd-entry {
+  cursor: pointer;
+}
+.upd-entry__icon {
+  transition: background var(--dur-base, 200ms) var(--m-ease), color var(--dur-base, 200ms) var(--m-ease), transform var(--dur-base, 200ms) var(--m-spring);
+}
+.upd-entry.has-update .upd-entry__icon {
+  background: var(--m-accent);
+  color: var(--m-accent-ink);
+}
+.upd-entry.is-paused .upd-entry__icon {
+  background: rgb(var(--m-warning-rgb) / 0.16);
+  color: var(--m-warning);
+}
+.upd-entry__badge {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--m-accent-soft);
+  color: var(--m-accent);
+  font-size: 12.5px;
+  font-weight: 700;
+  unicode-bidi: isolate;
+  direction: ltr;
+}
+.m-row__chev {
+  flex-shrink: 0;
+  color: var(--m-text-3);
+}
+[dir="rtl"] .m-row__chev { transform: scaleX(-1); }
+.upd-entry:active .upd-entry__icon { transform: scale(0.94); }
+
 
 /* ---- video flow (yt-dlp inside the app) ---------------------------------------------------- */
 /* Paste a link → the page is read → pick a quality → it downloads into its category.

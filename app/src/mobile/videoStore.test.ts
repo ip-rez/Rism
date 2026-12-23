@@ -82,16 +82,25 @@ describe("video flow", () => {
 
   it("errors are said in a person's words, never yt-dlp's raw text", () => {
     const cases: Array<[string, VideoErrorKind]> = [
-      ["Sign in to confirm you're not a bot", "needs_cookies"],
-      ["HTTP Error 403: Forbidden", "needs_cookies"],
+      // The resolver's own codes come first: a YouTube/Instagram page is read by nothing else.
+      ["resolver:unreachable", "resolver_unreachable"],
+      ["resolver:offline", "resolver_unreachable"],
+      ["resolver:timeout", "resolver_timeout"],
+      ["resolver:tls", "resolver_tls"],
+      ["resolver:server", "resolver_refused"],
+      ["resolver:bad_answer", "resolver_refused"],
+      ["resolver:refused", "resolver_refused"],
+      // The old engine text, if it ever comes back from another site, is read by meaning —
+      // and a sign-in is never "needs cookies" (no such state any more).
+      ["Sign in to confirm you're not a bot", "unknown"],
+      ["HTTP Error 403: Forbidden", "unknown"],
       ["This video is private", "private"],
       ["Private video. Sign in if you've been granted access to this video", "private"],
       ["Video unavailable", "gone"],
       ["Unsupported URL", "unsupported"],
       ["Unable to extract", "unsupported"],
       ["nginx: network error", "offline"],
-      // yt-dlp reports a missing JS challenge solver as a bot check too.
-      ["No supported JavaScript runtime could be found", "engine"],
+      ["No supported JavaScript runtime could be found", "unknown"],
     ];
     for (const [raw, kind] of cases) {
       const e = explainVideoError(raw, false);
@@ -109,14 +118,31 @@ describe("video flow", () => {
 
   it("a failed detection offers retry and keeps the link; a cancelled one goes back to idle", () => {
     let s = reduceVideo(initialVideo(), { type: "detect", url: "https://youtu.be/x" });
-    s = reduceVideo(s, { type: "failed", raw: "Sign in to confirm you're not a bot", offline: false });
+    // A YouTube link is read by the resolver: its timeout is what the user is told, and no
+    // engine text about a sign-in ever reaches them (the 0.4 phone bug).
+    s = reduceVideo(s, { type: "failed", raw: "resolver:timeout", offline: false });
     expect(s.step).toBe("error");
-    expect(s.errorKind).toBe("needs_cookies");
+    expect(s.errorKind).toBe("resolver_timeout");
+    expect(s.error?.message).not.toMatch(/sign|cookie|bot/i);
     expect(s.url).toBe("https://youtu.be/x");
     s = reduceVideo(s, { type: "retry" });
     expect(s.step).toBe("detecting");
     s = reduceVideo(s, { type: "cancel" });
     expect(s.step).toBe("idle");
+  });
+
+  it("every resolver answer has its own sentence — none of them a sign-in, a cookie or a Settings row", () => {
+    const kinds: VideoErrorKind[] = [];
+    for (const code of ["resolver:offline", "resolver:unreachable", "resolver:timeout", "resolver:tls", "resolver:server", "resolver:bad_answer", "resolver:no_client", "resolver:refused"]) {
+      const e = explainVideoError(code, false);
+      kinds.push(e.kind);
+      // The code itself is never the sentence, and the sentence names none of the machinery.
+      expect(e.message, code).not.toMatch(/resolver|yt-dlp|sign|cookie|Settings|login/i);
+      expect(e.message.length, code).toBeGreaterThan(20);
+    }
+    // …and they are not all one sentence: an unreachable reader, a slow one and a broken link
+    // are different things to the user.
+    expect(new Set(kinds).size).toBe(4);
   });
 
   it("download starts from ready, tracks the item, and finishes with the category it was filed in", () => {
@@ -150,9 +176,9 @@ describe("video flow", () => {
     s = reduceVideo(s, { type: "detected", info: INFO });
     s = reduceVideo(s, { type: "start" });
     s = reduceVideo(s, { type: "started", itemId: "i1", itemIdList: ["i1"] });
-    s = reduceVideo(s, { type: "item", itemId: "i1", status: "error", message: "Sign in to confirm you're not a bot" });
+    s = reduceVideo(s, { type: "item", itemId: "i1", status: "error", message: "resolver:refused" });
     expect(s.step).toBe("error");
-    expect(s.errorKind).toBe("needs_cookies");
+    expect(s.errorKind).toBe("resolver_refused");
   });
 
   it("Android limits: a merge is the app's own work (usable); a re-encode is marked", () => {
