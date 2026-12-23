@@ -1548,5 +1548,13 @@
   "Rism can't read this link. Check it, or try the page's video itself.": "تعذّر على Rism قراءة هذا الرابط. تحقق منه، أو جرّب فيديو الصفحة نفسه.",
   "The video engine needs an update to read this page. Update it in Settings.": "محرك الفيديو يحتاج إلى تحديث لقراءة هذه الصفحة. حدّثه من الإعدادات.",
   "Rism couldn't read this page.": "تعذّر على Rism قراءة هذه الصفحة.",
-  "left": "متبقية"
+  "left": "متبقية",
+  "Updated to {version}": "حُدِّث إلى {version}",
+  "Already the newest version": "إنه الأحدث بالفعل",
+  "The update didn't work. Try again; downloads keep working.": "لم تنجح عملية التحديث. حاول مرة أخرى؛ التنزيلات تعمل كما هي.",
+  "Video engine": "محرك الفيديو",
+  "yt-dlp": "yt-dlp",
+  "Reading the version…": "قراءة الإصدار…",
+  "Not available on this device": "غير متاح على هذا الجهاز",
+  "Update now": "تحديث الآن"
 }

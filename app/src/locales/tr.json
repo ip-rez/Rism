@@ -1448,5 +1448,13 @@
   "Rism can't read this link. Check it, or try the page's video itself.": "Rism bu bağlantıyı okuyamadı. Kontrol edin ya da sayfadaki videonun kendisini deneyin.",
   "The video engine needs an update to read this page. Update it in Settings.": "Bu sayfayı okumak için video motorunun güncellenmesi gerekiyor. Ayarlar'dan güncelleyin.",
   "Rism couldn't read this page.": "Rism bu sayfayı okuyamadı.",
-  "left": "kaldı"
+  "left": "kaldı",
+  "Updated to {version}": "{version} sürümüne güncellendi",
+  "Already the newest version": "Zaten en son sürüm",
+  "The update didn't work. Try again; downloads keep working.": "Güncelleme başarısız oldu. Tekrar deneyin; indirmeler her zamanki gibi çalışır.",
+  "Video engine": "Video motoru",
+  "yt-dlp": "yt-dlp",
+  "Reading the version…": "Sürüm okunuyor…",
+  "Not available on this device": "Bu cihazda kullanılamıyor",
+  "Update now": "Şimdi güncelle"
 }

@@ -1448,5 +1448,13 @@
   "Rism can't read this link. Check it, or try the page's video itself.": "Rism এই লিংকটি পড়তে পারেনি। দেখে নাও, বা পাতার ভিডিওটি দিয়ে চেষ্টা করো।",
   "The video engine needs an update to read this page. Update it in Settings.": "এই পাতা পড়তে ভিডিও ইঞ্জিনের আপডেট দরকার। সেটিংস থেকে আপডেট করো।",
   "Rism couldn't read this page.": "Rism এই পাতাটি পড়তে পারেনি।",
-  "left": "বাকি"
+  "left": "বাকি",
+  "Updated to {version}": "{version}-এ আপডেট হয়েছে",
+  "Already the newest version": "এটাই সর্বশেষ সংস্করণ",
+  "The update didn't work. Try again; downloads keep working.": "আপডেট কাজ করেনি। আবার চেষ্টা করো; ডাউনলোড আগের মতোই চলবে।",
+  "Video engine": "ভিডিও ইঞ্জিন",
+  "yt-dlp": "yt-dlp",
+  "Reading the version…": "সংস্করণ পড়া হচ্ছে…",
+  "Not available on this device": "এই ডিভাইসে নেই",
+  "Update now": "এখনই আপডেট করো"
 }

@@ -1498,5 +1498,13 @@
   "Rism can't read this link. Check it, or try the page's video itself.": "Rism tento odkaz nedokáže přečíst. Zkontrolujte ho, nebo zkuste přímo video stránky.",
   "The video engine needs an update to read this page. Update it in Settings.": "Videosprávce potřebuje ke čtení této stránky aktualizaci. Aktualizujte ho v Nastavení.",
   "Rism couldn't read this page.": "Rism tuto stránku nedokázal přečíst.",
-  "left": "zbývá"
+  "left": "zbývá",
+  "Updated to {version}": "Aktualizováno na {version}",
+  "Already the newest version": "Už je nejnovější",
+  "The update didn't work. Try again; downloads keep working.": "Aktualizace se nezdařila. Zkuste to znovu; stahování fungují dál.",
+  "Video engine": "Videosprávce",
+  "yt-dlp": "yt-dlp",
+  "Reading the version…": "Čtu verzi…",
+  "Not available on this device": "Na tomto zařízení není k dispozici",
+  "Update now": "Aktualizovat nyní"
 }

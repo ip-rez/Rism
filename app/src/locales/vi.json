@@ -1423,5 +1423,13 @@
   "Rism can't read this link. Check it, or try the page's video itself.": "Rism không đọc được liên kết này. Hãy kiểm tra, hoặc thử chính video của trang.",
   "The video engine needs an update to read this page. Update it in Settings.": "Bộ máy video cần cập nhật để đọc trang này. Hãy cập nhật trong Cài đặt.",
   "Rism couldn't read this page.": "Rism không đọc được trang này.",
-  "left": "còn lại"
+  "left": "còn lại",
+  "Updated to {version}": "Đã cập nhật lên {version}",
+  "Already the newest version": "Đã là phiên bản mới nhất",
+  "The update didn't work. Try again; downloads keep working.": "Cập nhật không thành công. Hãy thử lại; việc tải vẫn hoạt động bình thường.",
+  "Video engine": "Bộ máy video",
+  "yt-dlp": "yt-dlp",
+  "Reading the version…": "Đang đọc phiên bản…",
+  "Not available on this device": "Không có trên thiết bị này",
+  "Update now": "Cập nhật ngay"
 }

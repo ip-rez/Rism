@@ -82,6 +82,9 @@ fn install_inner(app: &AppHandle, core: &Core) -> bool {
             js_runtime,
             python_home: data_dir.join("usr"),
             tmp_dir,
+            // Where an update downloaded from inside the app is written (writable, and it
+            // takes precedence over the copy bundled in the APK).
+            updated_ytdlp: Some(data_dir.join("yt-dlp")),
         };
         tracing::info!(
             "yt-dlp runtime ready: runner={} js_runtime={:?}",

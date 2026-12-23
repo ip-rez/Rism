@@ -211,6 +211,13 @@ export const api = {
   getVideo: (id: string) => invoke<VideoCapture | null>("get_video", { id }),
   openVideoUrl: (url: string) => invoke<VideoCapture>("open_video_url", { url }),
   probeVideo: (url: string) => invoke<VideoProbe>("probe_video", { url }),
+  /** Android: update the bundled yt-dlp from its releases (SHA-256 verified). */
+  updateEmbeddedYtdlp: () => invoke<unknown>("update_embedded_ytdlp"),
+  /** Android: the bundled video engine's version and source, for the Settings row. */
+  videoEngineInfo: () =>
+    invoke<{ embedded: boolean; ytdlpPath?: string | null; ytdlpVersion?: string | null; ytdlpSource?: string }>(
+      "video_engine_info",
+    ),
   confirmVideo: (decision: VideoDecision) => invoke<number>("confirm_video", { decision }),
   /** Whether the video window's file is already in its folder (no folder: the category's). */
   videoFileExists: (saveDir: string | undefined, fileName: string, audio: boolean) =>

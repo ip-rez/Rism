@@ -121,6 +121,8 @@ pub fn run_shell() {
             commands::tool_status,
             commands::ensure_tools,
             commands::update_ytdlp,
+            commands::update_embedded_ytdlp,
+            commands::video_engine_info,
             commands::integration_status,
             commands::repair_integration,
             commands::extension_dir,

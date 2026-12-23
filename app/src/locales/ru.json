@@ -1498,5 +1498,13 @@
   "Rism can't read this link. Check it, or try the page's video itself.": "Rism не смог прочитать эту ссылку. Проверьте её или попробуйте само видео со страницы.",
   "The video engine needs an update to read this page. Update it in Settings.": "Чтобы прочитать эту страницу, видео-движку нужно обновление. Обновите его в Настройках.",
   "Rism couldn't read this page.": "Rism не смог прочитать эту страницу.",
-  "left": "осталось"
+  "left": "осталось",
+  "Updated to {version}": "Обновлено до {version}",
+  "Already the newest version": "Уже последняя версия",
+  "The update didn't work. Try again; downloads keep working.": "Обновление не удалось. Попробуйте снова; загрузки работают как прежде.",
+  "Video engine": "Видео-движок",
+  "yt-dlp": "yt-dlp",
+  "Reading the version…": "Читаем версию…",
+  "Not available on this device": "Недоступно на этом устройстве",
+  "Update now": "Обновить сейчас"
 }
