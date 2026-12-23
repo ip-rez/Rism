@@ -276,13 +276,16 @@ async fn a_fresh_instagram_link_takes_the_same_path_and_sound_only_lands_in_musi
     let probe = core.probe_video_for_window(IG).await.unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(seen.lock().unwrap().as_slice(), [IG]);
+    // The picker's first sound-only row is the re-encoded target (MP3 from an AAC track),
+    // which this build cannot do; the original format's row is a plain rename and is the one
+    // the sheet's default picks (`ANDROID_LIMITS.usable`). Choose that one, as the user would.
     let audio = probe["choices"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|c| c["kind"] == "audio")
+        .find(|c| c["kind"] == "audio" && c["needsEncode"] != true)
         .cloned()
-        .expect("a sound-only choice");
+        .expect("a sound-only choice in the track's own format");
     assert_eq!(core.local_probe_count(), 0);
     assert!(!marker.exists());
 
