@@ -920,6 +920,24 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A sheet whose body states its own title (the updater's stage): the header keeps only the
+   close button, flush to the end, with no rule under it. The title stays in the DOM for
+   assistive technology. */
+.m-sheet__header--quiet {
+  padding: 0 8px 0;
+  min-height: 44px;
+  border-bottom: 0;
+  justify-content: flex-end;
+}
+.m-sheet__header--quiet .m-sheet__title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .m-sheet__body {
   flex: 1;
   min-height: 0;
@@ -2062,8 +2080,15 @@ button {
 /* `plaintext`: every sentence takes its direction from its own first strong character, so an
    English note in an RTL sheet reads as English (no "again." jumping to the start), and a
    Persian note in an LTR sheet reads as Persian. Numbers inside stay LTR (isolate). */
-.upd, .upd-note span, .upd-notes, .upd-stage__text, .upd-error__body p, .upd-entry .m-row__desc {
+/* `unicode-bidi` is not inherited, so it goes on the blocks that hold text, not only on
+   their box: a release note is English in a Persian sheet (seen right-aligned, full stop at
+   the start of the line, in the first real render), a sentence of it Persian in an English one. */
+.upd, .upd-note span, .upd-stage__text, .upd-error__body p, .upd-error__text, .upd-entry .m-row__desc,
+.upd-notes p, .upd-notes li, .upd-notes h3, .upd-ready__row dd {
   unicode-bidi: plaintext;
+}
+.upd-notes p, .upd-notes li, .upd-notes h3, .upd-ready__row--wide dd {
+  text-align: start;
 }
 .upd {
   display: flex;
@@ -2513,6 +2538,14 @@ button {
   color: var(--m-text);
   text-align: end;
 }
+/* A version or a size in a cell reads left to right in an RTL sheet too (`0.5-beta`, never
+   `beta-0.5`: seen in the first real Persian render). */
+.upd-ready__row dd.m-tnum,
+.upd-entry__badge {
+  unicode-bidi: isolate;
+  direction: ltr;
+  text-align: end;
+}
 .upd-ready__row--wide {
   flex-direction: column;
   align-items: stretch;
@@ -2523,6 +2556,26 @@ button {
   line-height: 1.5;
   color: var(--m-text-2);
 }
+
+/* The buttons, in the sheet's fixed footer. The footer is a flex ROW: without
+   `flex: 1 1 100%` the actions shrink to their widest label (a lone "Retry" came out 115px
+   wide in the first real render). */
+.m-sheet__footer > .upd-actions {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.upd-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+}
+.upd-actions > .m-btn {
+  width: 100%;
+  min-height: 48px;
+}
+.upd-actions > .m-btn:only-child { margin-top: 0; }
 
 /* ---- the download's numbers --------------------------------------------------------------- */
 .upd-dl {
@@ -2586,6 +2639,19 @@ button {
   font-size: 14px;
   line-height: 1.5;
   color: var(--m-text-2);
+}
+
+/* The updater's error is one sentence under its stage (the title is the stage's): centred,
+   with room to breathe; `plaintext` so each language reads in its own direction. */
+.upd > .upd-error {
+  padding: 0 14px 4px;
+}
+.upd > .upd-error .upd-error__text {
+  margin: 0 !important;
+  font-size: 14.5px;
+  line-height: 1.55;
+  text-align: center;
+  text-wrap: pretty;
 }
 
 .upd-banner .m-perm-banner__text {

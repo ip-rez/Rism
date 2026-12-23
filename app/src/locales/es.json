@@ -1472,8 +1472,6 @@
   "Android's installer refused to open. Tap Install to try again.": "El instalador de Android se negó a abrirse. Pulsa Instalar para reintentar.",
   "The install didn't start": "La instalación no comenzó",
   "Android stopped the install before it began. Tap Install to try again.": "Android detuvo la instalación antes de empezar. Pulsa Instalar para reintentar.",
-  "Nothing on this phone can install the update": "Nada en este teléfono puede instalar la actualización",
-  "Android has no app that can install an APK. Get it from the releases page.": "Android no tiene ninguna aplicación que pueda instalar un APK. Consíguelo desde la página de versiones.",
   "The downloaded update is gone": "La actualización descargada ya no está",
   "The file was removed before it could be installed. Download it again.": "El archivo se eliminó antes de poder instalarse. Descárgalo de nuevo.",
   "This isn't a genuine Rism build": "Esta no es una compilación genuina de Rism",
@@ -1482,9 +1480,7 @@
   "Not enough space": "No hay espacio suficiente",
   "The phone doesn't have room for the update. Free some space and try again.": "El teléfono no tiene espacio para la actualización. Libera espacio y reintenta.",
   "The download was cut off": "La descarga se cortó",
-  "The download was cut off. What arrived was kept — try again and it continues from where it stopped.": "La descarga se cortó. Lo que llegó se conservó — reintenta y continuará desde donde se detuvo.",
   "The download didn't arrive complete": "La descarga no llegó completa",
-  "The update didn't arrive complete, so it was not installed. Try again and it picks up where it stopped.": "La actualización no llegó completa, así que no se instaló. Reintenta y retomará desde donde se detuvo.",
   "The server didn't answer in time": "El servidor no respondió a tiempo",
   "The update server took too long. Check your connection and try again.": "El servidor de actualizaciones tardó demasiado. Comprueba tu conexión y reintenta.",
   "You seem to be offline": "Parece que no tienes conexión",
@@ -1527,5 +1523,12 @@
   "Install again": "Instalar de nuevo",
   "Open settings": "Abrir ajustes",
   "Let's go": "Vamos",
-  "One more thing": "Una cosa más"
+  "One more thing": "Una cosa más",
+  "Check your connection and try again. Nothing was lost.": "Comprueba tu conexión y reintenta. No se perdió nada.",
+  "No installer on this phone": "No hay instalador en este teléfono",
+  "Nothing on this phone can install the update. Get it from the releases page.": "Nada en este teléfono puede instalar la actualización. Consíguela desde la página de versiones.",
+  "Resume continues from where it stopped.": "«Reanudar» continúa desde donde se detuvo.",
+  "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "El archivo está incompleto, así que no se instaló. Reintenta y retomará desde donde se detuvo.",
+  "What arrived was kept — try again and it continues from where it stopped.": "Lo que llegó se conservó — reintenta y continuará desde donde se detuvo.",
+  "Verify": "Verificar"
 }

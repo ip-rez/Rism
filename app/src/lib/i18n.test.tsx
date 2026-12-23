@@ -1,6 +1,6 @@
 import { isValidElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { CATALOGS, LANGUAGES, type PluralEntry, getLocale, resolveLanguage, setLanguage, t, tr } from "./i18n";
+import { CATALOGS, LANGUAGES, type PluralEntry, getLocale, ltr, resolveLanguage, setLanguage, t, tr } from "./i18n";
 
 // The app's own code (no tests, no demo data), as text.
 const SOURCES = import.meta.glob(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}", "!../lib/mock.ts"], {
@@ -74,6 +74,27 @@ describe("translations", () => {
 
 describe("t()", () => {
   afterEach(() => setLanguage("en"));
+
+  it("keeps a version whole inside a right-to-left sentence (ltr isolates the run)", () => {
+    // The first real Persian render showed `beta-0.5` and `MB 26.0`: the hyphen and the space
+    // are neutral characters, and the sentence's direction reordered them.
+    setLanguage("fa");
+    expect(ltr("0.5-beta")).toBe("\u20660.5-beta\u2069");
+    const sentence = t("Rism {version} is ready", { version: ltr("0.5-beta") });
+    expect(sentence).toContain("\u20660.5-beta\u2069");
+    // In a left-to-right language the isolates are invisible and harmless.
+    setLanguage("en");
+    expect(t("Version {version}", { version: ltr("0.4-beta") }).replace(/[\u2066\u2069]/g, "")).toBe("Version 0.4-beta");
+  });
+
+  it("every rail stop is translated in every language (the stops are literal keys)", () => {
+    // `Verify` was once passed to t() through a ternary, so no coverage test saw it and the
+    // Persian sheet said «دانلود · Verify · نصب».
+    for (const { code } of LANGUAGES) {
+      if (code === "en") continue; // English is the key itself
+      for (const stop of ["Download", "Verify", "Install"]) expect(CATALOGS[code][stop], `${code}: ${stop}`).toBeTruthy();
+    }
+  });
 
   it("picks the setting, else the system language, else English", () => {
     expect(resolveLanguage("de", ["cs-CZ"])).toBe("de");

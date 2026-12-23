@@ -1423,8 +1423,6 @@
   "Android's installer refused to open. Tap Install to try again.": "Android のインストーラーが開くことを拒否しました。もう一度「インストール」をタップしてください。",
   "The install didn't start": "インストールが開始しませんでした",
   "Android stopped the install before it began. Tap Install to try again.": "Android が開始前にインストールを停止しました。もう一度「インストール」をタップしてください。",
-  "Nothing on this phone can install the update": "この端末には更新をインストールできるものがありません",
-  "Android has no app that can install an APK. Get it from the releases page.": "Android に APK をインストールできるアプリがありません。リリースページから入手してください。",
   "The downloaded update is gone": "ダウンロード済みの更新が見つかりません",
   "The file was removed before it could be installed. Download it again.": "ファイルはインストール前に削除されました。もう一度ダウンロードしてください。",
   "This isn't a genuine Rism build": "これは正規の Rism ビルドではありません",
@@ -1433,9 +1431,7 @@
   "Not enough space": "空き容量が足りません",
   "The phone doesn't have room for the update. Free some space and try again.": "端末に更新のための空き容量がありません。空き容量を確保して再試行してください。",
   "The download was cut off": "ダウンロードが中断されました",
-  "The download was cut off. What arrived was kept — try again and it continues from where it stopped.": "ダウンロードが中断されました。受信済みの部分は保持されています — もう一度試すと中断した位置から再開します。",
   "The download didn't arrive complete": "ダウンロードが完全に到着しませんでした",
-  "The update didn't arrive complete, so it was not installed. Try again and it picks up where it stopped.": "更新が完全に到着しなかったため、インストールされませんでした。もう一度試すと中断した位置から再開します。",
   "The server didn't answer in time": "サーバーが時間内に応答しませんでした",
   "The update server took too long. Check your connection and try again.": "更新サーバーの応答に時間がかかりすぎました。接続を確認して再試行してください。",
   "You seem to be offline": "オフラインのようです",
@@ -1478,5 +1474,12 @@
   "Install again": "再インストール",
   "Open settings": "設定を開く",
   "Let's go": "はじめる",
-  "One more thing": "もうひとつだけ"
+  "One more thing": "もうひとつだけ",
+  "Check your connection and try again. Nothing was lost.": "接続を確認して再試行してください。失われたものはありません。",
+  "No installer on this phone": "この端末にはインストーラーがありません",
+  "Nothing on this phone can install the update. Get it from the releases page.": "この端末には更新をインストールできるものがありません。リリースページから入手してください。",
+  "Resume continues from where it stopped.": "「再開」で中断した位置から続きます。",
+  "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "ファイルが不完全なため、インストールされませんでした。もう一度試すと中断した位置から再開します。",
+  "What arrived was kept — try again and it continues from where it stopped.": "受信済みの部分は保持されています — もう一度試すと中断した位置から再開します。",
+  "Verify": "確認"
 }

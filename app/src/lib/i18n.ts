@@ -116,6 +116,14 @@ function lookup(key: string, vars?: Vars): string {
 }
 
 /** The text for `key` in the current language, with `{name}` placeholders filled in. */
+/** A value that must read left to right inside any sentence — a version (`0.5-beta`), a size
+ *  (`26.0 MB`), a time — whatever the language's direction. Wrapped in Unicode isolate
+ *  characters (LRI … PDI), so the browser keeps it whole in an RTL sentence: without this
+ *  Persian showed `beta-0.5` and `MB 26.0`. Harmless in LTR languages. */
+export function ltr(value: string | number): string {
+  return `\u2066${value}\u2069`;
+}
+
 export function t(key: string, vars?: Vars): string {
   const text = lookup(key, vars);
   return vars ? text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : text;

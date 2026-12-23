@@ -257,7 +257,10 @@ export function UpdateSheet({ open, onClose }: { open: boolean; onClose: () => v
   return (
     <BottomSheet
       open={open}
+      // The stage inside the body says where things stand, in large type; the header would
+      // only repeat it. It still names the dialog for screen readers.
       title={t(updaterStepLabel(state.step))}
+      quietHeader
       onClose={() => {
         dispatch({ type: "close" });
         onClose();

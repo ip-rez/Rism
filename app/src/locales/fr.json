@@ -1472,8 +1472,6 @@
   "Android's installer refused to open. Tap Install to try again.": "L'installeur d'Android a refusé de s'ouvrir. Appuyez sur Installer pour réessayer.",
   "The install didn't start": "L'installation n'a pas démarré",
   "Android stopped the install before it began. Tap Install to try again.": "Android a arrêté l'installation avant qu'elle ne commence. Appuyez sur Installer pour réessayer.",
-  "Nothing on this phone can install the update": "Rien sur ce téléphone ne peut installer la mise à jour",
-  "Android has no app that can install an APK. Get it from the releases page.": "Android n'a aucune application pour installer un APK. Récupérez-le sur la page des versions.",
   "The downloaded update is gone": "La mise à jour téléchargée a disparu",
   "The file was removed before it could be installed. Download it again.": "Le fichier a été supprimé avant d'être installé. Téléchargez-le à nouveau.",
   "This isn't a genuine Rism build": "Ce n'est pas une version authentique de Rism",
@@ -1482,9 +1480,7 @@
   "Not enough space": "Espace insuffisant",
   "The phone doesn't have room for the update. Free some space and try again.": "Le téléphone n'a pas de place pour la mise à jour. Libérez de l'espace et réessayez.",
   "The download was cut off": "Le téléchargement a été coupé",
-  "The download was cut off. What arrived was kept — try again and it continues from where it stopped.": "Le téléchargement a été coupé. Ce qui est arrivé a été conservé — réessayez et il reprendra où il s'est arrêté.",
   "The download didn't arrive complete": "Le téléchargement n'est pas arrivé en entier",
-  "The update didn't arrive complete, so it was not installed. Try again and it picks up where it stopped.": "La mise à jour n'est pas arrivée en entier et n'a donc pas été installée. Réessayez et elle reprendra où elle s'est arrêtée.",
   "The server didn't answer in time": "Le serveur n'a pas répondu à temps",
   "The update server took too long. Check your connection and try again.": "Le serveur de mise à jour a mis trop de temps. Vérifiez votre connexion et réessayez.",
   "You seem to be offline": "Vous semblez être hors ligne",
@@ -1527,5 +1523,12 @@
   "Install again": "Réinstaller",
   "Open settings": "Ouvrir les réglages",
   "Let's go": "C'est parti",
-  "One more thing": "Encore une chose"
+  "One more thing": "Encore une chose",
+  "Check your connection and try again. Nothing was lost.": "Vérifiez votre connexion et réessayez. Rien n'a été perdu.",
+  "No installer on this phone": "Aucun installeur sur ce téléphone",
+  "Nothing on this phone can install the update. Get it from the releases page.": "Rien sur ce téléphone ne peut installer la mise à jour. Récupérez-la sur la page des versions.",
+  "Resume continues from where it stopped.": "«Reprendre» continue là où il s'est arrêté.",
+  "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "Le fichier est incomplet et n'a donc pas été installé. Réessayez et il reprendra où il s'est arrêté.",
+  "What arrived was kept — try again and it continues from where it stopped.": "Ce qui est arrivé a été conservé — réessayez et il reprendra où il s'est arrêté.",
+  "Verify": "Vérifier"
 }

@@ -1448,8 +1448,6 @@
   "Android's installer refused to open. Tap Install to try again.": "Το πρόγραμμα εγκατάστασης του Android αρνήθηκε να ανοίξει. Πατήστε «Εγκατάσταση» για νέα προσπάθεια.",
   "The install didn't start": "Η εγκατάσταση δεν ξεκίνησε",
   "Android stopped the install before it began. Tap Install to try again.": "Το Android σταμάτησε την εγκατάσταση πριν ξεκινήσει. Πατήστε «Εγκατάσταση» για νέα προσπάθεια.",
-  "Nothing on this phone can install the update": "Τίποτα σε αυτό το τηλέφωνο δεν μπορεί να εγκαταστήσει την ενημέρωση",
-  "Android has no app that can install an APK. Get it from the releases page.": "Το Android δεν έχει εφαρμογή που να εγκαθιστά APK. Κατεβάστε το από τη σελίδα εκδόσεων.",
   "The downloaded update is gone": "Η ληφθείσα ενημέρωση εξαφανίστηκε",
   "The file was removed before it could be installed. Download it again.": "Το αρχείο αφαιρέθηκε πριν εγκατασταθεί. Κατεβάστε το ξανά.",
   "This isn't a genuine Rism build": "Αυτή δεν είναι γνήσια έκδοση του Rism",
@@ -1458,9 +1456,7 @@
   "Not enough space": "Μη επαρκής χώρος",
   "The phone doesn't have room for the update. Free some space and try again.": "Δεν υπάρχει χώρος στο τηλέφωνο για την ενημέρωση. Ελευθερώστε χώρο και δοκιμάστε ξανά.",
   "The download was cut off": "Η λήψη διακόπηκε",
-  "The download was cut off. What arrived was kept — try again and it continues from where it stopped.": "Η λήψη διακόπηκε. Όσα ήρθαν κρατήθηκαν — δοκιμάστε ξανά και θα συνεχίσει από εκεί που σταμάτησε.",
   "The download didn't arrive complete": "Η λήψη δεν ολοκληρώθηκε",
-  "The update didn't arrive complete, so it was not installed. Try again and it picks up where it stopped.": "Η ενημέρωση δεν ήρθε ολόκληρη, οπότε δεν εγκαταστάθηκε. Δοκιμάστε ξανά και θα συνεχίσει από εκεί που σταμάτησε.",
   "The server didn't answer in time": "Ο διακομιστής δεν αποκρίθηκε έγκαιρα",
   "The update server took too long. Check your connection and try again.": "Ο διακομιστής ενημερώσεων άργησε υπερβολικά. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.",
   "You seem to be offline": "Φαίνεται ότι είστε εκτός σύνδεσης",
@@ -1503,5 +1499,12 @@
   "Install again": "Εγκατάσταση ξανά",
   "Open settings": "Άνοιγμα ρυθμίσεων",
   "Let's go": "Πάμε",
-  "One more thing": "Ένα ακόμα"
+  "One more thing": "Ένα ακόμα",
+  "Check your connection and try again. Nothing was lost.": "Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά. Δεν χάθηκε τίποτα.",
+  "No installer on this phone": "Δεν υπάρχει πρόγραμμα εγκατάστασης σε αυτό το τηλέφωνο",
+  "Nothing on this phone can install the update. Get it from the releases page.": "Τίποτα σε αυτό το τηλέφωνο δεν μπορεί να εγκαταστήσει την ενημέρωση. Κατεβάστε την από τη σελίδα εκδόσεων.",
+  "Resume continues from where it stopped.": "Η «Συνέχεια» συνεχίζει από εκεί που σταμάτησε.",
+  "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "Το αρχείο είναι ελλιπές, οπότε δεν εγκαταστάθηκε. Δοκιμάστε ξανά και θα συνεχίσει από εκεί που σταμάτησε.",
+  "What arrived was kept — try again and it continues from where it stopped.": "Όσα ήρθαν κρατήθηκαν — δοκιμάστε ξανά και θα συνεχίσει από εκεί που σταμάτησε.",
+  "Verify": "Επαλήθευση"
 }

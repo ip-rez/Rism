@@ -1448,8 +1448,6 @@
   "Android's installer refused to open. Tap Install to try again.": "অ্যান্ড্রয়েড-এর ইনস্টলার খুলতে অস্বীকার করেছে। আবার চেষ্টা করতে «ইনস্টল» চাপুন।",
   "The install didn't start": "ইনস্টল শুরু হয়নি",
   "Android stopped the install before it began. Tap Install to try again.": "অ্যান্ড্রয়েড শুরু হওয়ার আগেই ইনস্টল থামিয়েছে। আবার চেষ্টা করতে «ইনস্টল» চাপুন।",
-  "Nothing on this phone can install the update": "এই ফোনে কিছুই আপডেট ইনস্টল করতে পারে না",
-  "Android has no app that can install an APK. Get it from the releases page.": "অ্যান্ড্রয়েড-এ ইনস্টল ফাইল ইনস্টল করার কোনো অ্যাপ নেই। রিলিজ পাতা থেকে নিন।",
   "The downloaded update is gone": "ডাউনলোড করা আপডেটটি আর নেই",
   "The file was removed before it could be installed. Download it again.": "ইনস্টল হওয়ার আগেই ফাইলটি মুছে গেছে। আবার ডাউনলোড করুন।",
   "This isn't a genuine Rism build": "এটি Rism-এর আসল বিল্ড নয়",
@@ -1458,9 +1456,7 @@
   "Not enough space": "পর্যাপ্ত জায়গা নেই",
   "The phone doesn't have room for the update. Free some space and try again.": "ফোনে আপডেটের জন্য জায়গা নেই। কিছু জায়গা খালি করে আবার চেষ্টা করুন।",
   "The download was cut off": "ডাউনলোড বিচ্ছিন্ন হয়েছে",
-  "The download was cut off. What arrived was kept — try again and it continues from where it stopped.": "ডাউনলোড বিচ্ছিন্ন হয়েছে। যা এসেছে তা রাখা হয়েছে — আবার চেষ্টা করুন, থেমে যাওয়া জায়গা থেকেই চলবে।",
   "The download didn't arrive complete": "ডাউনলোড সম্পূর্ণ পৌঁছায়নি",
-  "The update didn't arrive complete, so it was not installed. Try again and it picks up where it stopped.": "আপডেট সম্পূর্ণ পৌঁছায়নি, তাই ইনস্টল হয়নি। আবার চেষ্টা করুন, থেমে যাওয়া জায়গা থেকেই চলবে।",
   "The server didn't answer in time": "সার্ভার সময়মতো সাড়া দেয়নি",
   "The update server took too long. Check your connection and try again.": "আপডেট সার্ভার অনেক সময় নিয়েছে। সংযোগ দেখে আবার চেষ্টা করুন।",
   "You seem to be offline": "মনে হচ্ছে আপনি অফলাইনে আছেন",
@@ -1503,5 +1499,12 @@
   "Install again": "আবার ইনস্টল",
   "Open settings": "সেটিংস খুলুন",
   "Let's go": "চলুন শুরু করি",
-  "One more thing": "আর একটা কাজ"
+  "One more thing": "আর একটা কাজ",
+  "Check your connection and try again. Nothing was lost.": "সংযোগ দেখে আবার চেষ্টা করুন। কিছুই হারায়নি।",
+  "No installer on this phone": "এই ফোনে কোনো ইনস্টলার নেই",
+  "Nothing on this phone can install the update. Get it from the releases page.": "এই ফোনে কিছুই আপডেট ইনস্টল করতে পারে না। রিলিজ পাতা থেকে ইনস্টল ফাইল নিন।",
+  "Resume continues from where it stopped.": "«অব্যাহত» থেমে যাওয়া জায়গা থেকেই চালাবে।",
+  "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "ফাইল অসম্পূর্ণ, তাই ইনস্টল হয়নি। আবার চেষ্টা করুন, থেমে যাওয়া জায়গা থেকেই চলবে।",
+  "What arrived was kept — try again and it continues from where it stopped.": "যা এসেছে তা রাখা হয়েছে — আবার চেষ্টা করুন, থেমে যাওয়া জায়গা থেকেই চলবে।",
+  "Verify": "যাচাই"
 }

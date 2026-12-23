@@ -1448,8 +1448,6 @@
   "Android's installer refused to open. Tap Install to try again.": "Android yükleyicisi açılmayı reddetti. Yeniden denemek için «Yükle»ye dokunun.",
   "The install didn't start": "Yükleme başlamadı",
   "Android stopped the install before it began. Tap Install to try again.": "Android yükleme başlamadan önce durdurdu. Yeniden denemek için «Yükle»ye dokunun.",
-  "Nothing on this phone can install the update": "Bu telefonda güncellemeyi yükleyebilecek bir şey yok",
-  "Android has no app that can install an APK. Get it from the releases page.": "Android'de APK yükleyebilecek bir uygulama yok. Sürümler sayfasından alın.",
   "The downloaded update is gone": "İndirilen güncelleme kayboldu",
   "The file was removed before it could be installed. Download it again.": "Dosya yüklenmeden önce kaldırıldı. Yeniden indirin.",
   "This isn't a genuine Rism build": "Bu orijinal bir Rism derlemesi değil",
@@ -1458,9 +1456,7 @@
   "Not enough space": "Yeterli alan yok",
   "The phone doesn't have room for the update. Free some space and try again.": "Telefonda güncelleme için yer yok. Biraz yer açın ve yeniden deneyin.",
   "The download was cut off": "İndirme kesildi",
-  "The download was cut off. What arrived was kept — try again and it continues from where it stopped.": "İndirme kesildi. Gelen kısım korundu — yeniden deneyin, kaldığı yerden devam eder.",
   "The download didn't arrive complete": "İndirme eksik geldi",
-  "The update didn't arrive complete, so it was not installed. Try again and it picks up where it stopped.": "Güncelleme eksik geldiği için yüklenmedi. Yeniden deneyin, kaldığı yerden devam eder.",
   "The server didn't answer in time": "Sunucu zamanında yanıt vermedi",
   "The update server took too long. Check your connection and try again.": "Güncelleme sunucusu çok uzun sürdü. Bağlantınızı kontrol edip yeniden deneyin.",
   "You seem to be offline": "Görünüşe göre çevrimdışısınız",
@@ -1503,5 +1499,12 @@
   "Install again": "Yeniden yükle",
   "Open settings": "Ayarları aç",
   "Let's go": "Başlayalım",
-  "One more thing": "Bir şey daha"
+  "One more thing": "Bir şey daha",
+  "Check your connection and try again. Nothing was lost.": "Bağlantınızı kontrol edip yeniden deneyin. Hiçbir şey kaybolmadı.",
+  "No installer on this phone": "Bu telefonda yükleyici yok",
+  "Nothing on this phone can install the update. Get it from the releases page.": "Bu telefonda güncellemeyi yükleyebilecek bir şey yok. Sürümler sayfasından alın.",
+  "Resume continues from where it stopped.": "«Devam» kaldığı yerden sürer.",
+  "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "Dosya eksik olduğu için yüklenmedi. Yeniden deneyin, kaldığı yerden devam eder.",
+  "What arrived was kept — try again and it continues from where it stopped.": "Gelen kısım korundu — yeniden deneyin, kaldığı yerden devam eder.",
+  "Verify": "Doğrula"
 }

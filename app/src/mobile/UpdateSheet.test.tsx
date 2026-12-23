@@ -17,7 +17,9 @@ const INFO = {
 const noop = () => {};
 
 declare const process: { getBuiltinModule(id: "node:fs"): { readFileSync(path: URL, encoding: "utf8"): string } };
-const readCss = () => process.getBuiltinModule("node:fs").readFileSync(new URL("./mobile.css", import.meta.url), "utf8");
+const fs = () => process.getBuiltinModule("node:fs");
+const readCss = () => fs().readFileSync(new URL("./mobile.css", import.meta.url), "utf8");
+const readJson = (code: string) => fs().readFileSync(new URL(`../locales/${code}.json`, import.meta.url), "utf8");
 
 describe("update sheet", () => {
   it("the releases page is this repository's, never another", () => {
@@ -45,8 +47,14 @@ describe("update sheet", () => {
   it("an error names the problem and a way forward", () => {
     // A file that arrived short is said to be incomplete and not installed — and a cut line
     // is said to be kept (two different things, two sentences).
-    expect(humanizeError("download_failed:the download is incomplete: 10 of 100 bytes")).toMatch(/didn't arrive complete/i);
-    expect(humanizeError("download_failed:the download stopped: no connection")).toMatch(/cut off.*kept/i);
+    // The title names the problem (cut off / didn't arrive complete); the sentence says what
+    // became of the bytes and what to do — it never repeats the title.
+    const cut = explainUpdaterError("download_failed:the download stopped: no connection");
+    expect(cut.title).toMatch(/cut off/i);
+    expect(cut.body).toMatch(/kept.*try again.*continues/i);
+    const short = explainUpdaterError("download_failed:the download is incomplete: 10 of 100 bytes");
+    expect(short.title).toMatch(/didn't arrive complete/i);
+    expect(short.body).toMatch(/incomplete.*not installed.*try again/i);
     // The updater's own codes: each names its problem, none shows the code or the raw text.
     for (const [raw, re] of [
       ["download_failed:could not write the update: no space left on the device", /space/i],
@@ -64,11 +72,17 @@ describe("update sheet", () => {
       expect(e.actions.length, raw).toBeGreaterThan(0);
     }
     expect(humanizeError("apk_refused:signature_mismatch")).toMatch(/not a genuine Rism build/i);
-    expect(humanizeError("check_failed:no connection")).toMatch(/offline/i);
+    // The title says "offline"; the sentence says what to do (it does not repeat the title).
+    expect(explainUpdaterError("check_failed:no connection").title).toMatch(/offline/i);
+    expect(humanizeError("check_failed:no connection")).toMatch(/connection.*try again/i);
     expect(humanizeError("check_failed:rate limited")).toMatch(/limiting requests/i);
     expect(humanizeError("needs_install_permission")).toMatch(/install apps/i);
     // The raw prefix is never shown.
     expect(humanizeError("download_failed:something odd")).not.toMatch(/download_failed/);
+    // A pause is said as a pause (the first real render showed it as "Something went wrong").
+    expect(explainUpdaterError("download_paused").code).toBe("paused");
+    expect(explainUpdaterError("download_paused").title).toMatch(/paused/i);
+    expect(humanizeError("download_paused")).toMatch(/resume.*where it stopped/i);
   });
 
   it("the available view shows current → new, the size, and the notes on request", () => {
@@ -206,6 +220,42 @@ describe("update sheet", () => {
   });
 });
 
+describe("what the first real renders showed (fa/en × light/dark)", () => {
+  const css = readCss();
+  // A pause is a state with its own sentence, never "Something went wrong".
+  it("a pause is said as a pause", () => {
+    expect(explainUpdaterError("download_paused").code).toBe("paused");
+  });
+  // The title lives in the stage (said once); the body figures never repeat it.
+  it("no error sentence opens by repeating its own title", () => {
+    for (const raw of [
+      "download_failed:the download stopped: no connection",
+      "download_failed:the download is incomplete: 1 of 2 bytes",
+      "check_failed:no connection",
+      "download_paused",
+    ]) {
+      const e = explainUpdaterError(raw);
+      expect(e.body.startsWith(e.title), raw).toBe(false);
+    }
+  });
+  // The footer is a flex row: the actions must take all of it (a lone "Retry" was 115px wide).
+  it("the actions take the whole footer, and their block is in the stylesheet", () => {
+    expect(css).toMatch(/\.m-sheet__footer > \.upd-actions\s*\{\s*flex: 1 1 100%/);
+    expect(css).toMatch(/\.upd-actions > \.m-btn\s*\{\s*width: 100%/);
+  });
+  // Persian showed `beta-0.5`, `MB 26.0` and an untranslated "Verify".
+  it("figures are isolated left-to-right runs and the rail stops are Persian", () => {
+    const fa = JSON.parse(readJson("fa")) as Record<string, string>;
+    expect(fa["Verify"]).toBe("تأیید");
+    expect(css).toMatch(/\.upd-ready__row dd\.m-tnum,[\s\S]*?direction: ltr/);
+  });
+  // English release notes inside a Persian sheet were right-aligned (full stop at the line start).
+  it("release notes take each block's own direction and alignment", () => {
+    expect(css).toMatch(/\.upd-notes p, \.upd-notes li, \.upd-notes h3[\s\S]*?\{\s*unicode-bidi: plaintext;/);
+    expect(css).toMatch(/\.upd-notes p, \.upd-notes li, \.upd-notes h3[^\{]*\{\s*text-align: start;/);
+  });
+});
+
 describe("the update sheet's styles exist", () => {
   // A bad text edit once deleted half of this block silently; only a rendered screenshot showed
   // the sheet without its rail, its version pill and its spinner. This pins every class the
@@ -215,12 +265,15 @@ describe("the update sheet's styles exist", () => {
     const used = new Set<string>();
     for (const view of [
       { step: "checking" }, { step: "ready" }, { step: "awaiting" }, { step: "installing" }, { step: "up_to_date", current: "1" },
-      { step: "downloading", received: 1, total: 2, progress: 0.5, verifying: false }, { step: "error", message: "x", canRetry: true },
+      { step: "downloading", received: 1, total: 2, progress: 0.5 }, { step: "paused", received: 1, total: 2, progress: 0.5, reason: "download_paused" },
+      { step: "permission" }, { step: "installed" }, { step: "error", message: "x", canRetry: true },
     ] as const) {
-      for (const m of renderToStaticMarkup(<UpdateBody view={view as never} />).matchAll(/class="([^"]+)"/g))
-        // `upd--<step>` is a state marker for tests and future per-state motion, not a style.
-        // `upd--<step>` is a state marker, not a style; `.upd-rail__name` inherits from its step.
-        for (const c of m[1].split(/\s+/)) if (c.startsWith("upd") && !c.startsWith("upd--") && c !== "upd-rail__name") used.add(c);
+      // The buttons live in `UpdateActions`, not the body: their classes must be read too (the
+      // whole `.upd-actions` block was once lost from the stylesheet and nothing noticed).
+      for (const node of [renderToStaticMarkup(<UpdateBody view={view as never} />), renderToStaticMarkup(<UpdateActions view={view as never} onDownload={noop} onInstall={noop} onCancel={noop} onRetry={noop} onReleases={noop} onPause={noop} onResume={noop} onOpenSettings={noop} onDismiss={noop} />)])
+        for (const m of node.matchAll(/class="([^"]+)"/g))
+          // `upd--<step>` is a state marker, not a style; `.upd-rail__name` inherits from its step.
+          for (const c of m[1].split(/\s+/)) if (c.startsWith("upd") && !c.startsWith("upd--") && c !== "upd-rail__name") used.add(c);
     }
     expect(used.size).toBeGreaterThan(12);
     for (const c of used) expect(css, `.${c}`).toMatch(new RegExp(`\\.${c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s.{:,]`));

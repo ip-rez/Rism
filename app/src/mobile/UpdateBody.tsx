@@ -11,7 +11,7 @@
 // a dead end, and no message is a bare word.
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../design/icons";
-import { t } from "../lib/i18n";
+import { ltr, t } from "../lib/i18n";
 import type { UpdateInfo } from "../lib/api";
 import { formatBytes, formatDate } from "../lib/format";
 import { AnimatedNumber, MobileProgressBar } from "./MobilePrimitives";
@@ -63,7 +63,9 @@ export type ErrorCode =
   | "installer_refused"
   | "install_failed"
   | "jni"
-  | "unknown";
+  | "unknown"
+  /** Not a failure: the user paused, or the line broke and the bytes are kept. */
+  | "paused";
 
 /** What the user can do about an error. Each is a button on the sheet. */
 export type ErrorAction = "retry" | "install_again" | "open_settings" | "download_again" | "close" | "releases";
@@ -83,6 +85,14 @@ export interface Explained {
 export function explainUpdaterError(err: string | null | undefined): Explained {
   const e = err ?? "";
   const has = (re: RegExp) => re.test(e);
+  // A pause is not a failure (seen in the first real render as "Something went wrong").
+  if (has(/download_paused/))
+    return {
+      code: "paused",
+      title: t("Download paused"),
+      body: t("Resume continues from where it stopped."),
+      actions: ["retry"],
+    };
   if (has(/needs_install_permission/))
     return {
       code: "install_permission",
@@ -128,8 +138,8 @@ export function explainUpdaterError(err: string | null | undefined): Explained {
   if (has(/no_app|no_uri/))
     return {
       code: "no_installer",
-      title: t("Nothing on this phone can install the update"),
-      body: t("Android has no app that can install an APK. Get it from the releases page."),
+      title: t("No installer on this phone"),
+      body: t("Nothing on this phone can install the update. Get it from the releases page."),
       actions: ["releases"],
     };
   if (has(/not_found/))
@@ -167,14 +177,14 @@ export function explainUpdaterError(err: string | null | undefined): Explained {
     return {
       code: "incomplete",
       title: t("The download was cut off"),
-      body: t("The download was cut off. What arrived was kept — try again and it continues from where it stopped."),
+      body: t("What arrived was kept — try again and it continues from where it stopped."),
       actions: ["retry"],
     };
   if (has(/incomplete/))
     return {
       code: "incomplete",
       title: t("The download didn't arrive complete"),
-      body: t("The update didn't arrive complete, so it was not installed. Try again and it picks up where it stopped."),
+      body: t("The file is incomplete, so it was not installed. Try again and it picks up where it stopped."),
       actions: ["retry"],
     };
   if (has(/timed out|timeout/))
@@ -188,7 +198,7 @@ export function explainUpdaterError(err: string | null | undefined): Explained {
     return {
       code: "offline",
       title: t("You seem to be offline"),
-      body: t("You seem to be offline. Check your connection and try again."),
+      body: t("Check your connection and try again. Nothing was lost."),
       actions: ["retry"],
     };
   if (has(/rate limited|429|403/))
@@ -291,8 +301,8 @@ export function UpdateBody({ view }: { view: UpdaterView }) {
       <Stage view={view} ring={ring} />
       {view.step === "up_to_date" ? (
         <p className="upd-status__sub m-tnum">
-          {t("Version {version}", { version: view.current })}
-          {view.checkedAt ? ` · ${t("Checked {when}", { when: formatDate(view.checkedAt) })}` : ""}
+          {t("Version {version}", { version: ltr(view.current) })}
+          {view.checkedAt ? ` · ${t("Checked {when}", { when: ltr(formatDate(view.checkedAt)) })}` : ""}
         </p>
       ) : null}
       {view.step === "available" ? <Available info={view.info} /> : null}
@@ -336,6 +346,7 @@ function Stage({ view, ring }: { view: UpdaterView; ring: { value: number; done:
     >
       <div className="upd-stage__orb" aria-hidden="true">
         <span className="upd-stage__aura" />
+        {isError ? null : (
         <svg className="upd-stage__ring" viewBox="0 0 96 96">
           <circle className="upd-stage__track" cx="48" cy="48" r="45" />
           <circle
@@ -346,6 +357,7 @@ function Stage({ view, ring }: { view: UpdaterView; ring: { value: number; done:
             style={spinning ? undefined : { strokeDashoffset: RING * (1 - filled) }}
           />
         </svg>
+        )}
         {isError ? (
           <span className="upd-stage__err">
             <Icon name={errorIcon(code as ErrorCode)} size={28} />
@@ -382,7 +394,7 @@ function stageTitle(view: UpdaterView): string {
     case "up_to_date":
       return t("You're on the latest version");
     case "available":
-      return t("Rism {version} is ready", { version: view.info.version });
+      return t("Rism {version} is ready", { version: ltr(view.info.version) });
     case "downloading":
       return t("Downloading update");
     case "verifying":
@@ -398,7 +410,7 @@ function stageTitle(view: UpdaterView): string {
     case "permission":
       return t("Allow installs to continue");
     case "installed":
-      return view.info ? t("Rism {version} is ready to use", { version: view.info.version }) : t("Rism is up to date");
+      return view.info ? t("Rism {version} is ready to use", { version: ltr(view.info.version) }) : t("Rism is up to date");
     case "error":
       return explainUpdaterError(view.message).title;
   }
@@ -415,7 +427,7 @@ function DownloadFigures({ view }: { view: Extract<UpdaterView, { step: "downloa
   return (
     <div className={`upd-dl${paused ? " is-paused" : ""}`}>
       <div className="upd-dl__pct m-tnum" aria-hidden="true">
-        {pct == null ? <span className="upd-dl__pct-unknown">—</span> : <AnimatedNumber value={pct} format={(n) => `${Math.round(n)} %`} />}
+        {pct == null ? <span className="upd-dl__pct-unknown">—</span> : <AnimatedNumber value={pct} format={(n) => ltr(`${Math.round(n)} %`)} />}
       </div>
       <MobileProgressBar
         fraction={view.progress}
@@ -425,8 +437,8 @@ function DownloadFigures({ view }: { view: Extract<UpdaterView, { step: "downloa
       <div className="upd-dl__stats m-tnum">
         <span>
           {view.total
-            ? t("{received} of {size}", { received: formatBytes(view.received), size: formatBytes(view.total) })
-            : formatBytes(view.received)}
+            ? t("{received} of {size}", { received: ltr(formatBytes(view.received)), size: ltr(formatBytes(view.total)) })
+            : ltr(formatBytes(view.received))}
         </span>
         {!paused && speed > 0 ? <span>{formatRate(speed)}</span> : null}
         {!paused && eta > 0 && view.step !== "verifying" ? <span>{t("{time} left", { time: formatEta(eta) })}</span> : null}
@@ -453,29 +465,29 @@ function formatRate(bps: number): string {
   for (const [size, unit] of steps) {
     if (bps >= size) {
       const n = bps / size;
-      return `${n >= 100 ? n.toFixed(0) : n.toFixed(1)} ${unit()}`;
+      return ltr(`${n >= 100 ? n.toFixed(0) : n.toFixed(1)} ${unit()}`);
     }
   }
-  return `${Math.round(bps)} ${t("B/s")}`;
+  return ltr(`${Math.round(bps)} ${t("B/s")}`);
 }
 
 /** Seconds left, as "2m 10s": minutes and seconds, never a bare number. */
 export function formatEta(secs: number): string {
   const s = Math.max(0, Math.round(secs));
-  if (s < 60) return t("{n}s", { n: s });
+  // A time reads as one left-to-right run ("2m 10s") in every language.
+  if (s < 60) return ltr(t("{n}s", { n: s }));
   const m = Math.floor(s / 60);
-  if (m < 60) return t("{m}m {s}s", { m, s: s % 60 });
-  return t("{h}h {m}m", { h: Math.floor(m / 60), m: m % 60 });
+  if (m < 60) return ltr(t("{m}m {s}s", { m, s: s % 60 }));
+  return ltr(t("{h}h {m}m", { h: Math.floor(m / 60), m: m % 60 }));
 }
 
+/** An error's sentence. The title is already on the stage above (said once, not three
+ *  times — the first real render showed it as header, stage and figure). */
 function ErrorFigure({ message }: { message: string }) {
   const e = explainUpdaterError(message);
   return (
     <div className="upd-error" role="alert">
-      <div className="upd-error__body">
-        <p className="upd-error__title">{e.title}</p>
-        <p className="upd-error__text">{e.body}</p>
-      </div>
+      <p className="upd-error__text">{e.body}</p>
     </div>
   );
 }
@@ -518,7 +530,7 @@ function StepRail({ current }: { current: number }) {
             <span className="upd-rail__dot" aria-hidden="true">
               {i < current ? <Icon name="check" size={12} /> : null}
             </span>
-            <span className="upd-rail__name">{t(id === "download" ? "Download" : id === "verify" ? "Verify" : "Install")}</span>
+            <span className="upd-rail__name">{id === "download" ? t("Download") : id === "verify" ? t("Verify") : t("Install")}</span>
           </li>
         );
       })}
@@ -530,14 +542,14 @@ function Available({ info }: { info: UpdateInfo }) {
   return (
     <>
       <div className="upd__version" aria-label={t("Version {current} to {version}", { current: info.current, version: info.version })}>
-        <span className="upd__from m-tnum">{info.current}</span>
+        <span className="upd__from m-tnum">{ltr(info.current)}</span>
         <Icon name="arrow-right" size={18} aria-hidden="true" className="upd__arrow" />
-        <span className="upd__to m-tnum">{info.version}</span>
+        <span className="upd__to m-tnum">{ltr(info.version)}</span>
       </div>
       <p className="upd__meta m-tnum">
-        {info.size ? <span>{t("APK, {size}", { size: formatBytes(info.size) })}</span> : null}
+        {info.size ? <span>{t("APK, {size}", { size: ltr(formatBytes(info.size)) })}</span> : null}
         {info.size && info.publishedAt ? " · " : ""}
-        {info.publishedAt ? <span>{formatDate(Date.parse(info.publishedAt) || null)}</span> : null}
+        {info.publishedAt ? <span>{ltr(formatDate(Date.parse(info.publishedAt) || null))}</span> : null}
       </p>
       <section className="upd__notes" aria-label={t("What's new")}>
         <h3 className="upd__notes-title">{t("What's new")}</h3>
@@ -573,12 +585,12 @@ function ReadySummary({ info }: { info: UpdateInfo }) {
     <dl className="upd-ready">
       <div className="upd-ready__row">
         <dt>{t("Version")}</dt>
-        <dd className="m-tnum">{info.version}</dd>
+        <dd className="m-tnum">{ltr(info.version)}</dd>
       </div>
       {info.size ? (
         <div className="upd-ready__row">
           <dt>{t("Size")}</dt>
-          <dd className="m-tnum">{formatBytes(info.size)}</dd>
+          <dd className="m-tnum">{ltr(formatBytes(info.size))}</dd>
         </div>
       ) : null}
       {first ? (

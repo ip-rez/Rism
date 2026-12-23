@@ -1548,8 +1548,6 @@
   "Android's installer refused to open. Tap Install to try again.": "رفض مثبّت أندرويد أن يفتح. اضغط «تثبيت» للمحاولة مجددًا.",
   "The install didn't start": "لم يبدأ التثبيت",
   "Android stopped the install before it began. Tap Install to try again.": "أوقف أندرويد التثبيت قبل أن يبدأ. اضغط «تثبيت» للمحاولة مجددًا.",
-  "Nothing on this phone can install the update": "لا يوجد على هذا الهاتف ما يثبّت التحديث",
-  "Android has no app that can install an APK. Get it from the releases page.": "لا يوجد في أندرويد تطبيق يثبّت ملفات التثبيت. نزّله من صفحة الإصدارات.",
   "The downloaded update is gone": "التحديث الذي نُزّل لم يعد موجودًا",
   "The file was removed before it could be installed. Download it again.": "حُذف الملف قبل تثبيته. نزّله مرة أخرى.",
   "This isn't a genuine Rism build": "هذه ليست نسخة أصلية من ريسم",
@@ -1558,9 +1556,7 @@
   "Not enough space": "المساحة غير كافية",
   "The phone doesn't have room for the update. Free some space and try again.": "لا توجد في الهاتف مساحة للتحديث. حرّر بعض المساحة وحاول مجددًا.",
   "The download was cut off": "انقطع التنزيل",
-  "The download was cut off. What arrived was kept — try again and it continues from where it stopped.": "انقطع التنزيل. تم الاحتفاظ بما وصل — حاول مجددًا وسيتابع من حيث توقف.",
   "The download didn't arrive complete": "لم يصل التنزيل كاملًا",
-  "The update didn't arrive complete, so it was not installed. Try again and it picks up where it stopped.": "لم يصل التحديث كاملًا، فلم يُثبّت. حاول مجددًا وسيتابع من حيث توقف.",
   "The server didn't answer in time": "لم يجب الخادم في الوقت المحدد",
   "The update server took too long. Check your connection and try again.": "استغرق خادم التحديث وقتًا طويلًا. تحقق من اتصالك وحاول مجددًا.",
   "You seem to be offline": "يبدو أنك غير متصل",
@@ -1603,5 +1599,12 @@
   "Install again": "تثبيت مجددًا",
   "Open settings": "فتح الإعدادات",
   "Let's go": "هيا بنا",
-  "One more thing": "خطوة أخيرة"
+  "One more thing": "خطوة أخيرة",
+  "Check your connection and try again. Nothing was lost.": "تحقق من اتصالك وحاول مجددًا. لم يُفقد شيء.",
+  "No installer on this phone": "لا يوجد مثبّت على هذا الهاتف",
+  "Nothing on this phone can install the update. Get it from the releases page.": "لا يوجد على هذا الهاتف ما يثبّت التحديث. نزّل ملف التثبيت من صفحة الإصدارات.",
+  "Resume continues from where it stopped.": "«متابعة» تكمل من حيث توقف.",
+  "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "الملف غير كامل، فلم يُثبّت. حاول مجددًا وسيتابع من حيث توقف.",
+  "What arrived was kept — try again and it continues from where it stopped.": "تم الاحتفاظ بما وصل — حاول مجددًا وسيتابع من حيث توقف.",
+  "Verify": "التحقق"
 }
