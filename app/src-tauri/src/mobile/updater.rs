@@ -201,9 +201,9 @@ pub async fn install(app: AppHandle) -> CmdResult<()> {
 /// What became of the install, read when the app is back in the foreground: `installed` (this
 /// install's version code changed: the app is about to be replaced), `needs_permission`, or
 /// `not_installed` (the user cancelled, or the installer refused).
-pub async fn install_status(app: AppHandle) -> CmdResult<&'static str> {
+pub async fn install_status(app: AppHandle) -> CmdResult<String> {
     if UpdaterState::state(&app).ready.lock().unwrap().is_none() {
-        return Ok("installed");
+        return Ok("installed".to_string());
     }
     Ok(crate::mobile::commands::android_install_outcome().await)
 }

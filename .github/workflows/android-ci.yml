@@ -116,6 +116,11 @@ jobs:
           # Media auto-sorting (video → Video, sound only → Music, by the final file's type), the
           # updater's version rules and its cached-check notes: the phone bugs of 0.2-beta lived here.
           cargo test --manifest-path Cargo.toml -p rism-core --lib media_sort:: -- --nocapture
+          # The archive extraction and the no-ffmpeg post path of the bundled Android runtime.
+          cargo test --manifest-path Cargo.toml -p rism-video --lib embedded:: -- --nocapture
+          # End to end: a video lands in Video and sound only in Music, with the title and the
+          # real extension, whatever the address (a stand-in yt-dlp and a local server).
+          cargo test --manifest-path Cargo.toml -p rism-core --test media_filing -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-core --lib updater:: -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-core --lib version:: -- --nocapture
 

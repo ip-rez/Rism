@@ -51,6 +51,9 @@ tempfile = { workspace = true }
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
 ndk-context = "0.1"
+# The bundled yt-dlp runtime (`EmbeddedRuntime`): already in the graph through rism-core, so this
+# names the crate without adding one.
+rism-video = { workspace = true }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 rism-native-host = { path = "../../crates/native-host" }

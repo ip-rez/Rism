@@ -1081,7 +1081,45 @@ impl VideoJob {
         // choice's container is what the file is merged into.
         info.choices = video.choices(&info, wanted_container(spec.get("options"), &settings));
         let renamed = adopt_name(core, item, &info, &settings, &page_url);
-        let item = &renamed;
+        let stored_choice: Option<Choice> = spec
+            .get("choice")
+            .cloned()
+            .and_then(|v| serde_json::from_value(v).ok());
+        let choice = pick_choice(&info.choices, stored_choice.as_ref(), &settings)
+            .ok_or_else(|| anyhow!("No downloadable format (DRM-protected or unsupported)"))?;
+
+        // The category follows the FINAL FILE's type (Rez's rule): a video goes to Video, sound
+        // only to Music — whatever the site, whatever the address. Decided here, once the
+        // choice is known and before anything is written, so the file lands in its folder.
+        // The name itself stays the one `adopt_name` made from the template; only the
+        // extension follows the format actually downloaded. The item is changed in place: it
+        // is running, and the public "rename/move" guard is for the user, not for the job
+        // that is about to write the file.
+        let kind = super::media_sort::MediaKind::of_choice(choice.kind);
+        let ext = super::media_sort::final_ext(&choice);
+        let stem = Path::new(&renamed.file_name)
+            .file_stem()
+            .map(|x| x.to_string_lossy().into_owned())
+            .unwrap_or_else(|| renamed.file_name.clone());
+        let final_name = format!("{stem}.{ext}");
+        let categories = core.0.state.lock().categories.clone();
+        let category = super::media_sort::media_category(&categories, kind, &final_name);
+        // A folder the user picked by hand is kept; the category's own folder follows it.
+        let picked_dir = core.resolve_save_dir(&settings, &renamed.category) != renamed.save_dir;
+        let save_dir = if picked_dir {
+            renamed.save_dir.clone()
+        } else {
+            core.resolve_save_dir(&settings, &category)
+        };
+        let item: DownloadItem = core
+            .with_item(&renamed.id, |i| {
+                i.category = category.clone();
+                i.file_name = final_name.clone();
+                i.save_dir = save_dir.clone();
+            })
+            .and_then(|_| core.item(&renamed.id))
+            .unwrap_or(renamed);
+        let item = &item;
 
         let opts = output_options(&spec, item, &settings);
         // The video got shorter since the part was picked: don't save the whole one under its name.
@@ -1090,53 +1128,6 @@ impl VideoJob {
         {
             return Err(anyhow!("The chosen part starts after the end of the video"));
         }
-        let stored_choice: Option<Choice> = spec
-            .get("choice")
-            .cloned()
-            .and_then(|v| serde_json::from_value(v).ok());
-        let choice = pick_choice(&info.choices, stored_choice.as_ref(), &settings)
-            .ok_or_else(|| anyhow!("No downloadable format (DRM-protected or unsupported)"))?;
-        // The category follows the FINAL FILE's type (Rez's rule): a video goes to Video, sound
-        // only to Music — whatever the site, whatever the address. Decided here, once the
-        // choice is known and before anything is written, so the file lands in its folder.
-        // The name itself stays the one `adopt_name` made from the template; only the
-        // extension follows the format actually downloaded.
-        let kind = super::media_sort::MediaKind::of_choice(choice.kind);
-        let ext = super::media_sort::final_ext(&choice);
-        let stem = Path::new(&item.file_name)
-            .file_stem()
-            .map(|x| x.to_string_lossy().into_owned())
-            .unwrap_or_else(|| item.file_name.clone());
-        let final_name = format!("{stem}.{ext}");
-        let categories = core.0.state.lock().categories.clone();
-        let category = super::media_sort::media_category(&categories, kind, &final_name);
-        // A folder the user picked by hand is kept; the category's own folder follows the category.
-        let picked_dir = core.resolve_save_dir(&settings, &item.category) != item.save_dir;
-        let save_dir = if picked_dir {
-            item.save_dir.clone()
-        } else {
-            core.resolve_save_dir(&settings, &category)
-        };
-        let item = if category != item.category || final_name != item.file_name || save_dir != item.save_dir {
-            match core.update_item(
-                &item.id,
-                crate::manager::ItemPatch {
-                    category: Some(category.clone()),
-                    file_name: Some(final_name.clone()),
-                    save_dir: Some(save_dir.clone()),
-                    ..Default::default()
-                },
-            ) {
-                Ok(updated) => updated,
-                Err(e) => {
-                    tracing::warn!("could not re-file the video under {category}: {e:#}");
-                    item.clone()
-                }
-            }
-        } else {
-            item.clone()
-        };
-        let item = &item;
 
         // On Android the engine downloads every stream itself and no ffmpeg is shipped, so
         // there is no "hand it all to yt-dlp" fallback: the plan is the accelerated one, and a

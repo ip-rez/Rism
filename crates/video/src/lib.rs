@@ -161,10 +161,14 @@ impl VideoService {
     /// launch the archive is still being unpacked while the UI is already up. Returns false
     /// if it is not ready within `timeout` (the job then fails with "tool missing", honestly).
     pub async fn wait_embedded_ready(&self, timeout: std::time::Duration) -> bool {
+        // The future is created BEFORE the check: `Notified` snapshots the notify count when
+        // it is made, so a runtime configured between the check and the await is not lost.
+        let notified = self.inner.embedded_ready.notified();
+        tokio::pin!(notified);
         if self.is_embedded() {
             return true;
         }
-        let _ = tokio::time::timeout(timeout, self.inner.embedded_ready.notified()).await;
+        let _ = tokio::time::timeout(timeout, notified).await;
         self.is_embedded()
     }
 

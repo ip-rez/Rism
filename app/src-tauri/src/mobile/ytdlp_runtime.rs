@@ -20,9 +20,17 @@ const PYDATA_ARCHIVE: &str = "librism_pydata.zip.so";
 /// if the payload is absent (an APK built without it), it logs and leaves video tools unavailable
 /// rather than crashing the app.
 pub fn install(app: AppHandle, core: Core) {
+    if !install_inner(&app, &core) {
+        // No runtime to wait for: wake the jobs that may already be waiting for one.
+        core.video().set_embedded_absent();
+    }
+}
+
+/// Returns false when there is no bundled runtime (every path that gives up says why).
+fn install_inner(app: &AppHandle, core: &Core) -> bool {
     let Some(native) = embedded::native_library_dir("librism_app.so") else {
         tracing::warn!("yt-dlp runtime: could not locate nativeLibraryDir; video downloads disabled");
-        return;
+        return false;
     };
     let runner = native.join(PYTHON_LAUNCHER);
     let ytdlp = native.join(YTDLP_SCRIPT);
@@ -33,7 +41,7 @@ pub fn install(app: AppHandle, core: Core) {
             runner.is_file(),
             ytdlp.is_file()
         );
-        return;
+        return false;
     }
     let archive = native.join(PYDATA_ARCHIVE);
     let data_dir = app
@@ -52,6 +60,7 @@ pub fn install(app: AppHandle, core: Core) {
     let rt_runner = runner.clone();
     let rt_ytdlp = ytdlp.clone();
     let rt_qjs = native.join(QJS_BINARY);
+    let core = core.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let fingerprint = std::fs::metadata(&archive).map(|m| m.len()).unwrap_or(0);
         if archive.is_file() && !embedded::is_extracted(&data_dir, fingerprint) {
@@ -59,6 +68,7 @@ pub fn install(app: AppHandle, core: Core) {
                 Ok(()) => tracing::info!("yt-dlp runtime: extracted payload to {}", data_dir.display()),
                 Err(e) => {
                     tracing::error!("yt-dlp runtime: extract failed: {e}");
+                    core.video().set_embedded_absent();
                     return;
                 }
             }
@@ -80,4 +90,5 @@ pub fn install(app: AppHandle, core: Core) {
         );
         core.video().set_embedded_runtime(rt);
     });
+    true
 }
