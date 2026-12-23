@@ -1423,5 +1423,13 @@
   "Rism can't read this link. Check it, or try the page's video itself.": "Rism 无法读取此链接。请检查，或尝试页面上的视频本身。",
   "The video engine needs an update to read this page. Update it in Settings.": "视频引擎需要更新才能读取此页面。请在「设置」中更新。",
   "Rism couldn't read this page.": "Rism 无法读取此页面。",
-  "left": "剩余"
+  "left": "剩余",
+  "Updated to {version}": "已更新到 {version}",
+  "Already the newest version": "已是最新版本",
+  "The update didn't work. Try again; downloads keep working.": "更新未成功。请重试；下载功能照常工作。",
+  "Video engine": "视频引擎",
+  "yt-dlp": "yt-dlp",
+  "Reading the version…": "正在读取版本…",
+  "Not available on this device": "此设备上不可用",
+  "Update now": "立即更新"
 }

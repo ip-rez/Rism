@@ -1448,5 +1448,13 @@
   "Rism can't read this link. Check it, or try the page's video itself.": "ریسک نتوانست این لینک را بخواند. آن را بررسی کنید یا خودِ ویدیوی صفحه را امتحان کنید.",
   "The video engine needs an update to read this page. Update it in Settings.": "موتور ویدیو برای خواندن این صفحه به‌روزرسانی می‌خواهد. از تنظیمات به‌روزش کنید.",
   "Rism couldn't read this page.": "ریسک نتوانست این صفحه را بخواند.",
-  "left": "باقی"
+  "left": "باقی",
+  "Updated to {version}": "به {version} به‌روزرسانی شد",
+  "Already the newest version": "همین حالا جدیدترین نسخه است",
+  "The update didn't work. Try again; downloads keep working.": "به‌روزرسانی انجام نشد. دوباره تلاش کنید؛ دانلودها همچنان کار می‌کنند.",
+  "Video engine": "موتور ویدیو",
+  "yt-dlp": "yt-dlp",
+  "Reading the version…": "در حال خواندن نسخه…",
+  "Not available on this device": "روی این دستگاه موجود نیست",
+  "Update now": "همین حالا به‌روزرسانی"
 }

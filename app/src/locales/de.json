@@ -1448,5 +1448,13 @@
   "Rism can't read this link. Check it, or try the page's video itself.": "Rism kann diesen Link nicht lesen. Prüfe ihn oder versuche das Video der Seite selbst.",
   "The video engine needs an update to read this page. Update it in Settings.": "Die Video-Engine braucht ein Update, um diese Seite zu lesen. Aktualisiere sie unter Einstellungen.",
   "Rism couldn't read this page.": "Rism konnte diese Seite nicht lesen.",
-  "left": "übrig"
+  "left": "übrig",
+  "Updated to {version}": "Auf {version} aktualisiert",
+  "Already the newest version": "Ist bereits die neueste Version",
+  "The update didn't work. Try again; downloads keep working.": "Das Update hat nicht funktioniert. Versuche es erneut; Downloads funktionieren weiter.",
+  "Video engine": "Video-Engine",
+  "yt-dlp": "yt-dlp",
+  "Reading the version…": "Version wird gelesen…",
+  "Not available on this device": "Auf diesem Gerät nicht verfügbar",
+  "Update now": "Jetzt aktualisieren"
 }

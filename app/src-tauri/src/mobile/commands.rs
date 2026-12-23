@@ -940,6 +940,31 @@ pub async fn update_ytdlp(core: State<'_, Core>) -> CmdResult<serde_json::Value>
     core.update_ytdlp().await.map_err(|e| format!("{e:#}"))
 }
 
+/// Updates the bundled yt-dlp (Android) from its releases, verified by SHA-256. The bundled
+/// copy stays in place when the update fails, so a video download never breaks because of it.
+#[tauri::command]
+pub async fn update_embedded_ytdlp(core: State<'_, Core>) -> CmdResult<serde_json::Value> {
+    core.video()
+        .update_embedded_ytdlp()
+        .await
+        .map(|o| serde_json::to_value(o).unwrap_or_default())
+        .map_err(|e| format!("{e:#}"))
+}
+
+/// The video engine's version and what runs it, for the Settings row.
+#[tauri::command]
+pub async fn video_engine_info(core: State<'_, Core>) -> CmdResult<serde_json::Value> {
+    let status = core.video().tool_status().await;
+    let embedded = core.video().is_embedded();
+    let info = serde_json::json!({
+        "embedded": embedded,
+        "ytdlpPath": status.yt_dlp.path,
+        "ytdlpVersion": status.yt_dlp.version,
+        "ytdlpSource": format!("{:?}", status.yt_dlp.source),
+    });
+    Ok(info)
+}
+
 // ----- desktop-integration surfaces the settings UI reads ------------------------------------
 
 /// The desktop shell reports the native-messaging registration; Android has no browser

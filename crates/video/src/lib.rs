@@ -92,12 +92,17 @@ struct Inner {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EmbeddedRuntime {
     pub runner: PathBuf,
+    /// The yt-dlp zipimport shipped in the APK (read-only `nativeLibraryDir`). An update
+    /// downloaded from inside the app takes precedence over this one (see `updated_ytdlp`).
     pub ytdlp: PathBuf,
     pub js_runtime: Option<(String, PathBuf)>,
     /// `PYTHONHOME` — the extracted `usr` tree with the stdlib and support libraries.
     pub python_home: PathBuf,
     /// Writable temp/cache dir (`TMPDIR`) for yt-dlp and QuickJS.
     pub tmp_dir: PathBuf,
+    /// Where an update downloaded from inside the app is written (a writable dir). `None`
+    /// means only the bundled copy exists.
+    pub updated_ytdlp: Option<PathBuf>,
 }
 
 /// Entry point used by the app core. Cheap to clone.
@@ -126,7 +131,7 @@ impl VideoService {
         if let Ok(emb) = self.inner.embedded.read()
             && let Some(rt) = emb.as_ref()
         {
-            opts.ytdlp_path = Some(rt.ytdlp.clone());
+            opts.ytdlp_path = Some(rt.updated_ytdlp.clone().filter(|p| p.is_file()).unwrap_or_else(|| rt.ytdlp.clone()));
             opts.js_runtime = rt.js_runtime.clone();
             opts.embedded_runner = Some(rt.runner.clone());
         }
@@ -157,6 +162,39 @@ impl VideoService {
         self.inner.embedded.read().map(|e| e.is_some()).unwrap_or(false)
     }
 
+    /// Updates the bundled yt-dlp on Android from its GitHub releases: the same release the
+    /// desktop manages, verified by the same SHA-256, written to a writable dir where it takes
+    /// precedence over the copy bundled in the APK. A failed update leaves the bundled copy
+    /// in place, so a download never breaks because an update did.
+    /// Updates the bundled yt-dlp on Android from its GitHub releases: the same release the
+    /// desktop manages, verified by the same SHA-256, written to a writable dir where it
+    /// takes precedence over the copy bundled in the APK. A failed update leaves the bundled
+    /// copy in place, so a download never breaks because an update did not.
+    pub async fn update_embedded_ytdlp(&self) -> Result<UpdateOutcome> {
+        let Some(rt) = self.embedded_runtime() else {
+            return Ok(UpdateOutcome::NotManaged { source: tools::ToolSource::Managed, path: None });
+        };
+        let Some(dest) = rt.updated_ytdlp.clone() else {
+            return Ok(UpdateOutcome::NotManaged { source: tools::ToolSource::Managed, path: None });
+        };
+        let _guard = self.inner.install_lock.lock().await;
+        let o = self.options();
+        let http = self.http()?;
+        let rel = tools::ytdlp_latest(&http, o.channel).await?;
+        let Some(asset) = rel.single.as_ref() else {
+            return Err(VideoError::Other("the release has no script build".into()));
+        };
+        let from = self.inner.versions.version(tools::Tool::YtDlp, &o.ytdlp_path.clone().unwrap_or_default()).await;
+        let tmp = rt.tmp_dir.join("yt-dlp.update");
+        http.download_verified(tools::Tool::YtDlp, &asset.url, &tmp, &asset.sha256, &|_| {}).await?;
+        std::fs::create_dir_all(dest.parent().unwrap_or(&dest))?;
+        std::fs::rename(&tmp, &dest).map_err(|e| VideoError::Other(e.to_string()))?;
+        // The version cache keys on (mtime, size): the new file invalidates itself.
+        let to = self.inner.versions.version(tools::Tool::YtDlp, &dest).await;
+        self.set_embedded_runtime(rt);
+        Ok(UpdateOutcome::Updated { from, to })
+    }
+
     /// Lets a job wait (briefly) for the bundled runtime to be configured: on the very first
     /// launch the archive is still being unpacked while the UI is already up. Returns false
     /// if it is not ready within `timeout` (the job then fails with "tool missing", honestly).
@@ -181,7 +219,7 @@ impl VideoService {
         if let Ok(emb) = self.inner.embedded.read()
             && let Some(rt) = emb.as_ref()
         {
-            o.ytdlp_path = Some(rt.ytdlp.clone());
+            o.ytdlp_path = Some(rt.updated_ytdlp.clone().filter(|p| p.is_file()).unwrap_or_else(|| rt.ytdlp.clone()));
             o.js_runtime = rt.js_runtime.clone();
             o.embedded_runner = Some(rt.runner.clone());
         }

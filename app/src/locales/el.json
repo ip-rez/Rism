@@ -1448,5 +1448,13 @@
   "Rism can't read this link. Check it, or try the page's video itself.": "Το Rism δεν μπορεί να διαβάσει αυτόν τον σύνδεσμο. Ελέγξτε τον ή δοκιμάστε το βίντεο της σελίδας.",
   "The video engine needs an update to read this page. Update it in Settings.": "Η μηχανή βίντεο χρειάζεται ενημέρωση για να διαβάσει αυτή τη σελίδα. Ενημερώστε την στις Ρυθμίσεις.",
   "Rism couldn't read this page.": "Το Rism δεν μπόρεσε να διαβάσει αυτή τη σελίδα.",
-  "left": "απομένουν"
+  "left": "απομένουν",
+  "Updated to {version}": "Ενημερώθηκε σε {version}",
+  "Already the newest version": "Είναι ήδη η νεότερη",
+  "The update didn't work. Try again; downloads keep working.": "Η ενημέρωση απέτυχε. Δοκιμάστε ξανά· οι λήψεις συνεχίζουν κανονικά.",
+  "Video engine": "Μηχανή βίντεο",
+  "yt-dlp": "yt-dlp",
+  "Reading the version…": "Ανάγνωση έκδοσης…",
+  "Not available on this device": "Μη διαθέσιμο σε αυτή τη συσκευή",
+  "Update now": "Ενημέρωση τώρα"
 }

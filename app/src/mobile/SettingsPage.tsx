@@ -4,7 +4,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../design/icons";
 import { patchSettings, patchSettingsDebounced } from "../lib/actions";
-import { api, type AndroidPermissionStates } from "../lib/api";
+import { api, inTauri, type AndroidPermissionStates } from "../lib/api";
 import { formatBytes, parseRate } from "../lib/format";
 import { LANGUAGES, t } from "../lib/i18n";
 import { themeLabel } from "../lib/theme";
@@ -263,6 +263,30 @@ export function SettingsPage({ onRefresh }: { onRefresh: () => Promise<void> }) 
   const [editingSpeed, setEditingSpeed] = useState(false);
   const [perms, setPerms] = useState<AndroidPermissionStates | null>(null);
   const [themeTick, setThemeTick] = useState(0);
+  // The bundled video engine (Android): its version, with an update button.
+  const [engine, setEngine] = useState<{ embedded: boolean; ytdlpVersion?: string | null; ytdlpSource?: string } | null>(null);
+  const [engineBusy, setEngineBusy] = useState(false);
+  const [engineNote, setEngineNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!inTauri) return;
+    void api.videoEngineInfo().then(setEngine).catch(() => setEngine(null));
+  }, []);
+  const updateEngine = async () => {
+    setEngineBusy(true);
+    setEngineNote(null);
+    try {
+      const out = (await api.updateEmbeddedYtdlp()) as { updatedAt?: string; to?: string | null; upToDate?: string | null };
+      const info = await api.videoEngineInfo();
+      setEngine(info);
+      if (out?.to) setEngineNote(t("Updated to {version}", { version: out.to }));
+      else if (out?.upToDate) setEngineNote(t("Already the newest version"));
+      else setEngineNote(t("Already the newest version"));
+    } catch (e) {
+      setEngineNote(t("The update didn't work. Try again; downloads keep working."));
+    } finally {
+      setEngineBusy(false);
+    }
+  };
 
   useEffect(() => {
     let alive = true;
@@ -660,6 +684,36 @@ export function SettingsPage({ onRefresh }: { onRefresh: () => Promise<void> }) 
         </SectionCard>
 
         {/* Statistics & About */}
+        <SectionCard title={t("Video engine")}>
+          <div className="m-row">
+            <span className="m-row__icon" aria-hidden="true">
+              <Icon name="video" size={19} />
+            </span>
+            <span className="m-row__body">
+              <span className="m-row__title">{t("yt-dlp")}</span>
+              <span className="m-row__desc m-tnum">
+                {engine?.ytdlpVersion
+                  ? t("Version {version}", { version: engine.ytdlpVersion })
+                  : engine?.embedded
+                    ? t("Reading the version…")
+                    : t("Not available on this device")}
+              </span>
+              {engineNote ? (
+                <span className="m-row__desc" role="status">
+                  {engineNote}
+                </span>
+              ) : null}
+            </span>
+            <button
+              type="button"
+              className="m-btn m-btn--sm m-btn--tonal"
+              disabled={engineBusy || !engine?.embedded}
+              onClick={() => void updateEngine()}
+            >
+              {engineBusy ? t("Updating…") : t("Update now")}
+            </button>
+          </div>
+        </SectionCard>
         <SectionCard title={t("Statistics")}>
           <SettingRow
             icon="stats"
