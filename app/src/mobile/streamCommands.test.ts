@@ -204,11 +204,17 @@ describe("Android torrent commands (phase 3)", () => {
     expect(manifest).toMatch(/android:pathPattern=".*\\\.torrent"/);
   });
 
-  it("the Add sheet steps aside for a torrent: no confirm step while the torrent sheet opens", () => {
-    // A magnet/.torrent link makes the core emit `openTorrent`; the torrent sheet owns that flow,
-    // so the Add sheet must not render its file/queue confirm step in the meantime.
+  it("the Add sheet steps aside for a torrent or a video page: no confirm step while that sheet opens", () => {
+    // A magnet/.torrent link makes the core emit `openTorrent`; the torrent sheet owns that flow.
+    // A video page (YouTube, Instagram, …) makes it emit `videoRequested`; the video sheet owns
+    // that one (quality, then its category). The Add sheet renders no confirm step for either.
     const add = read("./AddUrlSheet.tsx");
-    expect(add).toMatch(/\{capture && capture\.kind !== "torrent" \? \(/);
+    expect(add).toMatch(/\{capture && capture\.kind !== "torrent" && capture\.kind !== "video" \? \(/);
+    expect(add).toMatch(/if \(info\.kind === "video"\) \{/);
+    // And the app routes the core's request to the video sheet.
+    const app = read("./MobileApp.tsx");
+    expect(app).toMatch(/ev\.type === "videoRequested"/);
+    expect(app).toMatch(/openSheet\(\{ kind: "video", initialUrl: ev\.payload\.pageUrl \}\)/);
   });
 
   it("a cold start from a browser's 'Open with Rism' on a .torrent (ACTION_VIEW) is not lost", () => {

@@ -9,6 +9,7 @@ export type DownloadFilter = "all" | "active" | "completed" | "paused" | "failed
 
 export type MobileSheet =
   | { kind: "addUrl"; initialUrl?: string }
+  | { kind: "video"; initialUrl?: string }
   | { kind: "torrent"; source: import("../lib/api").TorrentSource }
   | { kind: "batch" }
   | { kind: "details"; itemId: string }

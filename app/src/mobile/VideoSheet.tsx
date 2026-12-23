@@ -1,0 +1,511 @@
+// The video sheet on Android: paste a link → the page is read → pick a quality → it downloads
+// into its category. One surface for every state; the state is the pure machine in
+// `videoStore`, and the downloads themselves are the ones on the home screen (the shared app
+// store), so what the user starts here is what they see there.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { t } from "../lib/i18n";
+import { api, type VideoChoice, type VideoInfo } from "../lib/api";
+import type { DownloadItem } from "../lib/types";
+import { useApp } from "../lib/store";
+import { Icon } from "../design/icons";
+import { formatBytes, formatClock, formatSpeed } from "../lib/format";
+import { readClipboardText } from "../lib/win";
+import { BottomSheet } from "./BottomSheet";
+import { MobileProgressBar, CompletionCheck } from "./MobilePrimitives";
+import { haptic } from "./haptics";
+import { openDownloadedFile } from "./openFile";
+import { dispatchVideo, qualityRows, useVideo, type VideoState } from "./videoStore";
+
+type State = VideoState;
+
+/** What the sheet's title says in a state. */
+export function videoTitle(step: State["step"]): string {
+  switch (step) {
+    case "detecting":
+      return t("Reading the page…");
+    case "ready":
+      return t("Choose quality");
+    case "starting":
+    case "downloading":
+      return t("Downloading");
+    case "paused":
+      return t("Paused");
+    case "merging":
+      return t("Finishing up");
+    case "done":
+      return t("Saved");
+    case "error":
+      return t("Couldn't download");
+    default:
+      return t("Download a video");
+  }
+}
+
+export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initialUrl?: string; onClose: () => void }) {
+  const s = useVideo();
+  const items = useApp((st) => st.items);
+  const progress = useApp((st) => st.progress);
+  const [draft, setDraft] = useState("");
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  // A link handed over by Add URL (the core recognised a video page): read it at once.
+  useEffect(() => {
+    if (!open) return;
+    if (initialUrl) {
+      setDraft(initialUrl);
+      dispatchVideo({ type: "detect", url: initialUrl });
+    } else {
+      setDraft("");
+      dispatchVideo({ type: "reset" });
+    }
+  }, [open, initialUrl]);
+
+  // The page: its formats, or a failure in a person's words.
+  useEffect(() => {
+    if (s.step !== "detecting" || !s.url) return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      api
+        .probeVideo(s.url)
+        .then((probe) => {
+          if (!alive) return;
+          if (probe.kind === "playlist") {
+            dispatchVideo({ type: "failed", raw: "Unsupported URL: playlist", offline: !navigator.onLine });
+            return;
+          }
+          dispatchVideo({ type: "detected", info: probe });
+        })
+        .catch((e) => {
+          if (alive) dispatchVideo({ type: "failed", raw: String(e), offline: !navigator.onLine });
+        });
+    }, 350);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [s.step, s.url]);
+
+  // The downloads' life, read from the shared store (the home screen's own source of truth).
+  useEffect(() => {
+    if (s.itemIds.length === 0 || s.step === "done" || s.step === "error") return;
+    const list = s.itemIds.map((id) => items[id]).filter((i): i is DownloadItem => !!i);
+    if (list.length === 0) return;
+    const failed = list.find((i) => i.status === "failed");
+    if (failed) {
+      dispatchVideo({ type: "item", itemId: failed.id, status: "error", message: failed.error ?? "" });
+      return;
+    }
+    if (list.every((i) => i.status === "completed")) {
+      const last = list[list.length - 1];
+      dispatchVideo({ type: "item", itemId: last.id, status: "completed", path: itemPath(last), fileName: last.fileName });
+      return;
+    }
+    if (list.some((i) => i.status === "processing")) {
+      dispatchVideo({ type: "phase", step: "merging" });
+      return;
+    }
+    if (list.every((i) => i.status === "paused")) {
+      dispatchVideo({ type: "item", itemId: list[0].id, status: "paused" });
+      return;
+    }
+    const live = list.map((i) => progress[i.id]).filter((p): p is NonNullable<typeof p> => !!p);
+    const received = list.reduce((n, i) => n + (i.downloaded || 0), 0);
+    const sizes = list.map((i) => i.size || 0);
+    const total = sizes.every((x) => x > 0) ? sizes.reduce((n, x) => n + x, 0) : 0;
+    dispatchVideo({
+      type: "progress",
+      itemId: list[0].id,
+      received,
+      total,
+      speed: live.reduce((n, p) => n + (p.speed || 0), 0),
+      eta: live.reduce((n, p) => n + (p.etaSecs || 0), 0),
+    });
+  }, [s.itemIds, items, progress, s.step]);
+
+  const detect = () => {
+    const url = draft.trim();
+    if (!url) return;
+    haptic("light");
+    if (!/^https?:\/\/\S+$/i.test(url)) {
+      // Not a link at all: said at once, before any network.
+      dispatchVideo({ type: "detect", url });
+      dispatchVideo({ type: "failed", raw: "is not a valid url", offline: false });
+      return;
+    }
+    dispatchVideo({ type: "detect", url });
+  };
+
+  const start = async () => {
+    if (!s.choice || !s.url) return;
+    haptic("light");
+    dispatchVideo({ type: "start" });
+    try {
+      const count = await api.confirmVideo({
+        captureId: "",
+        pageUrl: s.url,
+        choice: s.choice,
+        options: {},
+        entries: [],
+        mode: { type: "now" },
+      });
+      // The core answers with how many downloads it started; the store already has them
+      // (the core's itemsAdded event), filed by the job once the page's choice is known.
+      const all = useApp.getState().items;
+      const mine = Object.values(all)
+        .filter((i) => i.kind === "video" && (i.media?.pageUrl === s.url || i.url === s.url))
+        .sort((a, b) => (a.addedAt ?? 0) - (b.addedAt ?? 0))
+        .slice(-Math.max(1, count))
+        .map((i) => i.id);
+      dispatchVideo({ type: "started", itemId: mine[0] ?? String(count), itemIdList: mine.length ? mine : [String(count)] });
+    } catch (e) {
+      dispatchVideo({ type: "failed", raw: String(e), offline: !navigator.onLine });
+    }
+  };
+
+  const act = {
+    start: () => void start(),
+    pause: () => void api.pauseItems(s.itemIds).catch(() => undefined),
+    resume: () => void api.startItems(s.itemIds).catch(() => undefined),
+    remove: () =>
+      void api.pauseItems(s.itemIds).catch(() => undefined).then(() =>
+        api.deleteItems(s.itemIds, false, false).catch(() => undefined),
+      ),
+  };
+
+  const close = () => {
+    // A download in flight goes on; the home screen shows it. Everything else is dropped.
+    if (s.step !== "downloading" && s.step !== "paused" && s.step !== "merging" && s.step !== "starting") {
+      dispatchVideo({ type: "cancel" });
+    }
+    onClose();
+  };
+
+  return (
+    <BottomSheet
+      open={open}
+      title={videoTitle(s.step)}
+      onClose={close}
+      footer={<Actions s={s} act={act} onRetry={() => s.url && dispatchVideo({ type: "detect", url: s.url })} onDetect={detect} draft={draft} />}
+    >
+      {s.step === "idle" ? <UrlForm draft={draft} setDraft={setDraft} onGo={detect} inputRef={inputRef} /> : null}
+      {s.step === "detecting" ? <Detecting url={s.url} /> : null}
+      {s.step === "ready" && s.info ? <PickQuality info={s.info} choice={s.choice} /> : null}
+      {s.step === "starting" || s.step === "downloading" || s.step === "paused" || s.step === "merging" ? <Running s={s} /> : null}
+      {s.step === "done" ? <Done s={s} onOpen={() => void openDone(s)} /> : null}
+      {s.step === "error" ? <Failed s={s} /> : null}
+    </BottomSheet>
+  );
+}
+
+function itemPath(i: DownloadItem): string {
+  const dir = i.saveDir?.replace(/[\\/]+$/, "");
+  return dir ? `${dir}/${i.fileName}` : i.fileName;
+}
+
+async function openDone(s: State) {
+  const item = useApp.getState().items[s.itemIds[0] ?? ""];
+  if (item) await openDownloadedFile(item);
+}
+
+function Actions({
+  s,
+  act,
+  onRetry,
+  onDetect,
+  draft,
+}: {
+  s: State;
+  act: { start: () => void; pause: () => void; resume: () => void; remove: () => void };
+  onRetry: () => void;
+  onDetect: () => void;
+  draft: string;
+}) {
+  switch (s.step) {
+    case "idle":
+      return (
+        <div className="upd-actions">
+          <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={onDetect} disabled={!draft.trim()}>
+            <Icon name="video" size={18} />
+            {t("Continue")}
+          </button>
+        </div>
+      );
+    case "detecting":
+      return (
+        <div className="upd-actions">
+          <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={act.remove}>
+            {t("Cancel")}
+          </button>
+        </div>
+      );
+    case "ready":
+      return (
+        <div className="upd-actions">
+          <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={act.start} disabled={!s.choice}>
+            <Icon name="download" size={18} />
+            {t("Download")}
+          </button>
+          <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={act.remove}>
+            {t("Cancel")}
+          </button>
+        </div>
+      );
+    case "starting":
+      return (
+        <div className="upd-actions">
+          <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={act.remove}>
+            {t("Cancel")}
+          </button>
+        </div>
+      );
+    case "downloading":
+    case "merging":
+      return (
+        <div className="upd-actions">
+          <button type="button" className="m-btn m-btn--tonal m-btn--full" onClick={act.pause} disabled={s.step === "merging"}>
+            {t("Pause")}
+          </button>
+          <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={act.remove}>
+            {t("Cancel")}
+          </button>
+        </div>
+      );
+    case "paused":
+      return (
+        <div className="upd-actions">
+          <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={act.resume}>
+            {t("Resume")}
+          </button>
+          <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={act.remove}>
+            {t("Cancel")}
+          </button>
+        </div>
+      );
+    case "error":
+      return (
+        <div className="upd-actions">
+          <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={onRetry}>
+            <Icon name="retry" size={18} />
+            {t("Retry")}
+          </button>
+          <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={() => dispatchVideo({ type: "cancel" })}>
+            {t("New link")}
+          </button>
+        </div>
+      );
+    default:
+      return null;
+  }
+}
+
+function UrlForm({ draft, setDraft, onGo, inputRef }: { draft: string; setDraft: (v: string) => void; onGo: () => void; inputRef: React.RefObject<HTMLInputElement | null> }) {
+  return (
+    <div className="vid-form">
+      <label className="m-field" htmlFor="vid-url">
+        <span className="m-field__label">{t("Video link")}</span>
+        <div className="m-input-row">
+          <input
+            id="vid-url"
+            ref={inputRef}
+            className="m-input"
+            type="url"
+            inputMode="url"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder={t("Paste a YouTube, Instagram or other video link")}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                onGo();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="m-icon-btn m-icon-btn--ghost"
+            aria-label={t("Paste")}
+            onClick={() => void (async () => {
+              const text = await readClipboardText().catch(() => "");
+              const m = /https?:\/\/[^\s<>"']+/i.exec(text ?? "");
+              if (m) {
+                setDraft(m[0]);
+                haptic("light");
+              }
+            })()}
+          >
+            <Icon name="clipboard" size={20} />
+          </button>
+        </div>
+      </label>
+      <p className="m-row__desc">{t("Some posts need you to be signed in. Rism asks for your cookies only when a site does, and keeps them on this device.")}</p>
+    </div>
+  );
+}
+
+/** Where the file will go, said on the sheet before the download starts. */
+function CategoryTag({ category }: { category: "video" | "music" | null }) {
+  if (!category) return null;
+  return (
+    <span className="vid-cat" data-category={category}>
+      <Icon name={category === "music" ? "music" : "video"} size={14} aria-hidden="true" />
+      <span>{category === "music" ? t("Goes to Music") : t("Goes to Video")}</span>
+    </span>
+  );
+}
+
+/** The thumbnail on a fixed-size box, so nothing moves while it loads. */
+function Thumb({ src, duration }: { src?: string | null; duration?: number | null }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="vid-thumb">
+      {src && !failed ? (
+        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+      ) : (
+        <span className="vid-thumb__ph" aria-hidden="true">
+          <Icon name="video" size={26} />
+        </span>
+      )}
+      {duration ? <span className="vid-thumb__dur m-tnum">{formatClock(duration)}</span> : null}
+    </div>
+  );
+}
+
+function Detecting({ url }: { url: string }) {
+  return (
+    <div className="vid-detect" role="status" aria-live="polite">
+      <div className="vid-card" aria-hidden="true">
+        <span className="vid-thumb m-skeleton" />
+        <div className="vid-card__body">
+          <span className="m-skeleton vid-skel vid-skel--l1" />
+          <span className="m-skeleton vid-skel vid-skel--l2" />
+        </div>
+      </div>
+      <p className="vid-detect__text">{t("Reading the page…")}</p>
+      <p className="m-row__desc vid-detect__url">{url}</p>
+    </div>
+  );
+}
+
+function PickQuality({ info, choice }: { info: VideoInfo; choice: VideoChoice | null }) {
+  const rows = qualityRows(info, true);
+  const usable = rows.filter((r) => !r.note);
+  return (
+    <div className="vid-pick">
+      <div className="vid-card">
+        <Thumb src={info.thumbnail} duration={info.duration} />
+        <div className="vid-card__body">
+          <h3 className="vid-card__title">{info.title}</h3>
+          <p className="vid-card__meta">{[info.uploader, info.duration ? formatClock(info.duration) : null].filter(Boolean).join(" · ")}</p>
+          <CategoryTag category={choice ? (choice.kind === "audio" ? "music" : "video") : null} />
+        </div>
+      </div>
+      {usable.length === 0 ? (
+        <p className="upd-note" role="note">
+          <Icon name="info" size={16} aria-hidden="true" />
+          <span>{t("This video's qualities all need merging or converting, which this build can't do. Try another quality on another device, or sound only.")}</span>
+        </p>
+      ) : null}
+      <div className="vid-rows" role="radiogroup" aria-label={t("Quality")}>
+        {rows.map((r) => {
+          const selected = choice?.id === r.choice.id;
+          return (
+            <button
+              key={r.choice.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              className={`vid-row${selected ? " is-selected" : ""}${r.note ? " is-disabled" : ""}`}
+              disabled={!!r.note}
+              onClick={() => {
+                haptic("light");
+                dispatchVideo({ type: "pick", choice: r.choice });
+              }}
+            >
+              <span className="vid-row__radio" aria-hidden="true" />
+              <span className="vid-row__body">
+                <span className="vid-row__label">
+                  <Icon name={r.kind === "audio" ? "music" : "video"} size={16} aria-hidden="true" />
+                  {r.label}
+                </span>
+                {r.note ? <span className="vid-row__note">{r.note}</span> : null}
+              </span>
+              {r.size ? <span className="vid-row__size m-tnum">{r.size}</span> : null}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Running({ s }: { s: State }) {
+  const pct = s.progress == null ? "" : `${Math.round(s.progress * 100)} %`;
+  return (
+    <div className="vid-run" role="status" aria-live="off">
+      <div className="vid-card">
+        <Thumb src={s.info?.thumbnail} duration={s.info?.duration} />
+        <div className="vid-card__body">
+          <h3 className="vid-card__title">{s.info?.title}</h3>
+          <CategoryTag category={s.category} />
+        </div>
+      </div>
+      <MobileProgressBar fraction={s.progress} state={s.step === "paused" ? "paused" : "active"} label={t("Video download")} />
+      <div className="vid-run__stats m-tnum">
+        <span>{pct}</span>
+        <span>
+          {s.speed > 0
+            ? `${formatSpeed(s.speed)}${s.eta > 0 ? ` · ${formatClock(s.eta)} ${t("left")}` : ""}`
+            : s.step === "merging"
+              ? t("Finishing up")
+              : ""}
+        </span>
+        <span>{s.total ? `${formatBytes(s.received)} / ${formatBytes(s.total)}` : s.received ? formatBytes(s.received) : ""}</span>
+      </div>
+    </div>
+  );
+}
+
+function Done({ s, onOpen }: { s: State; onOpen: () => void }) {
+  return (
+    <div className="upd-status" role="status">
+      <CompletionCheck size={44} />
+      <p className="upd-status__title">{t("Saved")}</p>
+      <p className="m-row__desc">{s.doneName}</p>
+      <CategoryTag category={s.category} />
+      <div className="upd-actions">
+        <button type="button" className="m-btn m-btn--tonal m-btn--full" onClick={onOpen}>
+          <Icon name="open-file" size={18} />
+          {t("Open")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Failed({ s }: { s: State }) {
+  const [showDetail, setShowDetail] = useState(false);
+  const err = s.error;
+  if (!err) return null;
+  let extra: ReactNode = null;
+  if (err.kind === "needs_cookies") {
+    extra = <p className="m-row__desc">{t("Sign in to that site in a browser, export its cookies, and add them to Rism in Settings. Rism keeps them only on this device.")}</p>;
+  } else if (err.kind === "engine") {
+    extra = <p className="m-row__desc">{t("Settings has the video engine's version and an update button.")}</p>;
+  }
+  return (
+    <div className="upd-error" role="alert">
+      <Icon name="warning" size={20} />
+      <div className="upd-error__body">
+        <p>{err.message}</p>
+        {extra}
+        <button type="button" className="upd-notes__more" aria-expanded={showDetail} onClick={() => setShowDetail((v) => !v)}>
+          {showDetail ? t("Hide details") : t("Details")}
+        </button>
+        {showDetail ? <pre className="vid-detail m-selectable">{err.detail}</pre> : null}
+      </div>
+    </div>
+  );
+}

@@ -2402,3 +2402,185 @@ button {
 .upd-banner .m-btn--sm {
   min-height: 44px;
 }
+
+/* ---- video flow (yt-dlp inside the app) ---------------------------------------------------- */
+/* Paste a link → the page is read → pick a quality → it downloads into its category.
+   Chrome stays quiet; the one thing that carries the colour is the selected quality. */
+
+.vid-form { display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 6px; }
+
+/* The media card: a fixed-size thumbnail, then the title and where the file will go. */
+.vid-card {
+  display: grid;
+  grid-template-columns: 132px 1fr;
+  gap: 14px;
+  align-items: start;
+}
+.vid-thumb {
+  position: relative;
+  width: 132px;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--m-surface-2);
+  display: grid;
+  place-items: center;
+  color: var(--m-text-3);
+}
+.vid-thumb > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vid-thumb__dur {
+  position: absolute;
+  bottom: 4px;
+  inset-inline-end: 4px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgb(0 0 0 / 0.72);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  unicode-bidi: isolate;
+  direction: ltr;
+}
+.vid-card__body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.vid-card__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.005em;
+  color: var(--m-text);
+  /* Two lines at most; the rest is cut with an ellipsis, never pushing the sheet. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.vid-card__meta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--m-text-3);
+  unicode-bidi: plaintext;
+}
+
+/* Where the file will go, said before the download starts. */
+.vid-cat {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 650;
+  background: var(--m-accent-soft);
+  color: var(--m-accent);
+  unicode-bidi: plaintext;
+}
+.vid-cat > svg { flex-shrink: 0; }
+
+/* Reading the page: a skeleton in the card's exact shape, so nothing jumps when it is read. */
+.vid-detect { display: flex; flex-direction: column; gap: 14px; padding: 4px 2px 6px; }
+.vid-detect__text { margin: 0; text-align: center; font-size: 15px; font-weight: 600; color: var(--m-text); }
+.vid-detect .vid-thumb.m-skeleton { aspect-ratio: 16 / 9; border-radius: 12px; }
+.vid-detect .vid-card__body { gap: 10px; padding-top: 4px; }
+.vid-detect__url {
+  margin: 0;
+  text-align: center;
+  word-break: break-all;
+  unicode-bidi: plaintext;
+}
+.vid-skel { display: block; height: 14px; border-radius: 7px; }
+.vid-skel--l1 { width: 92%; margin-top: 2px; }
+.vid-skel--l2 { width: 58%; }
+
+/* The quality menu: one row per quality, resolution and size; unusable ones say why. */
+.vid-pick { display: flex; flex-direction: column; gap: 14px; padding: 4px 2px 6px; }
+.vid-rows {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: var(--m-surface-2);
+  overflow: hidden;
+}
+.vid-row {
+  display: grid;
+  /* The radio, the size and the label share the first line; a note hangs under the label. */
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--m-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background var(--dur-fast, 140ms) var(--m-ease);
+}
+.vid-row + .vid-row { box-shadow: inset 0 1px 0 var(--m-line); }
+.vid-row:active { background: rgb(var(--m-accent-rgb) / 0.08); }
+.vid-row:focus-visible { outline: 2px solid var(--m-accent); outline-offset: -2px; }
+.vid-row__radio {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 2px solid var(--m-line-strong);
+  transition: border-color var(--dur-fast, 140ms) var(--m-ease), box-shadow var(--dur-fast, 140ms) var(--m-ease);
+}
+.vid-row.is-selected .vid-row__radio {
+  border-color: var(--m-accent);
+  box-shadow: inset 0 0 0 5px var(--m-accent);
+}
+.vid-row__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vid-row__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  unicode-bidi: plaintext;
+}
+.vid-row__label > svg { flex-shrink: 0; color: var(--m-text-2); }
+.vid-row.is-selected .vid-row__label > svg { color: var(--m-accent); }
+.vid-row__note { font-size: 12.5px; color: var(--m-text-3); }
+.vid-row__size { font-size: 13px; line-height: 20px; color: var(--m-text-2); unicode-bidi: isolate; direction: ltr; }
+.vid-row.is-disabled { cursor: default; }
+.vid-row.is-disabled .vid-row__label { color: var(--m-text-2); }
+
+/* Downloading: the card, the bar, the figures. */
+.vid-run { display: flex; flex-direction: column; gap: 14px; padding: 4px 2px 6px; }
+.vid-run__stats {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--m-text-2);
+  unicode-bidi: plaintext;
+}
+.vid-run__stats > span { unicode-bidi: isolate; direction: ltr; }
+
+/* The error's explanation and the "Details" toggle: a breath between them. */
+.upd-error__body > p + p { margin-top: 8px; }
+.upd-error__body > .upd-notes__more { margin: 6px 0 0; }
+.upd-error__body > p + p.m-row__desc { padding-top: 8px; box-shadow: inset 0 1px 0 var(--m-line); }
+
+/* The engine's own words, only for whoever asks. */
+.vid-detail {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  max-height: 180px;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--m-surface-3);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--m-text-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+  unicode-bidi: plaintext;
+  direction: ltr;
+  text-align: start;
+}

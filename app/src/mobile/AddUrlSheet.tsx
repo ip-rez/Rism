@@ -136,6 +136,14 @@ export function AddUrlSheet({
         void api.cancelCapture(info.id).catch(() => undefined);
         return null;
       }
+      // A video page (YouTube, Instagram, …): the core emits `videoRequested` and the video
+      // sheet takes over (quality, then its category). Nothing to keep or confirm here.
+      if (info.kind === "video") {
+        setCapture(null);
+        captureIdRef.current = null;
+        probedUrlRef.current = "";
+        return null;
+      }
       // A magnet/.torrent link: the core emits `openTorrent` and the torrent sheet takes over.
       // Nothing is stored for it on the core, so there is no capture to keep or confirm here.
       if (info.kind === "torrent") {
@@ -500,7 +508,7 @@ export function AddUrlSheet({
       ) : null}
 
       {/* A torrent is handled by the torrent sheet (the core's openTorrent event), not here. */}
-      {capture && capture.kind !== "torrent" ? (
+      {capture && capture.kind !== "torrent" && capture.kind !== "video" ? (
         <>
           <div className="m-field">
             <label className="m-label" htmlFor="m-add-filename-input">
