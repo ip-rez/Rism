@@ -23,6 +23,7 @@ pub mod plan;
 pub mod probe;
 mod process;
 pub mod progress;
+pub mod resolver;
 pub mod section;
 mod site;
 pub mod sponsorblock;
@@ -798,16 +799,20 @@ impl VideoService {
         progress: Option<UnboundedSender<YtProgress>>,
         cancel: CancellationToken,
     ) -> Result<PathBuf> {
-        // Android ships no ffmpeg: a single finished track (muxed video or unconverted audio)
-        // is simply moved into place; anything that needs remuxing is refused honestly.
+        // Android ships no ffmpeg: the finishing work is done with what the engine itself
+        // provides. A single finished track (a muxed video, an unconverted audio track) is
+        // moved into place; separate video + audio tracks are put together by the in-engine
+        // MP4 muxer (the same one the HLS path uses); anything else (a re-encode) is refused
+        // with the reason and the alternatives, in the picker's own words, BEFORE the
+        // download asks for it (the picker marks such rows with `needs_encode`).
         if self.is_embedded() {
-            if !embedded::can_finish_without_ffmpeg(job) {
-                return Err(VideoError::Other(
-                    "This quality has separate video and audio tracks. Pick a combined quality or Audio only."
-                        .into(),
-                ));
+            if embedded::can_finish_without_ffmpeg(job) {
+                return embedded::finish_without_ffmpeg(job);
             }
-            return embedded::finish_without_ffmpeg(job);
+            if let Some(out) = embedded::merge_with_engine_muxer(job)? {
+                return Ok(out);
+            }
+            return Err(embedded::unfinishable_error(job));
         }
         let ffmpeg = self.require(Tool::Ffmpeg)?;
         let client = tools::http_client(&self.options(), true)?;

@@ -82,11 +82,13 @@ fn install_inner(app: &AppHandle, core: &Core) -> bool {
             js_runtime,
             python_home: data_dir.join("usr"),
             tmp_dir,
-            // Where an update downloaded from inside the app is written (writable, and it
-            // takes precedence over the copy bundled in the APK).
-            updated_ytdlp: Some(data_dir.join("yt-dlp")),
-            // A cookies.txt the user pasted in Settings, if they have one already.
-            cookies_file: Some(data_dir.join("cookies/cookies.txt")).filter(|p| p.is_file()),
+            // Where an update downloaded from inside the app WOULD be written; the app no
+            // longer updates the engine from inside itself (0.4: updates ship with the app
+            // and the server), so this stays None and the bundled copy is always the one.
+            updated_ytdlp: None,
+            // No user cookies: the resolver server carries the site's own cookies; the app
+            // never asks for any and never stores any.
+            cookies_file: None,
         };
         tracing::info!(
             "yt-dlp runtime ready: runner={} js_runtime={:?}",

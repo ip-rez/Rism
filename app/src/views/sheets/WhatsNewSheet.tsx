@@ -20,6 +20,12 @@ type Change = { since: string; icon: IconName; title: string; body: string; cred
  */
 const CHANGES: Change[] = [
   {
+    since: "0.4.0-beta.1",
+    icon: "video",
+    title: tk("YouTube and Instagram without signing in"),
+    body: tk("Paste the link and it downloads: Rism's own resolver reads pages a phone can't, the video and its sound come as one finished file in Video, and sound only lands in Music. Nothing to enter, nothing to set up."),
+  },
+  {
     since: "0.1.0-beta.1",
     icon: "download",
     title: tk("The first Rism beta"),

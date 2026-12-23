@@ -340,7 +340,7 @@ function UrlForm({ draft, setDraft, onGo, inputRef }: { draft: string; setDraft:
           </button>
         </div>
       </label>
-      <p className="m-row__desc">{t("Some posts need you to be signed in. Rism asks for your cookies only when a site does, and keeps them on this device.")}</p>
+      <p className="m-row__desc">{t("No account, no settings: paste the link, pick a quality, and Rism does the rest — even when a site asks for a sign-in, Rism's own resolver reads it.")}</p>
     </div>
   );
 }
@@ -405,7 +405,7 @@ function PickQuality({ info, choice }: { info: VideoInfo; choice: VideoChoice | 
       {usable.length === 0 ? (
         <p className="upd-note" role="note">
           <Icon name="info" size={16} aria-hidden="true" />
-          <span>{t("This video's qualities all need merging or converting, which this build can't do. Try another quality on another device, or sound only.")}</span>
+          <span>{t("None of this page's qualities can be finished by this build. Sound only usually works; the site itself may offer nothing downloadable.")}</span>
         </p>
       ) : null}
       <div className="vid-rows" role="radiogroup" aria-label={t("Quality")}>
@@ -491,7 +491,7 @@ function Failed({ s }: { s: State }) {
   if (!err) return null;
   let extra: ReactNode = null;
   if (err.kind === "needs_cookies") {
-    extra = <p className="m-row__desc">{t("Sign in to that site in a browser, export its cookies, and add them to Rism in Settings. Rism keeps them only on this device.")}</p>;
+    extra = <p className="m-row__desc">{t("Rism tries again through its own resolver on the next attempt, which usually reads pages like this. If it keeps failing, try another network.")}</p>;
   } else if (err.kind === "engine") {
     extra = <p className="m-row__desc">{t("Settings has the video engine's version and an update button.")}</p>;
   }

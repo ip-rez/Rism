@@ -1065,16 +1065,33 @@ impl VideoJob {
         }
 
         self.set(|s| s.detail = Some("Resolving formats".into()));
-        let probe = tokio::select! {
-            r = video.probe(&page_url, &ctx) => r.map_err(|e| anyhow!("{e}"))?,
+        let probed = tokio::select! {
+            r = video.probe(&page_url, &ctx) => r,
             _ = self.cancel.cancelled() => return Err(anyhow!("stopped")),
         };
-        let mut info = match probe {
-            Probe::Video(info) => info,
-            Probe::Playlist(_) => {
+        // The page the device itself could not read: the resolver answers (0.4). Only the
+        // sites the resolver serves are ever sent (its own allowlist gates again), and only
+        // after the local attempt failed — the user sees the qualities exactly as before,
+        // no account, no cookie entry. A resolver failure keeps the LOCAL error: the
+        // resolver never turns "this needs sign-in" into a dead end.
+        let mut info = match probed {
+            Ok(Probe::Video(info)) => info,
+            Ok(Probe::Playlist(_)) => {
                 return Err(anyhow!(
                     "This address is a playlist; pick its videos in the video dialog"
                 ));
+            }
+            Err(local_err) => {
+                let resolver_note = |d: &str| {
+                    self.set(|s| {
+                        s.status = Status::Processing;
+                        s.detail = Some(d.to_string());
+                    });
+                };
+                match resolve_via_server(core, &page_url, &resolver_note).await {
+                    Some(info) => info,
+                    None => return Err(anyhow!("{local_err}")),
+                }
             }
         };
         // The formats for the container asked for (the dialog's, else Settings › Video): the
@@ -2163,6 +2180,64 @@ fn recent_probe(core: &Core, page_url: &str) -> Option<serde_json::Value> {
         .get(page_url)
         .filter(|(at, _)| at.elapsed() < PROBE_REUSE)
         .map(|(_, p)| p.clone())
+}
+
+/// Asks the resolver server for a page the device could not read itself (0.4). Only the
+/// allowed sites are ever sent; one flight per page (the probe locks) and the probe cache
+/// mean a retry does not hit the server again for the same link. `None` = the resolver has
+/// nothing for this link (refused, failed, or the link is not one it serves) — the caller
+/// keeps its own error.
+async fn resolve_via_server(
+    core: &Core,
+    page_url: &str,
+    note: &dyn Fn(&str),
+) -> Option<Box<rism_video::VideoInfo>> {
+    if let Some(p) = recent_probe(core, page_url) {
+        // A probe remembered (from here or the device) within its TTL answers.
+        if let Ok(rism_video::Probe::Video(info)) =
+            serde_json::from_value::<rism_video::Probe>(p.clone())
+        {
+            return Some(info);
+        }
+    }
+    let site = rism_video::resolver::site_of(page_url)?;
+    if !rism_video::resolver::ALLOWED_SITES.contains(&site) {
+        return None;
+    }
+    // One flight per page: a second item with the same link waits for the first's answer.
+    let lock = core
+        .0
+        .probe_locks
+        .lock()
+        .entry(format!("resolve:{page_url}"))
+        .or_default()
+        .clone();
+    let _flight = lock.lock().await;
+    if let Some(p) = recent_probe(core, page_url) {
+        // The flight that just finished cached its answer.
+        if let Ok(rism_video::Probe::Video(info)) =
+            serde_json::from_value::<rism_video::Probe>(p.clone())
+        {
+            return Some(info);
+        }
+    }
+    let client = rism_video::resolver::resolver_client().ok()?;
+    let base = rism_video::resolver::resolver_base().ok()?;
+    note("Asking the Rism resolver to read this page");
+    let answer = tokio::select! {
+        r = rism_video::resolver::resolve(&client, &base, page_url) => r,
+        _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => return None,
+    };
+    let Ok(answer) = answer else {
+        tracing::info!("resolver: no answer for {site}; keeping the device's own error");
+        return None;
+    };
+    let info = rism_video::resolver::answer_to_video_info(&answer, page_url, &base);
+    let probe = serde_json::to_value(rism_video::Probe::Video(Box::new(info.clone()))).ok()?;
+    // The resolver's answer is cached like a probe: a retry within the TTL does not ask
+    // the server again (its CDN links outlive this cache; the stream tokens do too).
+    remember_probe(&mut core.0.state.lock().video_probes, page_url, probe);
+    Some(Box::new(info))
 }
 
 /// Probe a video page for the quality picker: a recent result is reused and a probe of the

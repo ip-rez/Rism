@@ -4,7 +4,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../design/icons";
 import { patchSettings, patchSettingsDebounced } from "../lib/actions";
-import { api, inTauri, type AndroidPermissionStates } from "../lib/api";
+import { api, type AndroidPermissionStates } from "../lib/api";
 import { formatBytes, parseRate } from "../lib/format";
 import { LANGUAGES, t } from "../lib/i18n";
 import { themeLabel } from "../lib/theme";
@@ -263,57 +263,6 @@ export function SettingsPage({ onRefresh }: { onRefresh: () => Promise<void> }) 
   const [editingSpeed, setEditingSpeed] = useState(false);
   const [perms, setPerms] = useState<AndroidPermissionStates | null>(null);
   const [themeTick, setThemeTick] = useState(0);
-  // The user's cookies.txt (Android): pasted once, stored privately, used by yt-dlp.
-  const [cookiesText, setCookiesText] = useState("");
-  const [cookiesState, setCookiesState] = useState<boolean | null>(null);
-  const [cookiesNote, setCookiesNote] = useState<string | null>(null);
-  const refreshCookies = useCallback(() => {
-    if (!inTauri) return;
-    void api.videoCookiesState().then(setCookiesState).catch(() => setCookiesState(null));
-  }, []);
-  useEffect(refreshCookies, [refreshCookies]);
-  const saveCookies = async () => {
-    setEngineBusy(true);
-    try {
-      const ok = await api.setVideoCookies(cookiesText);
-      setCookiesState(ok);
-      setCookiesText("");
-      setCookiesNote(ok ? t("Cookies saved. They are used only on this device.") : t("Cookies cleared."));
-      setEngineNote(null);
-      void api.videoEngineInfo().then(setEngine).catch(() => undefined);
-      haptic("success");
-    } catch (e) {
-      setCookiesNote(String(e).replace(/^Error:\s*/, ""));
-      haptic("error");
-    } finally {
-      setEngineBusy(false);
-    }
-  };
-  // The bundled video engine (Android): its version, with an update button.
-  const [engine, setEngine] = useState<{ embedded: boolean; ytdlpVersion?: string | null; ytdlpSource?: string } | null>(null);
-  const [engineBusy, setEngineBusy] = useState(false);
-  const [engineNote, setEngineNote] = useState<string | null>(null);
-  useEffect(() => {
-    if (!inTauri) return;
-    void api.videoEngineInfo().then(setEngine).catch(() => setEngine(null));
-  }, []);
-  const updateEngine = async () => {
-    setEngineBusy(true);
-    setEngineNote(null);
-    try {
-      // The core serializes UpdateOutcome as { status: "updated"|"upToDate"|"notManaged", … }.
-      const out = (await api.updateEmbeddedYtdlp()) as { status?: string; to?: string | null; version?: string | null };
-      const info = await api.videoEngineInfo();
-      setEngine(info);
-      if (out?.status === "updated" && out.to) setEngineNote(t("Updated to {version}", { version: out.to }));
-      else setEngineNote(t("Already the newest version"));
-    } catch (e) {
-      setEngineNote(t("The update didn't work. Try again; downloads keep working."));
-    } finally {
-      setEngineBusy(false);
-    }
-  };
-
   useEffect(() => {
     let alive = true;
     const loadInfo = () => {
@@ -710,73 +659,6 @@ export function SettingsPage({ onRefresh }: { onRefresh: () => Promise<void> }) 
         </SectionCard>
 
         {/* Statistics & About */}
-        <SectionCard title={t("Video engine")}>
-          <div className="m-row">
-            <span className="m-row__icon" aria-hidden="true">
-              <Icon name="video" size={19} />
-            </span>
-            <span className="m-row__body">
-              <span className="m-row__title">{t("yt-dlp")}</span>
-              <span className="m-row__desc m-tnum">
-                {engine?.ytdlpVersion
-                  ? t("Version {version}", { version: engine.ytdlpVersion })
-                  : engine?.embedded
-                    ? t("Reading the version…")
-                    : t("Not available on this device")}
-              </span>
-              {engineNote ? (
-                <span className="m-row__desc" role="status">
-                  {engineNote}
-                </span>
-              ) : null}
-            </span>
-            <button
-              type="button"
-              className="m-btn m-btn--sm m-btn--tonal"
-              disabled={engineBusy || !engine?.embedded}
-              onClick={() => void updateEngine()}
-            >
-              {engineBusy ? t("Updating…") : t("Update now")}
-            </button>
-          </div>
-          <div className="m-row">
-            <span className="m-row__icon" aria-hidden="true">
-              <Icon name="key" size={19} />
-            </span>
-            <span className="m-row__body">
-              <span className="m-row__title">{t("Cookies")}</span>
-              <span className="m-row__desc">
-                {cookiesState
-                  ? t("A cookies file is set. It is used for the sites that ask you to sign in.")
-                  : t("Paste a cookies.txt exported from your browser, for the sites that ask you to sign in.")}
-              </span>
-              {cookiesNote ? (
-                <span className="m-row__desc" role="status">
-                  {cookiesNote}
-                </span>
-              ) : null}
-            </span>
-          </div>
-          <textarea
-            className="m-input vid-cookies"
-            rows={4}
-            spellCheck={false}
-            autoCapitalize="none"
-            autoCorrect="off"
-            placeholder={"# Netscape HTTP Cookie File"}
-            aria-label={t("Cookies file contents")}
-            value={cookiesText}
-            onChange={(e) => setCookiesText(e.target.value)}
-          />
-          <button
-            type="button"
-            className="m-btn m-btn--sm m-btn--tonal"
-            disabled={engineBusy || !cookiesText.trim()}
-            onClick={() => void saveCookies()}
-          >
-            {t("Save cookies")}
-          </button>
-        </SectionCard>
         <SectionCard title={t("Statistics")}>
           <SettingRow
             icon="stats"
