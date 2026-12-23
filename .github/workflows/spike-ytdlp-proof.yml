@@ -37,11 +37,27 @@ jobs:
           set -euo pipefail
           spike/pack.sh x86_64 spike/out
           ls -la spike/out/jniLibs/x86_64
-          unzip -l spike/out/jniLibs/x86_64/librism_python.zip.so | tail -n 3
+          # The three executables and the data archive: all four are jniLibs files. AGP extracts
+          # them to nativeLibraryDir (useLegacyPackaging + extractNativeLibs), which is the only
+          # place Android 10+ lets an app exec() from.
           mkdir -p spike/app/src/main/jniLibs/x86_64
-          cp spike/out/jniLibs/x86_64/librism_python.zip.so spike/app/src/main/jniLibs/x86_64/
-          # useLegacyPackaging=true in Gradle keeps jniLibs stored (uncompressed) in the APK,
-          # so the installer extracts this archive as a plain file into nativeLibraryDir.
+          cp spike/out/jniLibs/x86_64/librism_*.so spike/app/src/main/jniLibs/x86_64/
+          ls -la spike/app/src/main/jniLibs/x86_64
+          python3 - <<'PY'
+          import struct
+          for f in ("librism_python.so","librism_qjs.so"):
+              b=open("spike/app/src/main/jniLibs/x86_64/"+f,"rb").read(64)
+              assert b[:4]==b"\x7fELF", f+" is not an ELF"
+              e_entry=struct.unpack("<Q",b[24:32])[0]
+              print(f, "e_entry=",hex(e_entry), "(0 would mean: no main, cannot be exec'd)")
+              assert e_entry!=0, f+" has no entry point"
+          # yt-dlp's zipimport: a python script whose first line is a shebang and which contains
+          # a ZIP (CPython finds it from argv[1] and runs __main__).
+          y=open("spike/app/src/main/jniLibs/x86_64/librism_ytdlp.so","rb").read()
+          assert y.startswith(b"#!/usr/bin/env python"), "yt-dlp zipimport lost its shebang"
+          assert b"PK\x03\x04" in y[:4096] or y.find(b"PK\x03\x04")>0, "yt-dlp zipimport has no ZIP"
+          print("librism_ytdlp.so: shebang + zip, bytes:", len(y))
+          PY
 
       - name: Build the spike APK
         working-directory: spike
@@ -81,7 +97,8 @@ jobs:
           set -uo pipefail
           test -s spike/proof/proof.log || { echo "FAIL: the app never wrote proof.log"; exit 1; }
           L=spike/proof/proof.log
-          grep -q "^python exit=0" $L || { echo "FAIL: python did not start"; exit 1; }
+          # The app tries strategies A..D for the interpreter; any one of them starting is enough.
+          grep -qE "^(A|B|C|D) exit=0" $L || { echo "FAIL: python did not start (see the strategy lines)"; exit 1; }
           grep -q "^yt-dlp version exit=0" $L || { echo "FAIL: yt-dlp did not start"; exit 1; }
           grep -q "^youtube -F exit=0" $L || { echo "FAIL: YouTube formats did not resolve (JS runtime / challenge)"; exit 1; }
           YT=$(grep -cE "^FILE yt(video|audio)?\.[a-z0-9]+ [1-9][0-9]* bytes" $L || true)

@@ -28,86 +28,104 @@ class MainActivity : android.app.Activity() {
     private fun run() {
         val out = File(getExternalFilesDir(null), "proof").apply { mkdirs() }
         try {
+            // Android 10+ only lets an app exec() files that live in its own nativeLibraryDir.
+            // The executables are shipped there under .so names; the data is extracted to filesDir.
+            val native = File(applicationInfo.nativeLibraryDir)
+            val pyExe = File(native, "librism_python.so")
+            val qjsExe = File(native, "librism_qjs.so")
+            val ytExe = File(native, "librism_ytdlp.so")
             val home = File(filesDir, "python")
-            if (!File(home, "usr/bin/yt-dlp").exists()) {
+            if (!File(home, "usr/lib/python3.14/encodings/__init__.py").exists()) {
                 rep("extracting…")
-                extract(File(applicationInfo.nativeLibraryDir, "librism_python.zip.so"), home)
+                extract(File(native, "librism_pydata.zip.so"), home)
             }
             val usr = File(home, "usr")
-            val py = File(usr, "lib/libpython3.14.so")
-            val qjs = File(usr, "bin/qjs")
-            val ytdlp = File(usr, "bin/yt-dlp")
-            qjs.setExecutable(true, false); ytdlp.setExecutable(true, false)
+            for (f in listOf(pyExe, qjsExe, ytExe)) f.setExecutable(true, false)
             File(usr, "etc/tls/cert.pem").takeIf { it.exists() }?.let { rep("CA bundle: ${it.length()} bytes") }
-            rep("layout: python=${py.exists()} qjs=${qjs.exists()} ytdlp=${ytdlp.exists()} arch=${android.os.Build.SUPPORTED_ABIS[0]}")
+            rep("layout: python=${pyExe.exists()}(${pyExe.length()}B) qjs=${qjsExe.exists()}(${qjsExe.length()}B) ytdlp=${ytExe.exists()}(${ytExe.length()}B) arch=${android.os.Build.SUPPORTED_ABIS[0]}")
+            rep("targetSdk=${applicationInfo.targetSdkVersion} nativeDir=${native.path}")
 
-            val env = mapOf(
+            // Python reads its stdlib from the extracted tree; the interpreter itself is the
+            // jniLibs file. LD_LIBRARY_PATH carries the support libraries Termux's build links to.
+            val env = mutableMapOf(
                 "HOME" to home.path, "TMPDIR" to cacheDir.path,
                 "PYTHONHOME" to usr.path, "PYTHONPATH" to "", "PYTHONUTF8" to "1", "PYTHONIOENCODING" to "utf-8",
                 "LD_LIBRARY_PATH" to File(usr, "lib").path, "SSL_CERT_FILE" to File(usr, "etc/tls/cert.pem").path,
-                "PATH" to File(usr, "bin").path, "TERM" to "dumb",
+                "PATH" to native.path, "TERM" to "dumb",
             )
-            fun py(args: List<String>, timeoutSec: Long): Int {
-                val cmd = listOf(py.path) + args
+            fun spawn(cmd: List<String>, timeoutSec: Long, cwd: File = out): Int {
                 rep("\$ ${cmd.joinToString(" ")}")
-                val pb = ProcessBuilder(cmd).directory(out)
+                val pb = ProcessBuilder(cmd).directory(cwd)
                 pb.environment().clear(); pb.environment().putAll(env)
-                val p = pb.start()
+                val p = try { pb.start() } catch (t: Throwable) { rep("  ! could not start: $t"); return -13 }
                 val so = StringBuilder(); val se = StringBuilder()
-                val t1 = Thread { p.inputStream.bufferedReader().forEachLine { so.append(it).append('\n'); Log.i(tag, "[out] $it") } }
-                val t2 = Thread { p.errorStream.bufferedReader().forEachLine { se.append(it).append('\n'); Log.i(tag, "[err] $it") } }
+                val t1 = Thread { p.inputStream.bufferedReader().forEachLine { so.append(it).append('\n') } }
+                val t2 = Thread { p.errorStream.bufferedReader().forEachLine { se.append(it).append('\n') } }
                 t1.start(); t2.start()
                 var done = false
                 val until = System.currentTimeMillis() + timeoutSec * 1000L
                 while (!(done || System.currentTimeMillis() > until)) { done = p.waitFor(500, TimeUnit.MILLISECONDS) }
-                if (!done) { p.destroyForcibly(); rep("TIMEOUT after ${timeoutSec}s") }
+                if (!done) { p.destroyForcibly(); rep("  ! TIMEOUT after ${timeoutSec}s") }
                 t1.join(); t2.join()
-                File(out, "stdout-${args.hashCode()}.txt").writeText(so.toString())
-                File(out, "stderr-${args.hashCode()}.txt").writeText(se.toString())
-                // yt-dlp prints its progress and its ERRORS on stderr: keep the tail for the report.
+                File(out, "stdout-${cmd.hashCode()}.txt").writeText(so.toString())
+                File(out, "stderr-${cmd.hashCode()}.txt").writeText(se.toString())
                 se.toString().lines().filter { it.isNotBlank() }.takeLast(40).forEach { rep("  | $it") }
                 return if (done) p.exitValue() else -9
             }
+            val probe = listOf("-c", "import sys;print('PREFIX',sys.prefix);print('PATH',sys.path)")
+            fun py(args: List<String>, timeoutSec: Long): Int = spawn(listOf(pyExe.path) + args, timeoutSec)
 
-            rep("== 0. python prefix =="); val cp = py(listOf("-c", "import sys;print('PREFIX',sys.prefix);print('PATH',sys.path)"), 60)
-            rep("prefix exit=$cp")
-            rep("== 1. python ==");      val c0 = py(listOf("-c", "import sys,ssl,hashlib,zlib,lzma,bz2,ctypes;print(sys.version);print('OPENSSL',ssl.OPENSSL_VERSION)"), 60)
-            rep("python exit=$c0")
-            rep("== 2. yt-dlp --version =="); val c1 = py(listOf(ytdlp.path, "--version"), 120); rep("yt-dlp version exit=$c1")
-            rep("== 3. YouTube: real file ==")
-            val yt = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
-            val common = listOf(ytdlp.path, "--js-runtimes", "quickjs:${qjs.path}", "--no-playlist", "--no-progress", "--no-warnings")
-            // 3a. List the formats. This alone proves the hard part on Android: the JS runtime
-            //     solves YouTube's challenge, so the formats (and their stream URLs) come back.
-            val cf = py(common + listOf("-F", "--", yt), 600); rep("youtube -F exit=$cf")
-            // 3b. A REAL file. No ffmpeg ships in this spike, so a format that is already
-            //     picture+sound in one is asked for; that needs no merge.
-            val c2 = py(common + listOf("-f", "b[filesize<80M]/b", "-o", File(out, "yt.%(ext)s").path, "--", yt), 900)
-            rep("youtube exit=$c2")
-            // 3c. Video-only (the usual YouTube shape: picture and sound are separate tracks).
-            //     This is what the real app will download through its own engine and mux itself.
-            if (c2 != 0) {
-                val c2b = py(common + listOf("-f", "bv*[filesize<40M]", "-o", File(out, "ytvideo.%(ext)s").path, "--", yt), 900)
-                rep("youtube video-only exit=$c2b")
-                val c2c = py(common + listOf("-f", "ba", "-o", File(out, "ytaudio.%(ext)s").path, "--", yt), 600)
-                rep("youtube audio-only exit=$c2c")
+            rep("== 1. python (strategy A: PYTHONHOME = extracted usr) ==")
+            var c = py(probe, 60); rep("A exit=$c")
+            if (c != 0) {
+                rep("== 1b. strategy B: no PYTHONHOME, PYTHONPATH only ==")
+                env.remove("PYTHONHOME")
+                c = py(probe, 60); rep("B exit=$c")
             }
-            rep("== 4. Instagram: real file ==")
-            // Instagram is best-effort without cookies (research): try several PUBLIC posts in turn,
-            // stop at the first real file, and keep every attempt's reason in the report.
-            val igLinks = listOf(
-                "https://www.instagram.com/reel/C0D7lS6tYjA/",
-                "https://www.instagram.com/nasa/reel/DDRxYtGxyQe/",
-                "https://www.instagram.com/p/C0D7lS6tYjA/",
-            )
-            var igOk = false
-            for ((i, ig) in igLinks.withIndex()) {
-                val c3 = py(listOf(ytdlp.path, "--js-runtimes", "quickjs:${qjs.path}", "--no-progress", "--no-warnings",
-                    "-o", File(out, "ig${i}.%(ext)s").path, "--", ig), 600)
-                rep("instagram[$i] exit=$c3 url=$ig")
-                if (c3 == 0) { igOk = true; break }
+            if (c != 0) {
+                rep("== 1c. strategy C: -E (ignore PYTHON* env), -S (no site) ==")
+                c = py(listOf("-E", "-S") + probe, 60); rep("C exit=$c")
             }
-            rep("instagram overall=${if (igOk) "OK" else "NO FILE"}")
+            if (c != 0) {
+                rep("== 1d. strategy D: -I (isolated) ==")
+                c = py(listOf("-I") + probe, 60); rep("D exit=$c")
+            }
+            if (c != 0) {
+                rep("== 1e. strategy E: does the loader find libpython's own deps? (ldd-style probe) ==")
+                rep("  libandroid-support in data lib: ${File(usr, "lib/libandroid-support.so").exists()}")
+                rep("  same dir as the exe has: ${native.listFiles()?.map { it.name }?.sorted()?.take(12)}")
+            }
+            if (c == 0) {
+                rep("== 2. python modules ==")
+                val m = py(listOf("-c", "import sys,ssl,hashlib,zlib,lzma,bz2,ctypes;print(sys.version);print('OPENSSL',ssl.OPENSSL_VERSION)"), 60)
+                rep("modules exit=$m")
+                rep("== 3. yt-dlp --version ==")
+                val v = spawn(listOf(pyExe.path, ytExe.path, "--version"), 180); rep("yt-dlp version exit=$v")
+                rep("== 4. YouTube ==")
+                val yt = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+                val common = listOf(ytExe.path, "--js-runtimes", "quickjs:${qjsExe.path}", "--no-playlist", "--no-progress", "--no-warnings", "--verbose")
+                val cf = spawn(common + listOf("-F", "--", yt), 900); rep("youtube -F exit=$cf")
+                val c2 = spawn(common + listOf("-f", "b[filesize<80M]/b", "-o", File(out, "yt.%(ext)s").path, "--", yt), 1200)
+                rep("youtube exit=$c2")
+                if (c2 != 0) {
+                    val c2b = spawn(common + listOf("-f", "bv*[filesize<40M]", "-o", File(out, "ytvideo.%(ext)s").path, "--", yt), 900); rep("youtube video-only exit=$c2b")
+                    val c2c = spawn(common + listOf("-f", "ba", "-o", File(out, "ytaudio.%(ext)s").path, "--", yt), 600); rep("youtube audio-only exit=$c2c")
+                }
+                rep("== 5. Instagram ==")
+                val igLinks = listOf(
+                    "https://www.instagram.com/reel/C0D7lS6tYjA/",
+                    "https://www.instagram.com/nasa/reel/DDRxYtGxyQe/",
+                    "https://www.instagram.com/p/C0D7lS6tYjA/",
+                )
+                var igOk = false
+                for ((i, ig) in igLinks.withIndex()) {
+                    val c3 = spawn(listOf(ytExe.path, "--js-runtimes", "quickjs:${qjsExe.path}", "--no-progress", "--no-warnings",
+                        "-o", File(out, "ig${i}.%(ext)s").path, "--", ig), 600)
+                    rep("instagram[$i] exit=$c3 url=$ig")
+                    if (c3 == 0) { igOk = true; break }
+                }
+                rep("instagram overall=${if (igOk) "OK" else "NO FILE"}")
+            }
             out.listFiles()?.filter { it.isFile && !it.name.endsWith(".txt") }?.sortedBy { it.name }?.forEach { f ->
                 val head = f.inputStream().use { s -> ByteArray(16).also { s.read(it) }.joinToString("") { b -> "%02x".format((b.toInt() and 0xff)) } }
                 rep("FILE ${f.name} ${f.length()} bytes head=$head")
