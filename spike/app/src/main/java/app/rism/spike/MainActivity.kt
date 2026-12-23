@@ -103,7 +103,8 @@ class MainActivity : android.app.Activity() {
                 val v = spawn(listOf(pyExe.path, ytExe.path, "--version"), 180); rep("yt-dlp version exit=$v")
                 rep("== 4. YouTube ==")
                 val yt = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
-                val common = listOf(ytExe.path, "--js-runtimes", "quickjs:${qjsExe.path}", "--no-playlist", "--no-progress", "--no-warnings", "--verbose")
+                // yt-dlp is a Python script (a zip that is also a script): the interpreter runs it.
+                val common = listOf(pyExe.path, ytExe.path, "--js-runtimes", "quickjs:${qjsExe.path}", "--no-playlist", "--no-progress", "--no-warnings", "--verbose")
                 val cf = spawn(common + listOf("-F", "--", yt), 900); rep("youtube -F exit=$cf")
                 val c2 = spawn(common + listOf("-f", "b[filesize<80M]/b", "-o", File(out, "yt.%(ext)s").path, "--", yt), 1200)
                 rep("youtube exit=$c2")
@@ -119,7 +120,7 @@ class MainActivity : android.app.Activity() {
                 )
                 var igOk = false
                 for ((i, ig) in igLinks.withIndex()) {
-                    val c3 = spawn(listOf(ytExe.path, "--js-runtimes", "quickjs:${qjsExe.path}", "--no-progress", "--no-warnings",
+                    val c3 = spawn(listOf(pyExe.path, ytExe.path, "--js-runtimes", "quickjs:${qjsExe.path}", "--no-progress", "--no-warnings",
                         "-o", File(out, "ig${i}.%(ext)s").path, "--", ig), 600)
                     rep("instagram[$i] exit=$c3 url=$ig")
                     if (c3 == 0) { igOk = true; break }
