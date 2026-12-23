@@ -1,17 +1,37 @@
 // The update sheet: what the user sees, and what each button does. The state is the pure
-// machine in `updaterStore`; this connects it to the device (the download's progress events,
-// the installer, the just-in-time install permission).
-import { useEffect } from "react";
+// machine in `updaterStore`; this connects it to the device: the download's progress events
+// (from which the speed and the time left are read), the pause and its resume, the
+// installer, the just-in-time install permission, and the welcome after an update.
+import { useEffect, useRef } from "react";
 import { t } from "../lib/i18n";
 import { api, onAppEvent } from "../lib/api";
 import { BottomSheet } from "./BottomSheet";
-import { UpdateActions, UpdateBody, RELEASES_URL, humanizeError, type UpdaterView } from "./UpdateBody";
+import { UpdateActions, UpdateBody, RELEASES_URL, type UpdaterView } from "./UpdateBody";
 import { dispatch, updaterStepLabel, useUpdater, type UpdaterState } from "./updaterStore";
 import { openUrl } from "../lib/links";
+import { haptic } from "./haptics";
+import { rememberInstalled } from "./UpdateBanner";
 
 /** How long the sheet waits for the user to answer the system installer before it goes back
  *  to Ready (the APK is still there; Install can be tapped again). */
 export const INSTALL_WAIT_MS = 120_000;
+
+/** After this long without a progress event, the speed reads as zero (the line may be stalled). */
+const SPEED_STALE_MS = 4_000;
+
+/** The speed and the time left, from two progress events. Pure: the tests feed it pairs. */
+export function rateFrom(
+  prev: { at: number; received: number } | null,
+  now: { at: number; received: number },
+  total: number,
+): { speed: number; eta: number } {
+  if (!prev || now.at <= prev.at || now.received < prev.received) return { speed: 0, eta: 0 };
+  const dt = (now.at - prev.at) / 1000;
+  if (dt > SPEED_STALE_MS / 1000) return { speed: 0, eta: 0 };
+  const speed = (now.received - prev.received) / dt;
+  const eta = speed > 0 && total > now.received ? (total - now.received) / speed : 0;
+  return { speed, eta };
+}
 
 /** Marks the sheet body that holds an update as scrolling (`upd-scrolls`) while its content is
  *  taller than it is. Reads layout once per state change and on resize; never on scroll. */
@@ -47,21 +67,33 @@ export function viewOf(s: UpdaterState): UpdaterView | null {
     case "checking":
       return { step: "checking" };
     case "up_to_date":
-      return { step: "up_to_date", current: s.info?.current ?? "" };
+      return { step: "up_to_date", current: s.info?.current ?? "", checkedAt: s.checkedAt };
     case "available":
       return s.info ? { step: "available", info: s.info } : null;
     case "downloading":
-      return { step: "downloading", received: s.received, total: s.total, progress: s.progress, verifying: false };
     case "verifying":
-      return { step: "verifying", received: s.received, total: s.total, progress: s.progress, verifying: true };
+      return {
+        step: s.step,
+        received: s.received,
+        total: s.total,
+        progress: s.progress,
+        speed: s.speed,
+        eta: s.eta,
+      };
+    case "paused":
+      return { step: "paused", received: s.received, total: s.total, progress: s.progress, reason: s.error ?? "" };
+    case "permission":
+      return { step: "permission" };
     case "ready":
-      return { step: "ready", note: s.installNote };
+      return { step: "ready", info: s.info, note: s.installNote };
     case "installing":
       return { step: "installing" };
     case "awaiting":
       return { step: "awaiting" };
+    case "installed":
+      return { step: "installed", info: s.info };
     case "error":
-      return { step: "error", message: humanizeError(s.error), canRetry: s.info != null };
+      return { step: "error", message: s.error ?? "", canRetry: s.info != null };
     default:
       return null;
   }
@@ -75,12 +107,21 @@ export function UpdateSheet({ open, onClose }: { open: boolean; onClose: () => v
   useBodyScrollFade(open, state.step);
 
   // The download's progress comes from the device as it goes (even when the sheet is closed
-  // and the download continues behind the home banner).
+  // and the download continues behind the home banner). The speed and the time left are read
+  // from each pair of events; a resume starts the pair over.
+  const last = useRef<{ at: number; received: number } | null>(null);
   useEffect(() => {
     let off: (() => void) | undefined;
     let alive = true;
+    let stale = 0;
     void onAppEvent<[number, number]>("update-progress", ([received, total]) => {
-      dispatch({ type: "progress", received, total });
+      const now = { at: performance.now(), received };
+      const { speed, eta } = rateFrom(last.current, now, total);
+      last.current = now;
+      dispatch({ type: "progress", received, total, speed, eta });
+      // No event for a while: the speed is not "the last one for ever".
+      window.clearTimeout(stale);
+      if (speed > 0) stale = window.setTimeout(() => dispatch({ type: "progress", received, total, speed: 0, eta: 0 }), SPEED_STALE_MS);
     }).then((unlisten) => {
       if (alive) off = unlisten;
       else unlisten();
@@ -88,17 +129,32 @@ export function UpdateSheet({ open, onClose }: { open: boolean; onClose: () => v
     return () => {
       alive = false;
       off?.();
+      window.clearTimeout(stale);
     };
   }, []);
+  useEffect(() => {
+    // A new download (a start or a resume) measures its speed from its own first event.
+    if (state.step === "downloading" && state.received === 0) last.current = null;
+  }, [state.step, state.received]);
 
   const download = async () => {
+    last.current = null;
     dispatch({ type: "download" });
     try {
       const path = await api.downloadUpdate();
       dispatch({ type: "downloaded", path });
+      haptic("success");
     } catch (e) {
-      dispatch({ type: "download_failed", reason: String(e) });
+      const message = String(e);
+      // A pause is not a failure: the bytes that arrived are kept and the sheet says so.
+      if (message.includes("download_paused")) dispatch({ type: "download_paused", reason: message });
+      else dispatch({ type: "download_failed", reason: message });
     }
+  };
+
+  const pause = async () => {
+    haptic("light");
+    await api.pauseUpdate().catch(() => {});
   };
 
   // Back from the system installer (or the "install unknown apps" screen): ask the device
@@ -119,6 +175,9 @@ export function UpdateSheet({ open, onClose }: { open: boolean; onClose: () => v
       if (outcome === "pending") return; // still away: wait for a later resume
       settled = true;
       dispatch({ type: "install_result", outcome: outcome as "installed" | "not_installed" | "needs_permission" });
+      // The app is about to be replaced: the verified APK on disk and the update kept for a
+      // resume are of no further use.
+      if (outcome === "installed") void api.discardUpdate().catch(() => {});
     };
     const onResume = () => void settle();
     window.addEventListener("rism:resume", onResume);
@@ -133,32 +192,44 @@ export function UpdateSheet({ open, onClose }: { open: boolean; onClose: () => v
     };
   }, [state.step]);
 
-  const install = async () => {
-    dispatch({ type: "install" });
+  const launch = async (): Promise<"open" | "needs_permission" | "failed"> => {
     try {
       await api.installUpdate();
       // The system dialog is up. Nothing is settled until the user answers it.
       dispatch({ type: "installer_open" });
+      return "open";
     } catch (e) {
       const message = String(e);
-      if (!message.includes("needs_install_permission")) {
-        // The launcher itself refused: say why, keep the APK, stay on Ready.
-        dispatch({ type: "install_failed", reason: message });
-        return;
-      }
-      // Just-in-time permission: the system screen for "install unknown apps". The command
-      // returns when the user is back; it reports what was really granted.
-      const granted = await api.mobileRequestAndroidPermission("installPackages").catch(() => false);
-      if (granted) {
-        try {
-          await api.installUpdate();
-          dispatch({ type: "installer_open" });
-        } catch (e2) {
-          dispatch({ type: "install_failed", reason: String(e2) });
-        }
-      } else {
-        dispatch({ type: "needs_permission" });
-      }
+      if (message.includes("needs_install_permission")) return "needs_permission";
+      // The launcher itself refused: say why, keep the APK, stay on Ready.
+      dispatch({ type: "install_failed", reason: message });
+      return "failed";
+    }
+  };
+
+  const install = async () => {
+    haptic("light");
+    dispatch({ type: "install" });
+    // If this install goes through, the next start is a new version: remember what is new for it.
+    const info = useUpdater.getState().info;
+    if (info) rememberInstalled(info);
+    const first = await launch();
+    if (first !== "needs_permission") return;
+    // Just-in-time permission: the system screen for "install unknown apps". The command
+    // returns when the user is back; it reports what was really granted.
+    dispatch({ type: "needs_permission" });
+  };
+
+  const openSettings = async () => {
+    haptic("light");
+    // The sheet shows the permission state while the system screen is up; the command
+    // returns when the user comes back and says what was really granted.
+    const granted = await api.mobileRequestAndroidPermission("installPackages").catch(() => false);
+    if (granted) {
+      dispatch({ type: "permission_granted" });
+      await launch();
+    } else {
+      dispatch({ type: "permission_denied" });
     }
   };
 
@@ -173,8 +244,15 @@ export function UpdateSheet({ open, onClose }: { open: boolean; onClose: () => v
     onDownload: () => void download(),
     onInstall: () => void install(),
     onCancel: () => void cancel(),
-    onRetry: () => void download(),
+    onRetry: () => void retryFor(view),
     onReleases: () => void openUrl(RELEASES_URL),
+    onPause: () => void pause(),
+    onResume: () => void download(),
+    onOpenSettings: () => void openSettings(),
+    onDismiss: () => {
+      dispatch({ type: "dismiss_welcome" });
+      onClose();
+    },
   };
   return (
     <BottomSheet
@@ -191,4 +269,31 @@ export function UpdateSheet({ open, onClose }: { open: boolean; onClose: () => v
       <UpdateBody view={view} />
     </BottomSheet>
   );
+}
+
+/** What "Retry" does after a failure: a failed check is checked again, a failed download is
+ *  downloaded again (from the bytes already on disk, when there are any — the core resumes). */
+function retryFor(view: UpdaterView): void {
+  const s = useUpdater.getState();
+  if (view.step === "error" && !s.info) {
+    // Nothing was found to download (the check itself failed): check again.
+    dispatch({ type: "check", manual: true });
+    void api
+      .checkUpdate()
+      .then((info) => dispatch(info ? { type: "update_available", info } : { type: "up_to_date" }))
+      .catch((e) => dispatch({ type: "check_failed", reason: String(e) }));
+    return;
+  }
+  dispatch({ type: "retry" });
+  void (async () => {
+    try {
+      const path = await api.downloadUpdate();
+      dispatch({ type: "downloaded", path });
+      haptic("success");
+    } catch (e) {
+      const message = String(e);
+      if (message.includes("download_paused")) dispatch({ type: "download_paused", reason: message });
+      else dispatch({ type: "download_failed", reason: message });
+    }
+  })();
 }

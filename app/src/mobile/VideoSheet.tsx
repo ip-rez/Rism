@@ -2,7 +2,7 @@
 // into its category. One surface for every state; the state is the pure machine in
 // `videoStore`, and the downloads themselves are the ones on the home screen (the shared app
 // store), so what the user starts here is what they see there.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "../lib/i18n";
 import { api, type VideoChoice, type VideoInfo } from "../lib/api";
 import type { DownloadItem } from "../lib/types";
@@ -22,7 +22,7 @@ type State = VideoState;
 export function videoTitle(step: State["step"]): string {
   switch (step) {
     case "detecting":
-      return t("Reading the page…");
+      return t("Reading the link…");
     case "ready":
       return t("Choose quality");
     case "starting":
@@ -60,7 +60,9 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
     }
   }, [open, initialUrl]);
 
-  // The page: its formats, or a failure in a person's words.
+  // The page: its formats, or a failure in a person's words. A YouTube or Instagram link is
+  // read by Rism's resolver and by nothing else (the device's own engine never runs for it);
+  // backing out stops the request itself, not only this sheet's wait for it.
   useEffect(() => {
     if (s.step !== "detecting" || !s.url) return;
     let alive = true;
@@ -82,6 +84,7 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
     return () => {
       alive = false;
       window.clearTimeout(timer);
+      if (s.url) void api.cancelPageRead(s.url).catch(() => {});
     };
   }, [s.step, s.url]);
 
@@ -340,7 +343,7 @@ function UrlForm({ draft, setDraft, onGo, inputRef }: { draft: string; setDraft:
           </button>
         </div>
       </label>
-      <p className="m-row__desc">{t("No account, no settings: paste the link, pick a quality, and Rism does the rest — even when a site asks for a sign-in, Rism's own resolver reads it.")}</p>
+      <p className="m-row__desc">{t("Paste the link and pick a quality. Rism does the rest — no account, nothing to set up.")}</p>
     </div>
   );
 }
@@ -383,7 +386,7 @@ function Detecting({ url }: { url: string }) {
           <span className="m-skeleton vid-skel vid-skel--l2" />
         </div>
       </div>
-      <p className="vid-detect__text">{t("Reading the page…")}</p>
+      <p className="vid-detect__text">{t("Reading the link…")}</p>
       <p className="m-row__desc vid-detect__url">{url}</p>
     </div>
   );
@@ -486,25 +489,19 @@ function Done({ s, onOpen }: { s: State; onOpen: () => void }) {
 }
 
 function Failed({ s }: { s: State }) {
-  const [showDetail, setShowDetail] = useState(false);
   const err = s.error;
   if (!err) return null;
-  let extra: ReactNode = null;
-  if (err.kind === "needs_cookies") {
-    extra = <p className="m-row__desc">{t("Rism tries again through its own resolver on the next attempt, which usually reads pages like this. If it keeps failing, try another network.")}</p>;
-  } else if (err.kind === "engine") {
-    extra = <p className="m-row__desc">{t("Settings has the video engine's version and an update button.")}</p>;
-  }
   return (
     <div className="upd-error" role="alert">
-      <Icon name="warning" size={20} />
       <div className="upd-error__body">
-        <p>{err.message}</p>
-        {extra}
-        <button type="button" className="upd-notes__more" aria-expanded={showDetail} onClick={() => setShowDetail((v) => !v)}>
-          {showDetail ? t("Hide details") : t("Details")}
-        </button>
-        {showDetail ? <pre className="vid-detail m-selectable">{err.detail}</pre> : null}
+        <p className="upd-error__title">{err.message}</p>
+        {err.kind !== "offline" ? (
+          <p className="upd-error__text">
+            {err.kind === "gone" || err.kind === "private" || err.kind === "unsupported"
+              ? t("Check the link and try again, or use another one.")
+              : t("Try again in a moment. If it keeps failing, try another link or another network.")}
+          </p>
+        ) : null}
       </div>
     </div>
   );

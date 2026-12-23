@@ -104,7 +104,7 @@ describe("updater state machine", () => {
     expect(s.readyPath).toBeNull();
   });
 
-  it("verified, then install: the JIT permission keeps the APK ready for after the settings", () => {
+  it("verified, then install: the JIT permission gets its own state and keeps the APK ready for after the settings", () => {
     let s = reduceUpdater(initialUpdater(), { type: "update_available", info: INFO });
     s = reduceUpdater(s, { type: "download" });
     s = reduceUpdater(s, { type: "downloaded", path: "/cache/rism-1.3.4-android.88.apk" });
@@ -113,8 +113,43 @@ describe("updater state machine", () => {
     s = reduceUpdater(s, { type: "install" });
     expect(s.step).toBe("installing");
     s = reduceUpdater(s, { type: "needs_permission" });
-    expect(s.step).toBe("ready");
+    expect(s.step).toBe("permission");
     expect(s.readyPath).toBe("/cache/rism-1.3.4-android.88.apk");
+    // Coming back without allowing it: back to Ready with the note; the APK is still there.
+    const denied = reduceUpdater(s, { type: "permission_denied" });
+    expect(denied.step).toBe("ready");
+    expect(denied.installNote).toBe("needs_permission");
+    expect(denied.readyPath).toBe("/cache/rism-1.3.4-android.88.apk");
+    // Coming back with the permission: straight to installing the same APK, no second download.
+    const granted = reduceUpdater(s, { type: "permission_granted" });
+    expect(granted.step).toBe("installing");
+    expect(granted.readyPath).toBe("/cache/rism-1.3.4-android.88.apk");
+  });
+
+  it("a paused download keeps what arrived, shows on the banner when closed, and resumes from there", () => {
+    let s = reduceUpdater(initialUpdater(), { type: "update_available", info: INFO });
+    s = reduceUpdater(s, { type: "download" });
+    s = reduceUpdater(s, { type: "progress", received: 10_000_000, total: 29_400_000, speed: 2_000_000, eta: 10 });
+    expect(s.speed).toBe(2_000_000);
+    expect(s.eta).toBe(10);
+    s = reduceUpdater(s, { type: "download_paused", reason: "download_paused" });
+    expect(s.step).toBe("paused");
+    expect(s.received).toBe(10_000_000);
+    expect(s.speed).toBe(0);
+    s = reduceUpdater(s, { type: "close" });
+    expect(s.banner).toBe(true);
+    s = reduceUpdater(s, { type: "resume" });
+    expect(s.step).toBe("downloading");
+  });
+
+  it("the post-install welcome opens once for the new version and clears cleanly", () => {
+    const s = reduceUpdater(initialUpdater(), { type: "installed", info: INFO });
+    expect(s.step).toBe("installed");
+    expect(s.open).toBe(true);
+    expect(s.info?.version).toBe(INFO.version);
+    const after = reduceUpdater(s, { type: "dismiss_welcome" });
+    expect(after.step).toBe("idle");
+    expect(after.open).toBe(false);
   });
 
   it("the same version is never an update, whatever the server says", () => {

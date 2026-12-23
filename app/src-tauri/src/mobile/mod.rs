@@ -143,6 +143,7 @@ pub fn run_shell() {
             commands::remove_deleted_files,
             commands::check_update,
             commands::download_update,
+            commands::pause_update,
             commands::install_update,
             commands::install_update_status,
             commands::discard_update,
@@ -230,7 +231,7 @@ pub fn run_shell() {
         }
     };
     app.manage(core.clone());
-    app.manage(updater::UpdaterState::default());
+    app.manage(updater::UpdaterState::new());
     #[cfg(target_os = "android")]
     ytdlp_runtime::install(app.handle().clone(), core.clone());
     spawn_event_forwarder(app.handle().clone(), core);

@@ -1,7 +1,7 @@
 // What the sheet shows for each state, and the words it uses.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { humanizeError, Notes, RELEASES_URL, UpdateActions, UpdateBody } from "./UpdateBody";
+import { explainUpdaterError, humanizeError, Notes, RELEASES_URL, UpdateActions, UpdateBody } from "./UpdateBody";
 import { viewOf } from "./UpdateSheet";
 import { initialUpdater, reduceUpdater } from "./updaterStore";
 
@@ -32,9 +32,10 @@ describe("update sheet", () => {
     expect(viewOf(s)).toMatchObject({ step: "available", info: { version: "1.3.4-android.88" } });
     s = reduceUpdater(s, { type: "download" });
     s = reduceUpdater(s, { type: "progress", received: 10, total: 100 });
-    expect(viewOf(s)).toMatchObject({ step: "downloading", progress: 0.1, verifying: false });
+    // The step itself says whether it is verifying (one field, not two to keep in step).
+    expect(viewOf(s)).toMatchObject({ step: "downloading", progress: 0.1 });
     s = reduceUpdater(s, { type: "progress", received: 100, total: 100 });
-    expect(viewOf(s)).toMatchObject({ step: "verifying", verifying: true });
+    expect(viewOf(s)).toMatchObject({ step: "verifying", progress: 1 });
     s = reduceUpdater(s, { type: "downloaded", path: "/x.apk" });
     expect(viewOf(s)?.step).toBe("ready");
     s = reduceUpdater(s, { type: "install" });
@@ -42,7 +43,26 @@ describe("update sheet", () => {
   });
 
   it("an error names the problem and a way forward", () => {
-    expect(humanizeError("download_failed:the download is incomplete: 10 of 100 bytes")).toMatch(/didn't arrive complete.*try again/i);
+    // A file that arrived short is said to be incomplete and not installed — and a cut line
+    // is said to be kept (two different things, two sentences).
+    expect(humanizeError("download_failed:the download is incomplete: 10 of 100 bytes")).toMatch(/didn't arrive complete/i);
+    expect(humanizeError("download_failed:the download stopped: no connection")).toMatch(/cut off.*kept/i);
+    // The updater's own codes: each names its problem, none shows the code or the raw text.
+    for (const [raw, re] of [
+      ["download_failed:could not write the update: no space left on the device", /space/i],
+      ["needs_install_permission", /install apps/i],
+      ["jni:NoSuchMethodError", /try again/i],
+      ["permission_denied", /try again/i],
+      ["no_app", /no app|installer|releases page/i],
+      ["not_found", /gone|download it again/i],
+      ["check_failed:timed out", /too long/i],
+      ["check_failed:HTTP 503", /down for a moment/i],
+    ] as const) {
+      const e = explainUpdaterError(raw);
+      expect(e.body, raw).toMatch(re);
+      expect(`${e.title} ${e.body}`, raw).not.toMatch(/download_failed:|check_failed:|^jni:|NoSuchMethodError|HTTP 503/);
+      expect(e.actions.length, raw).toBeGreaterThan(0);
+    }
     expect(humanizeError("apk_refused:signature_mismatch")).toMatch(/not a genuine Rism build/i);
     expect(humanizeError("check_failed:no connection")).toMatch(/offline/i);
     expect(humanizeError("check_failed:rate limited")).toMatch(/limiting requests/i);

@@ -8,14 +8,26 @@ import type { VideoChoice, VideoInfo } from "../lib/api";
 
 export type VideoStep = "idle" | "detecting" | "ready" | "starting" | "downloading" | "paused" | "merging" | "done" | "error";
 
-/** What went wrong, in the terms the sheet can act on. */
-export type VideoErrorKind = "offline" | "needs_cookies" | "private" | "gone" | "unsupported" | "engine" | "unknown";
+/** What went wrong, in the terms the sheet can act on. For YouTube and Instagram every read
+ *  goes through Rism's resolver, so its answers are first: the device is offline, the
+ *  resolver can't be reached, didn't answer in time, its secure connection failed, or it
+ *  couldn't read the link. There is no "needs a sign-in": the user never signs in anywhere. */
+export type VideoErrorKind =
+  | "offline"
+  | "resolver_unreachable"
+  | "resolver_timeout"
+  | "resolver_tls"
+  | "resolver_refused"
+  | "private"
+  | "gone"
+  | "unsupported"
+  | "unknown";
 
 export interface VideoError {
   kind: VideoErrorKind;
   /** In a person's words, in the app's language. */
   message: string;
-  /** The engine's own text, for "Details". Never shown on its own. */
+  /** The engine's own text, for the log. Never shown in the sheet. */
   detail: string;
 }
 
@@ -148,17 +160,29 @@ export function pickDefaultChoice(info: VideoInfo, embedded: boolean): VideoChoi
   return usable.find((c) => c.kind === "audio") ?? null;
 }
 
-/** An engine failure in a person's words. `offline` wins when the device has no network. */
+/** A failed read in a person's words. The resolver's own codes come first (`resolver:…`,
+ *  what the core answers for a YouTube or Instagram page): each is one sentence and one way
+ *  forward. `offline` wins when the device has no network. The engine's text is kept for the
+ *  log and never shown. */
 export function explainVideoError(raw: string, offline: boolean): VideoError {
   const detail = raw.trim();
   if (offline || /network is unreachable|temporary failure in name resolution|could not resolve|no route to host|connection refused|timed out|network error|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED/i.test(detail)) {
     return { kind: "offline", message: t("You seem to be offline. Check your connection and try again."), detail };
   }
-  if (/not a bot|sign in to confirm|login required|log in to|HTTP Error 403|HTTP Error 401|rate-limit reached|cookies/i.test(detail)) {
-    // 0.4: no cookie entry anywhere — the resolver (which carries the site's own cookies,
-    // on the server) usually answers before the user sees this. The wording sends them to
-    // the retry, never to a Settings row that no longer exists.
-    return { kind: "needs_cookies", message: t("This link needs a sign-in Rism can't do on its own. Try again — if it keeps failing, use another link or another network."), detail };
+  if (/^resolver:offline|resolver:unreachable/.test(detail)) {
+    return { kind: "resolver_unreachable", message: t("Rism's reader can't be reached right now. Check your connection and try again."), detail };
+  }
+  if (/resolver:timeout/.test(detail)) {
+    return { kind: "resolver_timeout", message: t("Rism's reader took too long with this link. Try again."), detail };
+  }
+  if (/resolver:tls/.test(detail)) {
+    return { kind: "resolver_tls", message: t("Rism couldn't make a secure connection to its reader. Try again, or switch networks."), detail };
+  }
+  if (/resolver:(server|bad_answer|no_client)/.test(detail)) {
+    return { kind: "resolver_refused", message: t("Rism's reader couldn't answer right now. Try again in a little while."), detail };
+  }
+  if (/resolver:refused/.test(detail)) {
+    return { kind: "resolver_refused", message: t("Rism couldn't read this link. It may be private, removed, or not a video — check it and try again."), detail };
   }
   if (/private video|is private|members-only|join this channel|purchase|paid content/i.test(detail)) {
     return { kind: "private", message: t("This video is private. It can only be downloaded by someone who can watch it."), detail };
@@ -168,9 +192,6 @@ export function explainVideoError(raw: string, offline: boolean): VideoError {
   }
   if (/unsupported url|no video formats|unable to extract|is not a valid url|unable to recognize/i.test(detail)) {
     return { kind: "unsupported", message: t("Rism can't read this link. Check it, or try the page's video itself."), detail };
-  }
-  if (/javascript runtime|js runtime|solver|runtime/i.test(detail)) {
-    return { kind: "engine", message: t("The video engine needs an update to read this page. Update it in Settings."), detail };
   }
   return { kind: "unknown", message: t("Rism couldn't read this page."), detail };
 }

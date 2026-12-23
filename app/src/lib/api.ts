@@ -211,6 +211,8 @@ export const api = {
   getVideo: (id: string) => invoke<VideoCapture | null>("get_video", { id }),
   openVideoUrl: (url: string) => invoke<VideoCapture>("open_video_url", { url }),
   probeVideo: (url: string) => invoke<VideoProbe>("probe_video", { url }),
+  /** Stops reading a page the resolver is still reading (the user backed out of the sheet). */
+  cancelPageRead: (url: string) => invoke<void>("cancel_page_read", { url }),
   confirmVideo: (decision: VideoDecision) => invoke<number>("confirm_video", { decision }),
   /** Whether the video window's file is already in its folder (no folder: the category's). */
   videoFileExists: (saveDir: string | undefined, fileName: string, audio: boolean) =>
@@ -292,6 +294,8 @@ export const api = {
   /** Android: downloads the update the last check found (progress: `update-progress`), and
    * verifies it is this app signed alike. Returns the APK's path once it is ready. */
   downloadUpdate: () => invoke<string>("download_update"),
+  /** Android: pauses the update download in flight; what arrived is kept for the resume. */
+  pauseUpdate: () => invoke<void>("pause_update"),
   /** Android: forgets the downloaded update and deletes its file. */
   discardUpdate: () => invoke<void>("discard_update"),
   /** The folder to pick in the browser's "Load unpacked" dialog. */

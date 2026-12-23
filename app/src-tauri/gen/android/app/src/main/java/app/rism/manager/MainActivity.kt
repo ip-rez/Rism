@@ -450,9 +450,8 @@ class MainActivity : TauriActivity() {
      */
     @JvmStatic
     fun buildInstallIntent(uri: Uri): Intent {
-      val mime = "application/vnd.android.package-archive"
       return Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uri, mime)
+        setDataAndType(uri, "application/vnd.android.package-archive")
         clipData = android.content.ClipData.newRawUri("Rism update", uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

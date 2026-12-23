@@ -1,29 +1,35 @@
-// The unobtrusive home-screen banner: an update is waiting, or downloading in the background.
-// One line, two actions, dismissible — never a modal on launch.
+// The unobtrusive home-screen banner: an update is waiting, downloading or paused. One line,
+// two actions, dismissible — never a modal on launch. The automatic check lives here too.
 import { t } from "../lib/i18n";
-import { api, inTauri } from "../lib/api";
+import { api, inTauri, type UpdateInfo } from "../lib/api";
 import { Icon } from "../design/icons";
 import { formatBytes } from "../lib/format";
 import { haptic } from "./haptics";
 import { dispatch, reduceUpdater, useUpdater } from "./updaterStore";
 import type { MobileSheet } from "./mobileStore";
 
+/** Where the release that was just installed is kept, so the next start can say what is new. */
+export const INSTALLED_KEY = "rism.installed.v1";
+
 export function UpdateBanner({ openSheet }: { openSheet: (sheet: MobileSheet) => void }) {
   const s = useUpdater();
   if (!s.banner || !s.info) return null;
   const downloading = s.step === "downloading" || s.step === "verifying";
+  const paused = s.step === "paused";
   const pct = s.progress == null ? null : Math.round(s.progress * 100);
   return (
-    <div className="m-perm-banner upd-banner" role="status">
+    <div className={`m-perm-banner upd-banner${paused ? " is-paused" : ""}`} role="status">
       <span className="m-perm-banner__icon" aria-hidden="true">
-        <Icon name="download" size={16} />
+        <Icon name={paused ? "pause" : "download"} size={16} />
       </span>
       <span className="m-perm-banner__text m-tnum">
         {downloading
           ? s.step === "verifying"
             ? t("Verifying update…")
             : t("Updating {pct} % · {received}", { pct: pct ?? "…", received: formatBytes(s.received) })
-          : t("Rism {version} is ready", { version: s.info.version })}
+          : paused
+            ? t("Update paused at {pct} %", { pct: pct ?? 0 })
+            : t("Rism {version} is ready", { version: s.info.version })}
       </span>
       <button
         type="button"
@@ -33,7 +39,7 @@ export function UpdateBanner({ openSheet }: { openSheet: (sheet: MobileSheet) =>
           openSheet({ kind: "update" });
         }}
       >
-        {downloading ? t("View") : t("Update")}
+        {downloading || paused ? t("View") : t("Update")}
       </button>
       {downloading ? null : (
         <button
@@ -60,7 +66,7 @@ let lastCheckAt = 0;
 export function autoCheck(): void {
   if (!inTauri) return;
   const s = useUpdater.getState();
-  const busy = s.step === "downloading" || s.step === "verifying" || s.step === "ready" || s.step === "installing";
+  const busy = s.step === "downloading" || s.step === "verifying" || s.step === "ready" || s.step === "installing" || s.step === "paused";
   if (busy) return;
   const now = Date.now();
   if (now - lastCheckAt < 24 * 60 * 60 * 1000 && lastCheckAt > 0) return;
@@ -95,4 +101,47 @@ export async function manualCheck(openSheet: (sheet: MobileSheet) => void): Prom
     dispatch({ type: "check_failed", reason: String(e) });
   }
   lastCheckAt = Date.now();
+}
+
+/** Opens the updater from Settings: an update already in hand (found, downloading, paused,
+ *  ready) shows where it is; nothing in hand means a fresh check. */
+export async function openUpdate(openSheet: (sheet: MobileSheet) => void): Promise<void> {
+  const s = useUpdater.getState();
+  if (s.step === "available" || s.step === "downloading" || s.step === "verifying" || s.step === "paused" || s.step === "ready") {
+    haptic("light");
+    openSheet({ kind: "update" });
+    return;
+  }
+  await manualCheck(openSheet);
+}
+
+/** Remembers the release that is about to be installed, for the welcome after the restart. */
+export function rememberInstalled(info: UpdateInfo): void {
+  try {
+    localStorage.setItem(INSTALLED_KEY, JSON.stringify({ version: info.version, notes: info.notes ?? "", current: info.current }));
+  } catch {
+    // Storage full or forbidden: the welcome is simply skipped.
+  }
+}
+
+/** True when the APK about to be installed is the one the user just downloaded: then the
+ *  restart into it is a new version, and the first thing it says is what is new. */
+export function forgetInstalled(): UpdateInfo | null {
+  try {
+    const raw = localStorage.getItem(INSTALLED_KEY);
+    if (!raw) return null;
+    localStorage.removeItem(INSTALLED_KEY);
+    const v = JSON.parse(raw) as Partial<UpdateInfo> | null;
+    if (!v?.version) return null;
+    return {
+      version: v.version,
+      current: v.current ?? "",
+      notes: v.notes ?? "",
+      size: 0,
+      publishedAt: null,
+      canInstall: true,
+    };
+  } catch {
+    return null;
+  }
 }

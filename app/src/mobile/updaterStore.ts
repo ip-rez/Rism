@@ -56,6 +56,12 @@ export type UpdaterStep =
   | "installing"
   /** The system installer is up and the user has not answered; the APK is still ready. */
   | "awaiting"
+  /** The download broke off (no network, the server dropped it). What arrived is kept. */
+  | "paused"
+  /** The install permission is not granted: the APK is ready, the settings screen is the way on. */
+  | "permission"
+  /** A new version just opened for the first time: a short welcome, once. */
+  | "installed"
   | "error";
 
 export interface UpdaterState {
@@ -70,8 +76,14 @@ export interface UpdaterState {
   progress: number | null;
   received: number;
   total: number;
-  /** Why the last step failed, in words (the download's, the APK check's). */
+  /** Momentary speed (bytes/s) and the seconds left, from the progress events. */
+  speed: number;
+  eta: number;
+  /** Why the last step failed: the raw reason (`download_failed:…`, a code). The sheet turns it
+   *  into words with `explainUpdaterError`; the raw text itself is never shown. */
   error: string | null;
+  /** When the last check answered (ms); 0 = never. Shown with "You're on the latest version". */
+  checkedAt: number;
   /** The verified APK waiting for the installer. */
   readyPath: string | null;
   /** The version the user said "Later" to. */
@@ -89,9 +101,12 @@ export type UpdaterAction =
   | { type: "up_to_date" }
   | { type: "update_available"; info: UpdateInfo; current?: string }
   | { type: "download" }
-  | { type: "progress"; received: number; total: number }
+  | { type: "progress"; received: number; total: number; speed?: number; eta?: number }
   | { type: "downloaded"; path: string }
   | { type: "download_failed"; reason: string }
+  /** The download broke off; what arrived is kept and the next attempt resumes from it. */
+  | { type: "download_paused"; reason: string }
+  | { type: "resume" }
   | { type: "install" }
   /** The installer was launched: the system dialog is on screen. */
   | { type: "installer_open" }
@@ -102,7 +117,13 @@ export type UpdaterAction =
   /** The user has not come back from the installer for a long time. */
   | { type: "install_timeout" }
   | { type: "needs_permission" }
-  | { type: "installed" }
+  /** The user came back from the "install unknown apps" screen without allowing it. */
+  | { type: "permission_denied" }
+  /** The installer is launched again after the permission was granted. */
+  | { type: "permission_granted" }
+  /** A new version opened for the first time (`info` = what is new); said once, then cleared. */
+  | { type: "installed"; info?: UpdateInfo }
+  | { type: "dismiss_welcome" }
   | { type: "retry" }
   | { type: "later" }
   | { type: "open_sheet" }
@@ -120,7 +141,10 @@ export function initialUpdater(): UpdaterState {
     progress: null,
     received: 0,
     total: 0,
+    speed: 0,
+    eta: 0,
     error: null,
+    checkedAt: 0,
     readyPath: null,
     later: readLater(),
     installNote: null,
@@ -148,7 +172,7 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
         ? { ...s, step: "error", error: a.reason, open: s.open }
         : { ...s, step: "idle", manual: false };
     case "up_to_date":
-      return { ...s, step: "up_to_date", info: null, banner: false, manual: false };
+      return { ...s, step: "up_to_date", info: null, banner: false, manual: false, checkedAt: Date.now() };
     case "update_available": {
       // Never the same version, never a downgrade, whatever the server says.
       const current = a.current ?? a.info.current;
@@ -170,10 +194,13 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
         open: s.manual,
         banner: !s.manual,
         manual: false,
+        checkedAt: Date.now(),
       };
     }
     case "download":
-      return { ...s, step: "downloading", progress: null, received: 0, total: s.info?.size ?? 0, error: null };
+      // A retry after a break-off resumes: the numbers start at what is already on disk, and
+      // the first progress event will say where that is.
+      return { ...s, step: "downloading", progress: null, received: 0, total: s.info?.size ?? 0, speed: 0, eta: 0, error: null };
     case "progress": {
       if (s.step !== "downloading" && s.step !== "verifying") return s;
       const progress = a.total > 0 ? Math.min(1, a.received / a.total) : null;
@@ -182,15 +209,23 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
         received: Math.max(s.received, a.received),
         total: a.total || s.total,
         progress: progress === null ? null : Math.max(s.progress ?? 0, progress),
+        speed: a.speed ?? 0,
+        eta: a.eta ?? 0,
       };
       // All the bytes are in: the APK is being checked while the command is still running.
       return progress === 1 ? { ...next, step: "verifying" } : next;
     }
     case "downloaded":
       // The core verified the APK (this app, signed alike) before saying so: it is ready.
-      return { ...s, step: "ready", progress: 1, received: s.total, readyPath: a.path };
+      return { ...s, step: "ready", progress: 1, received: s.total, speed: 0, eta: 0, readyPath: a.path };
     case "download_failed":
-      return { ...s, step: "error", error: a.reason, readyPath: null, progress: null, open: true, banner: false };
+      return { ...s, step: "error", error: a.reason, readyPath: null, progress: null, speed: 0, eta: 0, open: true, banner: false };
+    case "download_paused":
+      // The connection broke but what arrived is kept (the core resumes from it): a calm
+      // state with the reason and a Resume, not a red error.
+      return { ...s, step: "paused", error: a.reason, speed: 0, eta: 0, open: true, banner: false };
+    case "resume":
+      return s.step === "paused" ? reduceUpdater({ ...s, error: null }, { type: "download" }) : s;
     case "install":
       // The APK is NOT taken here: it stays ready until the installer has answered, so a
       // cancelled or failed install finds it still there.
@@ -214,10 +249,19 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
     case "install_timeout":
       return s.step === "awaiting" ? { ...s, step: "ready", installNote: "timeout", open: true } : s;
     case "needs_permission":
-      // The APK stays ready for after the settings screen.
-      return { ...s, step: "ready", installNote: "needs_permission" };
+      // Its own state, not a note on Ready: the sheet explains and offers the settings screen.
+      return { ...s, step: "permission", installNote: null, open: true };
+    case "permission_granted":
+      // Back from Settings with the permission: the same APK, straight to the installer.
+      return s.step === "permission" && s.readyPath ? { ...s, step: "installing", installNote: null } : s;
+    case "permission_denied":
+      // Came back without allowing it: the APK is still there, said on Ready.
+      return s.step === "permission" ? { ...s, step: "ready", installNote: "needs_permission" } : s;
     case "installed":
-      return { ...initialUpdater(), later: s.later };
+      // The new version is running: a short welcome with what is new, once.
+      return { ...initialUpdater(), step: "installed", info: a.info ?? null, open: true, later: s.later };
+    case "dismiss_welcome":
+      return s.step === "installed" ? { ...initialUpdater(), later: s.later } : s;
     case "retry":
       return s.info ? { ...reduceUpdater({ ...s, step: "idle" }, { type: "download" }), open: true } : { ...s, step: "idle", error: null };
     case "later":
@@ -226,8 +270,8 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
     case "open_sheet":
       return s.step === "idle" || s.step === "up_to_date" ? s : { ...s, open: true, banner: false };
     case "close":
-      // A download in flight goes on; the banner shows it.
-      return s.step === "downloading" || s.step === "verifying" || s.step === "installing" || s.step === "awaiting"
+      // A download in flight goes on; the banner shows it. A paused one waits on the banner too.
+      return s.step === "downloading" || s.step === "verifying" || s.step === "installing" || s.step === "awaiting" || s.step === "paused"
         ? { ...s, open: false, banner: true }
         : { ...s, open: false };
     default:
@@ -285,6 +329,12 @@ export function updaterStepLabel(step: UpdaterStep): string {
       return t("Installing…");
     case "awaiting":
       return t("Confirm the install");
+    case "paused":
+      return t("Download paused");
+    case "permission":
+      return t("One more thing");
+    case "installed":
+      return t("Rism is up to date");
     case "error":
       return t("Couldn't update");
     default:
