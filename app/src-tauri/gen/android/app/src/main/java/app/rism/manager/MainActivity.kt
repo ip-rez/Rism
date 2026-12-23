@@ -442,10 +442,18 @@ class MainActivity : TauriActivity() {
       return resolveContentUri(ctx, path, mime) ?: if (fileOnDisk.isFile) Uri.fromFile(fileOnDisk) else null
     }
 
+    /**
+     * The intent the update APK is handed to the installer with. The `content://` URI comes
+     * from the app's FileProvider; `ClipData` carries it alongside the MIME type so every
+     * installer — the AOSP one, Google's Play-managed one, and OEM ones such as HyperOS's —
+     * reads the same URI and the same read grant, whichever of the two they look at.
+     */
     @JvmStatic
     fun buildInstallIntent(uri: Uri): Intent {
+      val mime = "application/vnd.android.package-archive"
       return Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uri, "application/vnd.android.package-archive")
+        setDataAndType(uri, mime)
+        clipData = android.content.ClipData.newRawUri("Rism update", uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
@@ -473,36 +481,58 @@ class MainActivity : TauriActivity() {
     }
 
     /**
-     * Launches the system installer for the verified update APK. Returns "ok" (the dialog is
-     * up), "needs_install_permission", "no_app" or "error". It does NOT say whether the install
-     * happened: that is a system dialog the user may cancel, and only [installOutcome] can
-     * answer it once the app is back in the foreground.
+     * Launches the system installer for the verified update APK. The contract with Rust
+     * (`MainActivity.installApk(String) -> String`, looked up by name and signature — it is
+     * pinned in proguard-rules.pro and checked in the shipped dex by the CI):
+     *
+     *   "ok"                       the installer is up; what became of it is [installOutcome]
+     *   "needs_install_permission" the user has not allowed Rism to install apps
+     *   "not_found"                there is no readable APK at `path`
+     *   "no_uri"                   the APK exists but no installer could be given access to it
+     *   "no_app"                   nothing on this device can install an APK
+     *   "permission_denied"        Android refused to let the installer read the file
+     *   "no_activity"              the installer refused to open (gone, disabled, busy)
+     *   "install_failed:<Class>"   Android threw while launching; the class is for the log
+     *   "no_activity_ref"          Rism has no foreground activity to launch from
+     *   "launcher_timeout"         the main thread did not get to it in time
+     *
+     * No path answers "error": every answer is one the UI can say in words, with a way
+     * forward. Nothing here throws to the bridge — an exception on the way is recorded in the
+     * crash log with the path and the stack, and answered by code.
      */
     @JvmStatic
     fun installApk(path: String): String {
-      val act = activityRef?.get() ?: return "error"
-      val result = arrayOf("error")
+      val act = activityRef?.get() ?: return "no_activity_ref"
+      val result = arrayOf<String?>(null)
       val done = CountDownLatch(1)
       // startActivity must run on the main thread; the bridge calls this from a worker.
-      act.runOnUiThread {
+      val posted = act.runOnUiThread {
         try {
           result[0] = launchInstaller(act, path)
         } catch (t: Throwable) {
-          recordCrashLog(act, TAG_RISM, "installApk launch failed for $path", t)
-          result[0] = "error"
+          recordCrashLog(act, TAG_RISM, "installApk: Android threw while launching the installer for $path", t)
+          result[0] = InstallContract.launchFailure(t)
         } finally {
           done.countDown()
         }
       }
-      done.await(10, TimeUnit.SECONDS)
-      return result[0]
+      if (!posted && result[0] == null) return "no_activity_ref"
+      // The main thread is normally here at once. If it never comes (an ANR, a destroyed
+      // activity) the wait is bounded, and the sheet gets a code — never a hang, never "error".
+      if (!done.await(10, TimeUnit.SECONDS)) return "launcher_timeout"
+      return result[0] ?: "install_failed:unknown"
     }
 
     private fun launchInstaller(act: MainActivity, path: String): String {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !act.packageManager.canRequestPackageInstalls()) {
         return "needs_install_permission"
       }
-      val targetUri = uriForOpenFile(act, path, "application/vnd.android.package-archive") ?: return "not_found"
+      if (!InstallContract.apkIsInstallable(path)) {
+        recordCrashLog(act, TAG_RISM, "installApk: no complete APK at $path", null)
+        return "not_found"
+      }
+      val targetUri = uriForOpenFile(act, path, "application/vnd.android.package-archive")
+        ?: return "no_uri"
       val installIntent = buildInstallIntent(targetUri)
       if (!narrowToHandler(act, installIntent)) return "no_app"
       // Remember what is running now: a different version code after this means "installed".
@@ -512,8 +542,24 @@ class MainActivity : TauriActivity() {
       } catch (_: Throwable) { -1L }
       installStartedAt = SystemClock.elapsedRealtime()
       installAway = true
-      act.startActivity(installIntent)
-      return "ok"
+      // The one installer this goes to, by name: the grant below is for it alone.
+      installIntent.`package`?.let { pkg ->
+        try {
+          // Explicit, in addition to the flag: some OEM installers (HyperOS/MIUI among them)
+          // look the permission up on the target package, and a ClipData-less intent's flag
+          // is not always carried through to their process.
+          act.grantUriPermission(pkg, targetUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (t: Throwable) {
+          recordCrashLog(act, TAG_RISM, "installApk: could not grant $pkg read access to the update", t)
+        }
+      }
+      try {
+        act.startActivity(installIntent)
+        return "ok"
+      } catch (t: Throwable) {
+        recordCrashLog(act, TAG_RISM, "installApk: the installer could not be opened", t)
+        return InstallContract.launchFailure(t)
+      }
     }
 
     /**
@@ -529,11 +575,9 @@ class MainActivity : TauriActivity() {
           val pkg = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkg.longVersionCode else @Suppress("DEPRECATION") pkg.versionCode.toLong()
         } catch (_: Throwable) { -1L }
-        if (installStartedVersionCode >= 0 && now != installStartedVersionCode) return "installed"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.packageManager.canRequestPackageInstalls()) {
-          return "needs_permission"
-        }
-        if (installAway) "pending" else "not_installed"
+        val canInstall = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+          ctx.packageManager.canRequestPackageInstalls()
+        InstallContract.outcome(installStartedVersionCode, now, canInstall, installAway)
       } catch (t: Throwable) {
         recordCrashLog(ctx, TAG_RISM, "installOutcome failed safely", t)
         "not_installed"

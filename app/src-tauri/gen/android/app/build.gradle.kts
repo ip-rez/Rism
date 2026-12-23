@@ -112,6 +112,13 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    testOptions {
+        unitTests {
+            // The updater's install contract is unit-tested on the JVM (`InstallContractTest`):
+            // android.jar's stubs answer defaults there instead of throwing "not mocked".
+            isReturnDefaultValues = true
+        }
+    }
     lint {
         // AGP 8.7.3 lint crashes with IncompatibleClassChangeError against lifecycle 2.10 + Kotlin 2.2
         checkReleaseBuilds = false

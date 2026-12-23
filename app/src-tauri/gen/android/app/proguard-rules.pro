@@ -3,6 +3,23 @@
 # or Android manifest/WebView JavaScript interfaces.
 
 -keep class app.rism.manager.** { *; }
+
+# The JNI bridge (Rust → Kotlin), spelled out ONE METHOD AT A TIME. Rism's Rust side looks
+# these up by name and signature with GetStaticMethodID; a rename or a removal is a
+# NoSuchMethodError at runtime, on the phone, with no compile-time signal. The broad keep
+# above already covers them today — these lines are the contract, and the CI's dex check
+# (verify-apks.py) asserts each signature is really in the shipped APK.
+#   static String installApk(String)      the updater's installer launch
+#   static String installOutcome()        what became of that launch
+#   static String verifyApk(String)       the downloaded APK is Rism, signed alike
+#   static String updaterInfo()           ABI + version, as JSON
+-keepclassmembers class app.rism.manager.MainActivity {
+    public static java.lang.String installApk(java.lang.String);
+    public static java.lang.String installOutcome();
+    public static java.lang.String verifyApk(java.lang.String);
+    public static java.lang.String updaterInfo();
+}
+-keepnames class app.rism.manager.MainActivity
 -keep class * extends android.app.Activity { *; }
 -keep class * extends android.app.Service { *; }
 -keep class * extends android.content.BroadcastReceiver { *; }
