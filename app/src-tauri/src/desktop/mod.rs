@@ -909,6 +909,11 @@ fn side_effects(
             let app = app.clone();
             tauri::async_runtime::spawn(async move { quit(&app).await });
         }
+        // A resolver page's full answer (0.6): the mobile sheet shows it; desktop has no
+        // sheet for it and needs nothing done here.
+        CoreEvent::PageResolved { took_ms, .. } => {
+            tracing::debug!("a resolver page's full answer arrived in {took_ms} ms");
+        }
         CoreEvent::ClipboardUrls(urls) if settings.clipboard.monitor => {
             if !settings.clipboard.ask {
                 // Quietly into the list ("Download later"), with a notification instead of a window.

@@ -200,24 +200,34 @@ fn fmp4_track(track_id: u32, fill: u8) -> Vec<u8> {
     b
 }
 
-/// A page whose answer lists two SEPARATE progressive-http formats (a video-only rendition
-/// and an audio-only one) served by `server` — the shape YouTube answers with at 1080p+.
-/// The resolver's answer for the page: one 1080p video-only track and one audio track, each
-/// to be fetched straight from the test server, with the merge left to the app.
+/// A page whose answer lists two SEPARATE formats (a video-only rendition and an audio-only
+/// one) served by `server` — the shape YouTube answers with at 1080p+. The resolver's answer
+/// for the page (0.6): an H.264 1080p video-only track and the AAC track the server pairs it
+/// with (`merge_container: "mp4"`, no conversion), each fetched through the server's stream —
+/// which here is the test server — with the merge left to the app.
 fn page(v: &str, a: &str) -> String {
     json!({
-        "ok": true, "site": "youtube", "title": "Merged Movie", "duration": 4.0,
+        "ok": true, "site": "youtube", "id": "merge1", "title": "Merged Movie", "duration": 4.0,
         "thumbnail": "https://i.ytimg.com/vi/merge1/hq.jpg",
-        "formats": [
+        "status": "ready", "full_status": "ready", "formats": [
             {
-                "id": "137", "label": "1080p", "height": 1080, "ext": "mp4",
-                "filesize_approx": 774, "has_video": true, "has_audio": false,
-                "needs_merge": true, "direct_url": v,
+                "id": "137", "label": "1080p", "height": 1080, "ext": "mp4", "container": "mp4",
+                "vcodec": "avc1.640028", "acodec": null, "filesize_approx": 774,
+                "has_video": true, "has_audio": false, "needs_merge": true,
+                "direct_url": "https://rr1---sn-x.googlevideo.com/videoplayback?sig=server-bound",
+                "direct_usable": false, "recommended_download": "stream",
+                "stream_token": "tok-v", "stream_url": v, "download_url": v, "download_via": "stream",
+                "recommended_audio_format_id": "140", "recommended_audio_ext": "m4a",
+                "recommended_audio_acodec": "mp4a.40.2", "merge_container": "mp4",
+                "merge_needs_conversion": false,
             },
             {
-                "id": "140", "label": "Audio", "ext": "m4a",
-                "filesize_approx": 739, "has_video": false, "has_audio": true,
-                "direct_url": a,
+                "id": "140", "label": "Audio", "ext": "m4a", "container": "m4a",
+                "acodec": "mp4a.40.2", "filesize_approx": 739,
+                "has_video": false, "has_audio": true,
+                "direct_url": "https://rr1---sn-x.googlevideo.com/videoplayback?sig=server-bound",
+                "direct_usable": false, "recommended_download": "stream",
+                "stream_token": "tok-a", "stream_url": a, "download_url": a, "download_via": "stream",
             },
         ],
     })
@@ -244,7 +254,7 @@ fn marking_ytdlp(dir: &Path, marker: &Path) -> std::path::PathBuf {
 }
 
 async fn core_with(dir: &Path, answer: &str) -> Core {
-    use rism_core::manager::ResolverTransport;
+    use rism_core::manager::{ResolverReply, ResolverRequest, ResolverTransport};
     use rism_video::resolver::ResolveAnswer;
     let data = dir.join("data");
     let core = Core::start(CoreOptions {
@@ -255,11 +265,12 @@ async fn core_with(dir: &Path, answer: &str) -> Core {
     .await
     .unwrap();
     // The resolver's TRANSPORT is replaced where the HTTPS request is made; the answer goes
-    // through the same parsing the real client feeds.
+    // through the same parsing the real client feeds. Every request (the `/quick` of a read or
+    // of a job) is answered with the page's whole result.
     let answer: ResolveAnswer = serde_json::from_str(answer).unwrap();
-    let transport: ResolverTransport = Arc::new(move |_: String| {
+    let transport: ResolverTransport = Arc::new(move |_: ResolverRequest| {
         let answer = answer.clone();
-        Box::pin(async move { Ok(answer) })
+        Box::pin(async move { Ok(ResolverReply::Answer(answer)) })
     });
     core.set_resolver_transport(transport);
     // The bundled runtime stands in for the app's own muxer (the merge is the engine's). Its
@@ -324,6 +335,12 @@ async fn two_separate_tracks_merge_into_one_file_in_video_without_ffmpeg() {
     let core = core_with(&dir, &probe).await;
     let page_url = "https://www.youtube.com/watch?v=merge1";
     let probe_json = core.probe_video_for_window(page_url).await.unwrap();
+    // Every format's bytes are the TEST SERVER's: nothing here may point at the real resolver
+    // (a format whose address fell back to a built-from-token URL would).
+    for f in probe_json["formats"].as_array().unwrap() {
+        let url = f["url"].as_str().unwrap_or_default();
+        assert!(url.starts_with(&server.base_url()), "a format is downloaded from {url}");
+    }
     let choice = probe_json["choices"]
         .as_array()
         .unwrap()

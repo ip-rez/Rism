@@ -1483,5 +1483,18 @@
   "What arrived was kept — try again and it continues from where it stopped.": "Phần đã tải được giữ lại — hãy thử lại, nó sẽ tiếp tục từ chỗ dừng.",
   "Verify": "Xác minh",
   "The updater, rebuilt": "Trình cập nhật, dựng lại",
-  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "Cập nhật Rism giờ là một hành trình rõ ràng: trình cài đặt mở ra, mỗi lỗi đều nói điều gì đã xảy ra và cần làm gì, tải xuống bị ngắt tiếp tục từ chỗ dừng và có thể tạm dừng. YouTube và Instagram được chính trình đọc của Rism đọc từ lần chạm đầu tiên, không cần đăng nhập, không cần tài khoản."
+  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "Cập nhật Rism giờ là một hành trình rõ ràng: trình cài đặt mở ra, mỗi lỗi đều nói điều gì đã xảy ra và cần làm gì, tải xuống bị ngắt tiếp tục từ chỗ dừng và có thể tạm dừng. YouTube và Instagram được chính trình đọc của Rism đọc từ lần chạm đầu tiên, không cần đăng nhập, không cần tài khoản.",
+  "Getting the video ready…": "Đang chuẩn bị video…",
+  "Almost ready…": "Sắp xong…",
+  "Rism's reader is busy right now. Wait a moment and try again.": "Trình đọc của Rism đang bận. Hãy đợi một chút rồi thử lại.",
+  "This video took too long to get ready. Try again in a minute.": "Video này mất quá lâu để sẵn sàng. Hãy thử lại sau một phút.",
+  "The download link for this video ran out. Retry and Rism gets a fresh one.": "Liên kết tải video này đã hết hạn. Thử lại, Rism sẽ lấy liên kết mới.",
+  "Instagram wouldn't give this file, either way Rism tried. Retry, or try again a little later.": "Instagram không đưa tệp này bằng bất kỳ cách nào Rism đã thử. Hãy thử lại, hoặc thử lại sau một chút.",
+  "The video arrived incomplete, so Rism saved nothing. Retry — it continues from what it already has.": "Video đến không đầy đủ, nên Rism không lưu gì cả. Thử lại — nó tiếp tục từ chỗ đã dừng.",
+  "There isn't enough room on your phone for this file. Free some space and try again.": "Không đủ chỗ trên điện thoại cho tệp này. Hãy giải phóng bớt dung lượng rồi thử lại.",
+  "Rism couldn't put this video's picture and sound together. Pick another quality — 1080p or lower usually works.": "Rism không thể ghép hình ảnh và âm thanh của video này. Hãy chọn chất lượng khác — 1080p trở xuống thường dùng được.",
+  "Retry after making room. Your downloads stay as they are.": "Thử lại sau khi dọn dung lượng. Các bản tải của bạn vẫn giữ nguyên.",
+  "Retry asks for the same video again and continues from what it already has.": "Thử lại sẽ yêu cầu lại cùng video đó và tiếp tục từ chỗ đã dừng.",
+  "A faster quality menu, steadier downloads": "Menu chất lượng nhanh hơn, tải xuống ổn định hơn",
+  "YouTube links open their quality menu right away, with the sizes filling in while you pick. YouTube downloads go through one steady stream and continue from where they stopped, Instagram downloads fall back on their own when a link fails, sound only is saved as it is (M4A for AAC) in Music, picture and sound always come from the same family so no MKV is forced, and a video is only saved when every part of it arrived whole.": "Các liên kết YouTube mở menu chất lượng ngay lập tức, kích thước hiện dần trong khi bạn chọn. Tải YouTube đi qua một luồng ổn định và tiếp tục từ chỗ dừng, tải Instagram tự chuyển sang cách khác khi liên kết thất bại, chỉ âm thanh được lưu nguyên vẹn (M4A cho AAC) trong Nhạc, hình và tiếng luôn cùng một họ nên không bị ép MKV, và video chỉ được lưu khi mọi phần của nó đã đến đủ."
 }

@@ -297,7 +297,20 @@ fn audio_ok_in(codec: AudioCodec, container: Container) -> bool {
 
 /// Compute the quality-picker list for `info` targeting `container`.
 pub fn compute_choices(info: &VideoInfo, container: Container) -> Vec<Choice> {
-    compute_choices_preferring(info, container, None)
+    compute_choices_impl(info, container, None, false)
+}
+
+/// [`compute_choices`] with the resolver's pairing rule (0.6): the picture and its sound are
+/// taken from ONE family — H.264 (or AV1/HEVC) with AAC, VP9 with Opus — and put in that
+/// family's own container (an MP4, a WebM). A pair of mixed families, which only an MKV can
+/// hold, is never chosen while a whole same-family pair exists at that height; when the
+/// requested container cannot hold the family, the family's own container is used instead of
+/// MKV. Only a page with no same-family pair anywhere keeps the mixed pair, as the MKV it is.
+///
+/// The app's own muxer on Android copies bytes and joins nothing else, so this is what makes
+/// a separate-track download finish as one playable file.
+pub fn compute_choices_pairing(info: &VideoInfo, container: Container) -> Vec<Choice> {
+    compute_choices_impl(info, container, None, true)
 }
 
 /// [`compute_choices`], with `prefer` winning over the other codecs the container takes at the
@@ -307,6 +320,63 @@ pub fn compute_choices_preferring(
     container: Container,
     prefer: Option<VideoCodec>,
 ) -> Vec<Choice> {
+    compute_choices_impl(info, container, prefer, false)
+}
+
+/// The container a codec family's pair is put in by copying the bytes: H.264/AV1/HEVC with
+/// AAC into an MP4, VP9/VP8 with Opus into a WebM.
+fn family_container(video: VideoCodec) -> Option<Container> {
+    match video {
+        VideoCodec::H264 | VideoCodec::Av1 | VideoCodec::Hevc => Some(Container::Mp4),
+        VideoCodec::Vp9 | VideoCodec::Vp8 => Some(Container::Webm),
+        VideoCodec::Other | VideoCodec::Unknown => None,
+    }
+}
+
+/// Whether `audio` belongs to the family of `video`: AAC with the MP4 picture codecs, Opus
+/// with the WebM ones.
+fn same_family(video: VideoCodec, audio: AudioCodec) -> bool {
+    matches!(
+        (video, audio),
+        (VideoCodec::H264 | VideoCodec::Av1 | VideoCodec::Hevc, AudioCodec::Aac)
+            | (VideoCodec::Vp9 | VideoCodec::Vp8, AudioCodec::Opus)
+    )
+}
+
+/// The sound `video` is paired with. Under the pairing rule it is the sound of the picture's
+/// own family when the page has one (`true` in the second element); else, or without the rule,
+/// the usual best sound.
+fn pair_for(
+    video: &Format,
+    formats: &[Format],
+    container: Container,
+    pairing: bool,
+) -> Option<(&Format, bool)> {
+    let vcodec = VideoCodec::from_codec(video.vcodec.as_deref());
+    if pairing {
+        let rank = |f: &Format| {
+            audio_rank(AudioCodec::from_codec(f.acodec.as_deref()), container).unwrap_or(9)
+        };
+        let same = formats
+            .iter()
+            .filter(|f| f.usable && f.kind == FormatKind::Audio)
+            .filter(|f| same_family(vcodec, AudioCodec::from_codec(f.acodec.as_deref())))
+            .min_by(|a, b| audio_better(a, b, rank));
+        if let Some(a) = same {
+            return Some((a, true));
+        }
+    }
+    best_audio(formats, container)
+        .or_else(|| best_audio(formats, Container::Mkv))
+        .map(|a| (a, false))
+}
+
+fn compute_choices_impl(
+    info: &VideoInfo,
+    container: Container,
+    prefer: Option<VideoCodec>,
+    pairing: bool,
+) -> Vec<Choice> {
     let formats = &info.formats;
     let duration = info.duration;
     let mut out = Vec::new();
@@ -314,7 +384,6 @@ pub fn compute_choices_preferring(
         return out;
     }
 
-    let audio = best_audio(formats, container).or_else(|| best_audio(formats, Container::Mkv));
     let has_audio_only = formats
         .iter()
         .any(|f| f.usable && f.kind == FormatKind::Audio);
@@ -344,9 +413,17 @@ pub fn compute_choices_preferring(
                 None => 20,
             }
         };
+        // Under the pairing rule a picture whose own family's sound exists (a whole pair, or a
+        // file that needs no pair) wins over one that would have to mix families.
+        let whole = |f: &Format| {
+            !pairing
+                || f.kind == FormatKind::Muxed
+                || pair_for(f, formats, container, pairing).is_some_and(|(_, same)| same)
+        };
         let Some(best) = candidates.iter().copied().min_by(|a, b| {
-            fps_bucket(b)
-                .cmp(&fps_bucket(a))
+            whole(b)
+                .cmp(&whole(a))
+                .then(fps_bucket(b).cmp(&fps_bucket(a)))
                 .then(rank(a).cmp(&rank(b)))
                 // Prefer separate video + best audio over a pre-muxed (usually low-bitrate audio) file.
                 .then(
@@ -361,7 +438,11 @@ pub fn compute_choices_preferring(
 
         let vcodec = VideoCodec::from_codec(best.vcodec.as_deref());
         let muxed = best.kind == FormatKind::Muxed;
-        let pair_audio = if muxed { None } else { audio };
+        let (pair_audio, same_family_pair) = match (muxed, pair_for(best, formats, container, pairing)) {
+            (true, _) => (None, false),
+            (false, Some((a, same))) => (Some(a), same),
+            (false, None) => (None, false),
+        };
         let acodec = if muxed {
             AudioCodec::from_codec(best.acodec.as_deref())
         } else {
@@ -378,6 +459,14 @@ pub fn compute_choices_preferring(
         } else {
             Container::Mkv
         };
+        // The pairing rule: a whole same-family pair is a plain copy in its own container. A
+        // requested container that cannot hold the family (H.264 asked as WebM, VP9 as MP4) is
+        // not forced on it, and MKV is not either.
+        if pairing && same_family_pair && let Some(home) = family_container(vcodec) {
+            if video_rank(vcodec, container, hdr).is_none() || !audio_ok_in(acodec, container) {
+                target = home;
+            }
+        }
         if muxed && vcodec == VideoCodec::Unknown {
             // Unknown codecs (direct files): keep the file's own container when it is one of ours.
             target = match best.ext.as_str() {
@@ -468,11 +557,42 @@ pub fn compute_choices_preferring(
             audio_bitrate_kbps: None,
             accelerable,
             needs_encode: false,
+            source_ext: None,
         });
     }
 
     out.extend(audio_choices(formats, duration));
     out
+}
+
+/// The file types a sound format is stored in without any conversion.
+fn native_exts(fmt: AudioFormat) -> &'static [&'static str] {
+    match fmt {
+        AudioFormat::M4a => &["m4a", "mp4", "aac"],
+        AudioFormat::Opus => &["opus", "ogg", "webm"],
+        AudioFormat::Mp3 => &["mp3"],
+        AudioFormat::Flac => &["flac"],
+        AudioFormat::Wav => &["wav"],
+    }
+}
+
+/// Whether a sound-only download of a track stored as `src_ext`, saved as `fmt`, is the file as
+/// it is (a rename under its own type): no bitrate was asked for, and the track already is
+/// stored in that format's file type. An AAC `.m4a` saved as M4A and an Opus `.webm` saved as
+/// Opus both are.
+pub fn saves_as_is(fmt: AudioFormat, src_ext: &str, kbps: Option<u32>) -> bool {
+    let ext = src_ext.trim_start_matches('.').to_ascii_lowercase();
+    kbps.is_none() && native_exts(fmt).contains(&ext.as_str())
+}
+
+/// The sound-only choice a download saves when the user picked none (0.6): the first one that
+/// needs no conversion, so the track is saved exactly as the page has it (an `.m4a` for AAC,
+/// a `.webm` for Opus). Only when every sound row is a conversion is the first row taken.
+pub fn default_audio(choices: &[Choice]) -> Option<&Choice> {
+    let audio = || choices.iter().filter(|c| c.kind == ChoiceKind::Audio);
+    audio()
+        .find(|c| !c.needs_encode)
+        .or_else(|| audio().next())
 }
 
 fn audio_choices(formats: &[Format], duration: Option<f64>) -> Vec<Choice> {
@@ -493,9 +613,10 @@ fn audio_choices(formats: &[Format], duration: Option<f64>) -> Vec<Choice> {
         if let Some(s) = est {
             sub.push_str(&format!(" · ~{}", human_size(s)));
         }
-        // Android: finishing is a rename only when the downloaded track already is the target
-        // format; any other target needs an encoder the bundled build does not ship.
-        let needs_encode = src.ext.trim_start_matches('.').ne(fmt.ext());
+        // Finishing is a rename only when the downloaded track already is stored in the target
+        // format's file type; any other target needs an encoder the bundled build does not
+        // ship. The finished file is named after what the track really is.
+        let needs_encode = !saves_as_is(fmt, &src.ext, kbps);
         Choice {
             id: id.to_string(),
             kind: ChoiceKind::Audio,
@@ -512,6 +633,7 @@ fn audio_choices(formats: &[Format], duration: Option<f64>) -> Vec<Choice> {
             audio_bitrate_kbps: kbps,
             accelerable: src.is_progressive_http(),
             needs_encode,
+            source_ext: Some(src.ext.trim_start_matches('.').to_ascii_lowercase()),
             ..Default::default()
         }
     };

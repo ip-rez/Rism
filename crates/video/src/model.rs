@@ -336,6 +336,10 @@ pub struct Format {
     pub filesize_approx: Option<u64>,
     pub protocol: String,
     pub url: Option<String>,
+    /// A second address for the same bytes (the resolver's stream behind an Instagram direct
+    /// link): tried once when `url` fails. `None` for a plain download and for desktop probes.
+    #[serde(default)]
+    pub fallback_url: Option<String>,
     pub http_headers: BTreeMap<String, String>,
     /// `SDR`, `HDR10`, `HDR10+`, `HLG`, `DV` ...
     pub dynamic_range: Option<String>,
@@ -493,6 +497,11 @@ pub struct Choice {
     /// `default` so a stored probe JSON from an older build still deserializes.
     #[serde(default)]
     pub needs_encode: bool,
+    /// Sound only: the file type the downloaded track really is (`m4a` for AAC, `webm` for an
+    /// Opus track), so the finished file is named after its contents. `None` for a video.
+    /// `default` so a stored probe JSON from an older build still deserializes.
+    #[serde(default)]
+    pub source_ext: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -942,6 +951,7 @@ impl RawFormat {
             filesize_approx: to_u64(self.filesize_approx),
             protocol,
             url: self.url,
+            fallback_url: None,
             http_headers: self.http_headers,
             dynamic_range: self.dynamic_range,
             language: self.language,

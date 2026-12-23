@@ -1483,5 +1483,18 @@
   "What arrived was kept — try again and it continues from where it stopped.": "受信済みの部分は保持されています — もう一度試すと中断した位置から再開します。",
   "Verify": "確認",
   "The updater, rebuilt": "アップデーターを刷新",
-  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "Rism の更新は明確な流れになりました。インストーラーが開き、失敗のたびに何が起きたかと次に何をすべきかが表示され、中断されたダウンロードは止まった位置から再開し、一時停止もできます。YouTube と Instagram は最初のタップから Rism 自身のリーダーが読み取ります。ログインもアカウントも不要です。"
+  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "Rism の更新は明確な流れになりました。インストーラーが開き、失敗のたびに何が起きたかと次に何をすべきかが表示され、中断されたダウンロードは止まった位置から再開し、一時停止もできます。YouTube と Instagram は最初のタップから Rism 自身のリーダーが読み取ります。ログインもアカウントも不要です。",
+  "Getting the video ready…": "動画を準備しています…",
+  "Almost ready…": "もう少しで準備完了…",
+  "Rism's reader is busy right now. Wait a moment and try again.": "Rism のリーダーは現在混み合っています。少し待ってからもう一度お試しください。",
+  "This video took too long to get ready. Try again in a minute.": "この動画の準備に時間がかかりすぎました。1 分後にもう一度お試しください。",
+  "The download link for this video ran out. Retry and Rism gets a fresh one.": "この動画のダウンロードリンクの有効期限が切れました。もう一度試すと、Rism が新しいリンクを取得します。",
+  "Instagram wouldn't give this file, either way Rism tried. Retry, or try again a little later.": "Rism が試したどの方法でも Instagram がこのファイルを渡しませんでした。もう一度試すか、少し後にお試しください。",
+  "The video arrived incomplete, so Rism saved nothing. Retry — it continues from what it already has.": "動画が不完全な状態で届いたため、Rism は何も保存しませんでした。もう一度試すと、中断した場所から再開します。",
+  "There isn't enough room on your phone for this file. Free some space and try again.": "このファイルを保存する空き容量が電話にありません。空き容量を増やしてもう一度お試しください。",
+  "Rism couldn't put this video's picture and sound together. Pick another quality — 1080p or lower usually works.": "Rism はこの動画の映像と音声を結合できませんでした。別の画質を選んでください。1080p 以下ならたいてい動きます。",
+  "Retry after making room. Your downloads stay as they are.": "空き容量を増やしてからもう一度お試しください。ダウンロードはそのまま残ります。",
+  "Retry asks for the same video again and continues from what it already has.": "もう一度試すと同じ動画を要求し、中断した場所から再開します。",
+  "A faster quality menu, steadier downloads": "より速い画質メニューと、より安定したダウンロード",
+  "YouTube links open their quality menu right away, with the sizes filling in while you pick. YouTube downloads go through one steady stream and continue from where they stopped, Instagram downloads fall back on their own when a link fails, sound only is saved as it is (M4A for AAC) in Music, picture and sound always come from the same family so no MKV is forced, and a video is only saved when every part of it arrived whole.": "YouTube のリンクは画質メニューをすぐに開き、選んでいる間にサイズが表示されます。YouTube のダウンロードは 1 つの安定したストリームを通り、中断した場所から再開します。Instagram のダウンロードはリンクが失敗すると自動で別の方法に切り替わります。「音声のみ」はそのまま（AAC なら M4A）ミュージックに保存されます。映像と音声は必ず同じファミリーから取られるため MKV になることはなく、動画はすべての部分が完全に届いたときにのみ保存されます。"
 }

@@ -73,9 +73,15 @@ pub fn media_save_dir(
     categories::save_dir_for(category, base, use_category_folders)
 }
 
-/// The extension of the file a quality choice produces: the audio format for sound-only
-/// choices (converted or not), else the choice's container.
+/// The extension of the file a quality choice produces: the choice's container for a video;
+/// for sound only, the file type the track really is when it is saved as it is (0.6: an `.m4a`
+/// for AAC, a `.webm` for an Opus track), else the audio format it is converted to.
 pub fn final_ext(choice: &rism_video::Choice) -> String {
+    if choice.kind == rism_video::ChoiceKind::Audio && !choice.needs_encode
+        && let Some(ext) = choice.source_ext.as_deref().filter(|e| !e.is_empty())
+    {
+        return ext.to_string();
+    }
     choice
         .audio_format
         .map_or_else(|| choice.container.ext().to_string(), |f| f.ext().to_string())
@@ -177,6 +183,33 @@ mod tests {
         assert_eq!(final_ext(&base), "m4a", "an audio choice carries its audio format");
         let video = rism_video::Choice { kind: rism_video::ChoiceKind::Video, audio_format: None, container: rism_video::Container::Webm, ..base.clone() };
         assert_eq!(final_ext(&video), "webm", "a video choice carries its container");
+    }
+
+    #[test]
+    fn sound_only_saved_as_it_is_is_named_after_the_track_s_real_file_type() {
+        // 0.6: an Opus track comes as a WebM file; saved without a conversion it stays a `.webm`
+        // (what players open), not the `.opus` the target format's name suggests. A conversion
+        // still names its target.
+        let opus = rism_video::Choice {
+            kind: rism_video::ChoiceKind::Audio,
+            container: rism_video::Container::Mp4,
+            audio_format: Some(rism_video::AudioFormat::Opus),
+            needs_encode: false,
+            source_ext: Some("webm".into()),
+            ..Default::default()
+        };
+        assert_eq!(final_ext(&opus), "webm");
+        let converted = rism_video::Choice { needs_encode: true, audio_bitrate_kbps: Some(160), ..opus.clone() };
+        assert_eq!(final_ext(&converted), "opus", "a conversion is named after its target");
+        let aac = rism_video::Choice {
+            audio_format: Some(rism_video::AudioFormat::M4a),
+            source_ext: Some("m4a".into()),
+            ..opus
+        };
+        assert_eq!(final_ext(&aac), "m4a");
+        // An older stored choice without the field: the target's name, as before.
+        let old = rism_video::Choice { source_ext: None, ..aac };
+        assert_eq!(final_ext(&old), "m4a");
     }
 
     #[test]

@@ -2762,10 +2762,17 @@ button {
 }
 .vid-card__meta {
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
   color: var(--m-text-3);
   unicode-bidi: plaintext;
 }
+.vid-card__facts { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
 /* Where the file will go, said before the download starts. */
 .vid-cat {
@@ -2802,6 +2809,55 @@ button {
 
 /* The quality menu: one row per quality, resolution and size; unusable ones say why. */
 .vid-pick { display: flex; flex-direction: column; gap: 14px; padding: 4px 2px 6px; }
+
+/* 0.6: the menu's own state, on the card's one meta line: "Getting the video ready…" while the
+   whole answer is on its way, gone once it landed — the line keeps its height, so the quality
+   rows below it never move. */
+.vid-preparing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  color: var(--m-accent);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  unicode-bidi: plaintext;
+}
+.vid-preparing__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: currentColor;
+  animation: vid-pulse 1.4s ease-in-out infinite;
+}
+/* The download's own one line under the progress bar ("Getting the video ready…"). */
+/* Always one line tall (a line with no text keeps the footer from jumping). */
+.vid-run__detail {
+  margin: -6px 0 0;
+  text-align: start;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--m-text-2);
+  min-height: 18px;
+  unicode-bidi: plaintext;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes vid-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vid-preparing__dot { animation: none; }
+}
 .vid-rows {
   display: flex;
   flex-direction: column;

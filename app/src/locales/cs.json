@@ -1558,5 +1558,18 @@
   "What arrived was kept — try again and it continues from where it stopped.": "To, co dorazilo, bylo zachováno — zkuste to znovu a pokračuje se tam, kde skončilo.",
   "Verify": "Ověření",
   "The updater, rebuilt": "Aktualizátor přepracován",
-  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "Aktualizace Rism je teď jasná cesta: instalátor se otevře, každé selhání řekne, co se stalo a co dělat, přerušené stahování pokračuje tam, kde skončilo, a lze ho pozastavit. YouTube a Instagram čte Rismův vlastní čtecí modul od prvního klepnutí — bez přihlášení, bez účtu."
+  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "Aktualizace Rism je teď jasná cesta: instalátor se otevře, každé selhání řekne, co se stalo a co dělat, přerušené stahování pokračuje tam, kde skončilo, a lze ho pozastavit. YouTube a Instagram čte Rismův vlastní čtecí modul od prvního klepnutí — bez přihlášení, bez účtu.",
+  "Getting the video ready…": "Připravuje se video…",
+  "Almost ready…": "Téměř hotovo…",
+  "Rism's reader is busy right now. Wait a moment and try again.": "Čtečka Rism je teď zaneprázdněná. Chvíli počkej a zkus to znovu.",
+  "This video took too long to get ready. Try again in a minute.": "Příprava tohoto videa trvala příliš dlouho. Zkus to znovu za minutu.",
+  "The download link for this video ran out. Retry and Rism gets a fresh one.": "Odkaz ke stažení tohoto videa vypršel. Zkus to znovu a Rism získá nový.",
+  "Instagram wouldn't give this file, either way Rism tried. Retry, or try again a little later.": "Instagram tento soubor nepředal žádnou cestou, kterou Rism zkusil. Zkus to znovu, nebo o chvíli později.",
+  "The video arrived incomplete, so Rism saved nothing. Retry — it continues from what it already has.": "Video přišlo neúplné, takže Rism nic neuložil. Zkus to znovu — pokračuje tam, kde skončilo.",
+  "There isn't enough room on your phone for this file. Free some space and try again.": "V telefonu není pro tento soubor dost místa. Uvolni trochu místa a zkus to znovu.",
+  "Rism couldn't put this video's picture and sound together. Pick another quality — 1080p or lower usually works.": "Rism nedokázal spojit obraz a zvuk tohoto videa. Vyber jinou kvalitu — 1080p a níž většinou funguje.",
+  "Retry after making room. Your downloads stay as they are.": "Zkus to znovu po uvolnění místa. Tvá stahování zůstanou, jak jsou.",
+  "Retry asks for the same video again and continues from what it already has.": "Nový pokus si znovu vyžádá stejné video a pokračuje tam, kde skončilo.",
+  "A faster quality menu, steadier downloads": "Rychlejší menu kvality a stabilnější stahování",
+  "YouTube links open their quality menu right away, with the sizes filling in while you pick. YouTube downloads go through one steady stream and continue from where they stopped, Instagram downloads fall back on their own when a link fails, sound only is saved as it is (M4A for AAC) in Music, picture and sound always come from the same family so no MKV is forced, and a video is only saved when every part of it arrived whole.": "Odkazy na YouTube hned otevřou menu kvality a velikosti se doplňují, zatímco vybíráš. Stahování z YouTube jde přes jeden stabilní proud a pokračuje tam, kde se zastavilo, stahování z Instagramu se samo uchýlí k jiné cestě, když odkaz selže, jen zvuk se uloží tak, jak je (M4A pro AAC) do Hudební, obraz a zvuk vždy patří do stejné rodiny, takže se MKV nevynucuje, a video se uloží, jen když dorazil každý jeho celek."
 }

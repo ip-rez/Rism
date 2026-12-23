@@ -584,6 +584,12 @@ pub(crate) fn video_ext(
     settings: &Settings,
 ) -> String {
     if choice_is_audio(choice) {
+        // Saved as it is (0.6): the track's real file type, else the format it is converted to.
+        if choice.get("needsEncode") != Some(&serde_json::Value::Bool(true))
+            && let Some(ext) = choice.get("sourceExt").and_then(|v| v.as_str()).filter(|e| !e.is_empty())
+        {
+            return ext.to_string();
+        }
         let fmt = choice
             .get("audioFormat")
             .and_then(|v| v.as_str())
@@ -890,6 +896,19 @@ pub(crate) struct VideoJob {
     handles: Mutex<Vec<DownloadHandle>>,
     cancel: CancellationToken,
     stop: Mutex<Option<StopKind>>,
+    /// Which allowed second ways a stream already used (0.6), by its key: each is tried once.
+    recovered: Mutex<HashMap<String, StreamRecovery>>,
+}
+
+/// The second ways one stream may be tried by, each once (see `VideoJob::recover_stream`).
+#[derive(Debug, Default, Clone, Copy)]
+struct StreamRecovery {
+    /// The server's stream behind a failed direct link (Instagram).
+    fallback: bool,
+    /// A fresh token behind an expired one (YouTube).
+    refresh: bool,
+    /// The same address again after a cut-off body.
+    again: bool,
 }
 
 impl VideoJob {
@@ -903,6 +922,7 @@ impl VideoJob {
             handles: Mutex::new(Vec::new()),
             cancel: CancellationToken::new(),
             stop: Mutex::new(None),
+            recovered: Mutex::new(HashMap::new()),
         });
         let core = core.clone();
         let item = item.clone();
@@ -1197,7 +1217,13 @@ impl VideoJob {
         item: &DownloadItem,
         mut plan: rism_video::AcceleratedPlan,
     ) -> Result<(PathBuf, u64)> {
-        let settings = core.settings();
+        // A page the resolver read (0.6): its finished file is real media, checked as such.
+        let via_resolver = item
+            .request
+            .as_ref()
+            .and_then(|r| r.get("pageUrl"))
+            .and_then(|v| v.as_str())
+            .is_some_and(|p| resolver_site(p).is_some());
         let temp = video_temp_dir(item);
         tokio::fs::create_dir_all(&temp).await?;
         hide_dir(&temp);
@@ -1252,67 +1278,11 @@ impl VideoJob {
             None => HashMap::new(),
         };
 
-        let mut handles = Vec::new();
-        let mut optional = Vec::new();
-        for s in &plan.streams {
-            let Ok(url) = Url::parse(&s.url) else {
-                continue;
-            };
-            let piece = pieces.get(&s.file_name);
-            let mut req = DownloadRequest::new(url.clone(), temp.clone());
-            req.headers = s.headers.clone();
-            req.destination.file_name =
-                Some(piece.map_or_else(|| s.file_name.clone(), |p| p.body.clone()));
-            req.destination.conflict = ConflictPolicy::Overwrite;
-            req.window = piece.map(|p| (p.from, p.to));
-            req.connections = if matches!(s.role, StreamRole::Subtitle | StreamRole::Thumbnail) {
-                1
-            } else {
-                connections
-            };
-            req.max_request_size = s.chunk_size;
-            req.speed_limit = item.speed_limit;
-            req.proxy = Some(proxy_for(&settings, &req.url));
-            let key = piece.map_or(&s.file_name, |p| &p.body);
-            let resume = stored.get(key).cloned().map(|st| st.with_url(url));
-            // A stream an earlier run finished is in place: a finished download keeps no resume
-            // state, and starting it again overwrote it from the first byte (#270).
-            if resume.is_none() && temp.join(key).is_file() {
-                continue;
-            }
-            let h = core.0.engine.start(req, resume, limiters_for(core, item));
-            if s.optional {
-                optional.push(h.clone());
-            }
-            handles.push((h, s.optional));
-        }
-        *self.handles.lock() = handles.iter().map(|(h, _)| h.clone()).collect();
-        self.set(|s| {
-            s.status = Status::Downloading;
-            s.detail = None;
-        });
-        for (h, is_optional) in &handles {
-            match h.wait().await {
-                Ok(_) => {}
-                Err(e) if *is_optional => {
-                    tracing::info!("optional stream skipped: {}", e.user_message())
-                }
-                Err(EngineError::Paused) | Err(EngineError::Cancelled) => {
-                    // The resume state is read once this returns: let the other streams finish
-                    // stopping first, or theirs is lost and they start over (#270).
-                    for (other, _) in &handles {
-                        let _ = other.wait().await;
-                    }
-                    return Err(anyhow!("stopped"));
-                }
-                Err(e) => {
-                    for (other, _) in &handles {
-                        other.cancel(false);
-                    }
-                    return Err(anyhow!("{}", e.user_message()));
-                }
-            }
-        }
+        // Every media stream, to the end: a failed direct link falls back to the server's
+        // stream once (Instagram), an expired stream token is refreshed once (YouTube), a
+        // short track is fetched again — and no file that is not whole reaches the merge.
+        self.download_streams(core, item, &plan, &stored, &pieces, &temp, connections)
+            .await?;
         self.handles.lock().clear();
 
         // Each part's stream file: the stream's header, then its pieces.
@@ -1321,6 +1291,12 @@ impl VideoJob {
                 .await
                 .with_context(|| format!("assembling {name}"))?;
         }
+
+        // Before anything is put together: every media track must be whole (a short track
+        // made a 26 KB "video" on the phone). An incomplete one is fetched again once; a
+        // track that stays incomplete fails the download with a way forward.
+        self.ensure_whole_tracks(core, item, &plan, &stored, &pieces, &temp, connections)
+            .await?;
 
         self.set(|s| {
             s.status = Status::Processing;
@@ -1336,6 +1312,17 @@ impl VideoJob {
         });
         plan.post.set_input_dir(&temp);
         check_room_to_merge(&plan.post)?;
+        // How much media went in, read before the post-process may consume the inputs: the
+        // finished file is weighed against it.
+        let inputs_len: u64 = plan
+            .post
+            .inputs
+            .iter()
+            .filter_map(|i| i.path.as_ref())
+            .filter(|p| p.is_file())
+            .filter_map(|p| std::fs::metadata(p).ok())
+            .map(|m| m.len())
+            .sum();
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<YtProgress>();
         let post = core
             .0
@@ -1351,12 +1338,272 @@ impl VideoJob {
                 }
             }
         };
+        // The finished file is checked too: it is called a success only when it is whole and
+        // of the kind its name says.
+        if let Err(e) = final_file_is_whole(&out, inputs_len, via_resolver) {
+            let _ = tokio::fs::remove_file(&out).await;
+            remove_temp_dir(&temp).await;
+            return Err(e);
+        }
         remove_temp_dir(&temp).await;
         let size = tokio::fs::metadata(&out)
             .await
             .map(|m| m.len())
             .unwrap_or(0);
         Ok((out, size))
+    }
+
+    /// Downloads every stream of the plan to the end, each with the fallbacks the resolver's
+    /// contract allows (see [`VideoJob::recover_stream`]).
+    #[allow(clippy::too_many_arguments)]
+    async fn download_streams(
+        &self,
+        core: &Core,
+        item: &DownloadItem,
+        plan: &rism_video::AcceleratedPlan,
+        stored: &HashMap<String, ResumeState>,
+        pieces: &HashMap<String, PartPiece>,
+        temp: &Path,
+        connections: u8,
+    ) -> Result<()> {
+        let settings = core.settings();
+        // Every stream of the plan, in the plan's order; one that an earlier run finished is
+        // already in place (a finished download keeps no resume state, and starting it again
+        // overwrote it from the first byte, #270).
+        let mut pending: Vec<(&rism_video::StreamSpec, Option<DownloadHandle>)> = Vec::new();
+        for s in &plan.streams {
+            let Ok(url) = Url::parse(&s.url) else {
+                continue;
+            };
+            let key = stream_key(s, pieces);
+            let resume = stored.get(key).cloned().map(|st| st.with_url(url.clone()));
+            if resume.is_none() && temp.join(key).is_file() {
+                pending.push((s, None));
+                continue;
+            }
+            let req = stream_request(s, &url, pieces, temp, connections, item, &settings);
+            let h = core.0.engine.start(req, resume, limiters_for(core, item));
+            pending.push((s, Some(h)));
+        }
+        *self.handles.lock() = pending.iter().filter_map(|(_, h)| h.clone()).collect();
+        self.set(|s| {
+            s.status = Status::Downloading;
+            s.detail = None;
+        });
+        let mut failure: Option<anyhow::Error> = None;
+        for (s, h) in &pending {
+            let Some(h) = h else { continue };
+            let outcome = match h.wait().await {
+                Ok(_) => Ok(()),
+                Err(e) if s.optional => {
+                    tracing::info!("optional stream skipped: {}", e.user_message());
+                    Ok(())
+                }
+                Err(EngineError::Paused) | Err(EngineError::Cancelled) => {
+                    // The resume state is read once this returns: let the other streams finish
+                    // stopping first, or theirs is lost and they start over (#270).
+                    for (_, other) in &pending {
+                        if let Some(other) = other {
+                            let _ = other.wait().await;
+                        }
+                    }
+                    return Err(anyhow!("stopped"));
+                }
+                Err(e) => {
+                    // 0.6: the failure is acted on once — the server's stream behind a failed
+                    // direct link (Instagram), a fresh token behind an expired one (YouTube),
+                    // or the same address again for a cut-off body — each continuing from the
+                    // bytes already on disk.
+                    self.recover_stream(core, item, plan, s, h, &e, stored, pieces, temp, connections)
+                        .await
+                }
+            };
+            if let Err(e) = outcome {
+                for (_, other) in &pending {
+                    if let Some(other) = other {
+                        other.cancel(false);
+                    }
+                }
+                failure = Some(e);
+                break;
+            }
+        }
+        if let Some(e) = failure {
+            self.handles.lock().clear();
+            return Err(e);
+        }
+        self.handles.lock().clear();
+        Ok(())
+    }
+
+    /// A stream that did not get to its end: the same bytes are taken from the server's
+    /// stream behind a failed direct link (Instagram, once), from a fresh token behind an
+    /// expired one (YouTube, once), or from the same address again (once) — each continuing
+    /// from the bytes already on disk, so nothing that was downloaded is thrown away. When
+    /// every allowed way is used up, the failure is said as what it is.
+    #[allow(clippy::too_many_arguments)]
+    async fn recover_stream(
+        &self,
+        core: &Core,
+        item: &DownloadItem,
+        _plan: &rism_video::AcceleratedPlan,
+        s: &rism_video::StreamSpec,
+        h: &DownloadHandle,
+        error: &EngineError,
+        _stored: &HashMap<String, ResumeState>,
+        pieces: &HashMap<String, PartPiece>,
+        temp: &Path,
+        connections: u8,
+    ) -> Result<()> {
+        let key = stream_key(s, pieces).to_string();
+        // Which second ways this stream still has (each is tried once). Read and let go of
+        // the lock before anything is awaited.
+        let used = *self.recovered.lock().entry(key.clone()).or_default();
+        let url = Url::parse(&s.url)?;
+        let resume = h.resume_state().map(|st| st.with_url(url));
+        // Instagram: the site's own link failed, the server's stream for the same bytes is
+        // tried once, from the byte the direct link stopped at.
+        if direct_failure(error) && !used.fallback {
+            if let Some(fb) = s.fallback_url.as_deref().and_then(|u| Url::parse(u).ok()) {
+                self.mark_recovered(&key, |u| u.fallback = true);
+                tracing::info!("stream {} on the direct link ({}); continuing on the server's stream", s.file_name, error.user_message());
+                let settings = core.settings();
+                let mut again = s.clone();
+                again.url = fb.to_string();
+                again.fallback_url = None;
+                let req = stream_request(&again, &fb, pieces, temp, connections, item, &settings);
+                let h = core.0.engine.start(req, resume.clone().map(|st| st.with_url(fb.clone())), limiters_for(core, item));
+                *self.handles.lock() = vec![h.clone()];
+                self.set(|st| st.detail = Some(stream_detail(s.role)));
+                return match h.wait().await {
+                    Ok(_) => Ok(()),
+                    Err(EngineError::Paused) | Err(EngineError::Cancelled) => Err(anyhow!("stopped")),
+                    Err(e) => Err(anyhow!(
+                        "instagram:both_failed: the site's link ({}) and the server's stream ({}) both failed",
+                        error.user_message(),
+                        e.user_message()
+                    )),
+                };
+            }
+        }
+        // YouTube: the stream token is no longer accepted. A fresh answer for the page gives a
+        // fresh token for the same format (once per stream), and the bytes already on disk stay.
+        if token_expired(error) && !used.refresh {
+            if let Some(r) = s.refresh.as_ref() {
+                self.mark_recovered(&key, |u| u.refresh = true);
+                tracing::info!("stream {} was refused ({}); asking the resolver for a fresh token", s.file_name, error.user_message());
+                self.set(|st| st.detail = Some("Refreshing the link".into()));
+                invalidate_page(core, &r.page_url);
+                let info = resolve_page(core, &r.page_url, &self.cancel).await?;
+                if let Some((url, again)) = refreshed_stream(&info, r, s) {
+                    let settings = core.settings();
+                    let req = stream_request(&again, &url, pieces, temp, connections, item, &settings);
+                    let h = core.0.engine.start(
+                        req,
+                        resume.clone().map(|st| st.with_url(url.clone())),
+                        limiters_for(core, item),
+                    );
+                    *self.handles.lock() = vec![h.clone()];
+                    self.set(|st| st.detail = Some(stream_detail(s.role)));
+                    return match h.wait().await {
+                        Ok(_) => Ok(()),
+                        Err(EngineError::Paused) | Err(EngineError::Cancelled) => Err(anyhow!("stopped")),
+                        Err(e) => Err(anyhow!("stream:expired: {}", e.user_message())),
+                    };
+                }
+                return Err(anyhow!("stream:expired: the fresh answer has no format {}", r.format_id));
+            }
+        }
+        // A body cut off, a connection dropped: the same address again, from where it stopped
+        // (the stream supports exact ranges), once.
+        if cut_off(error) && !used.again {
+            self.mark_recovered(&key, |u| u.again = true);
+            tracing::info!("stream {} was cut off ({}); continuing", s.file_name, error.user_message());
+            let settings = core.settings();
+            let url = Url::parse(&s.url)?;
+            let req = stream_request(s, &url, pieces, temp, connections, item, &settings);
+            let h = core.0.engine.start(req, resume, limiters_for(core, item));
+            *self.handles.lock() = vec![h.clone()];
+            self.set(|st| st.detail = Some(stream_detail(s.role)));
+            return match h.wait().await {
+                Ok(_) => Ok(()),
+                Err(EngineError::Paused) | Err(EngineError::Cancelled) => Err(anyhow!("stopped")),
+                // Cut off twice by the same address, or not allowed to continue: the track
+                // cannot be had whole from it.
+                Err(e) if cut_off(&e) || matches!(e, EngineError::RangeNotSupported) => Err(anyhow!(
+                    "video:track_incomplete: the server could not deliver the track whole ({})",
+                    e.user_message()
+                )),
+                Err(e) => Err(anyhow!("{}", e.user_message())),
+            };
+        }
+        // The server would not let the download continue from where it stopped: the track
+        // could not be had whole, which is what the user is told.
+        if matches!(error, EngineError::RangeNotSupported) {
+            return Err(anyhow!(
+                "video:track_incomplete: the server would not let the track be continued ({})",
+                error.user_message()
+            ));
+        }
+        Err(anyhow!("{}", error.user_message()))
+    }
+
+    /// Notes that a stream used one of its second ways (each is allowed once).
+    fn mark_recovered(&self, key: &str, mark: impl FnOnce(&mut StreamRecovery)) {
+        if let Some(used) = self.recovered.lock().get_mut(key) {
+            mark(used);
+        }
+    }
+
+    /// Every media track is checked before anything is put together (a track the server cut
+    /// short must never become a tiny "finished" file). One that is not whole is fetched again
+    /// — from the server's stream, from a fresh token, or from the first byte — once; a track
+    /// that stays short fails the download.
+    #[allow(clippy::too_many_arguments)]
+    async fn ensure_whole_tracks(
+        &self,
+        core: &Core,
+        item: &DownloadItem,
+        plan: &rism_video::AcceleratedPlan,
+        _stored: &HashMap<String, ResumeState>,
+        pieces: &HashMap<String, PartPiece>,
+        temp: &Path,
+        connections: u8,
+    ) -> Result<()> {
+        let settings = core.settings();
+        let duration = plan.post.duration;
+        // A part is assembled from its pieces (`join_piece`) and weighed by the muxer; the
+        // size check is for whole tracks.
+        if !pieces.is_empty() {
+            return Ok(());
+        }
+        for s in plan.streams.iter().filter(|s| !s.optional) {
+            let key = stream_key(s, pieces);
+            let path = temp.join(key);
+            let len = tokio::fs::metadata(&path).await.map(|m| m.len()).unwrap_or(0);
+            if let Some(why) = track_is_whole(&path, len, s.size, duration).err() {
+                tracing::warn!("stream {} is not whole ({}); fetching it again", s.file_name, why);
+                self.set(|st| st.detail = Some("Fetching a missing piece".into()));
+                let _ = tokio::fs::remove_file(&path).await;
+                let url = Url::parse(&s.url)?;
+                let req = stream_request(s, &url, pieces, temp, connections, item, &settings);
+                let h = core.0.engine.start(req, None, limiters_for(core, item));
+                *self.handles.lock() = vec![h.clone()];
+                let waited = h.wait().await;
+                self.handles.lock().clear();
+                if !matches!(&waited, Err(EngineError::Paused) | Err(EngineError::Cancelled)) {
+                    let len = tokio::fs::metadata(&path).await.map(|m| m.len()).unwrap_or(0);
+                    if track_is_whole(&path, len, s.size, duration).is_ok() {
+                        continue;
+                    }
+                }
+                let _ = tokio::fs::remove_file(&path).await;
+                remove_temp_dir(temp).await;
+                let e = waited.err().map(|e| e.user_message()).unwrap_or_default();
+                return Err(anyhow!("video:track_incomplete: {e}"));
+            }
+        }
+        Ok(())
     }
 
     async fn run_ytdlp(&self, core: &Core, job: rism_video::YtDlpJob) -> Result<(PathBuf, u64)> {
@@ -1412,6 +1659,206 @@ impl VideoJob {
             }
         });
     }
+}
+
+/// The file a stream is downloaded to (a part's piece file, else the stream's own name).
+fn stream_key<'a>(s: &'a rism_video::StreamSpec, pieces: &HashMap<String, PartPiece>) -> &'a str {
+    pieces.get(&s.file_name).map_or(s.file_name.as_str(), |p| p.body.as_str())
+}
+
+/// What the engine is asked for one stream of a plan.
+#[allow(clippy::too_many_arguments)]
+fn stream_request(
+    s: &rism_video::StreamSpec,
+    url: &Url,
+    pieces: &HashMap<String, PartPiece>,
+    temp: &Path,
+    connections: u8,
+    item: &DownloadItem,
+    settings: &Settings,
+) -> DownloadRequest {
+    let piece = pieces.get(&s.file_name);
+    let mut req = DownloadRequest::new(url.clone(), temp.to_path_buf());
+    req.headers = s.headers.clone();
+    req.destination.file_name = Some(piece.map_or_else(|| s.file_name.clone(), |p| p.body.clone()));
+    req.destination.conflict = ConflictPolicy::Overwrite;
+    req.window = piece.map(|p| (p.from, p.to));
+    req.connections = if matches!(s.role, StreamRole::Subtitle | StreamRole::Thumbnail) {
+        1
+    } else {
+        connections
+    };
+    req.max_request_size = s.chunk_size;
+    req.speed_limit = item.speed_limit;
+    req.proxy = Some(proxy_for(settings, url));
+    // The user's own retry count, as for every other download.
+    req.max_retries = Some(settings.downloads.max_retries.max(1));
+    req
+}
+
+/// What the list says while a stream is downloading.
+fn stream_detail(role: StreamRole) -> String {
+    match role {
+        StreamRole::Audio => "Downloading sound".into(),
+        StreamRole::Video => "Downloading video".into(),
+        _ => "Downloading".into(),
+    }
+}
+
+/// Whether a stream failed the way a site's direct link does (Instagram): the link was
+/// refused or is gone, the connection dropped, it stalled, or a web page came instead of the
+/// file. The server's stream for the same bytes is the one fallback.
+pub(crate) fn direct_failure(e: &EngineError) -> bool {
+    matches!(
+        e,
+        EngineError::Http { status: 403 | 404 | 410 }
+            | EngineError::Network { .. }
+            | EngineError::Timeout
+            | EngineError::WebPage
+            | EngineError::LinkExpired
+            | EngineError::BrowserCheck
+    )
+}
+
+/// Whether a stream token is no longer accepted (YouTube): one fresh token is asked for.
+pub(crate) fn token_expired(e: &EngineError) -> bool {
+    matches!(
+        e,
+        EngineError::Http { status: 401 | 403 | 410 } | EngineError::LinkExpired
+    )
+}
+
+/// Whether a stream's body was cut off before its end: the same address is tried again, from
+/// the byte it stopped at.
+pub(crate) fn cut_off(e: &EngineError) -> bool {
+    matches!(e, EngineError::Network { .. } | EngineError::Timeout)
+}
+
+/// The smallest share of an expected size a whole track can be: the server's size is an
+/// estimate, so a track a few percent short is still whole, while one that is mostly missing
+/// is not.
+const TRACK_TOLERANCE: u64 = 5;
+/// A track the server said was bigger than this, that came out smaller than that, is not a
+/// whole track whatever its expected size said (the 26 KB "video" of the phone test).
+const TRACK_MIN_ABSOLUTE: u64 = 64 << 10;
+/// Below this expected size a track is not judged by `TRACK_MIN_ABSOLUTE` (a short clip's
+/// sound track is legitimately small).
+const TRACK_JUDGED_FROM: u64 = 128 << 10;
+
+/// Why a downloaded track is not whole.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum TrackFlaw {
+    /// The file is not there at all.
+    Missing,
+    /// It is smaller than the server's size allows (in bytes: what there is, what was expected).
+    TooShort { have: u64, expected: u64 },
+    /// A file the server said was a real track came out tiny.
+    Tiny { have: u64 },
+}
+
+impl std::fmt::Display for TrackFlaw {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TrackFlaw::Missing => write!(f, "the file is missing or empty"),
+            TrackFlaw::TooShort { have, expected } => {
+                write!(f, "{have} bytes of about {expected}")
+            }
+            TrackFlaw::Tiny { have } => write!(f, "only {have} bytes of a full track"),
+        }
+    }
+}
+
+/// Whether a downloaded track may go into the finished file: it is there, not much smaller
+/// than the server's size for it, and not tiny when it should be a real track. The server's
+/// size is an estimate (`filesize_approx`), so the check tolerates [`TRACK_TOLERANCE`] percent;
+/// with no size to compare it is not judged by size (the muxer reads it and says if it is broken).
+pub(crate) fn track_is_whole(
+    path: &Path,
+    have: u64,
+    expected: Option<u64>,
+    _duration: Option<f64>,
+) -> std::result::Result<(), TrackFlaw> {
+    if !path.is_file() || have == 0 {
+        return Err(TrackFlaw::Missing);
+    }
+    if let Some(expected) = expected.filter(|e| *e > 0) {
+        let tolerance = (expected / 100).saturating_mul(TRACK_TOLERANCE).max(256 << 10);
+        let floor = expected.saturating_sub(tolerance);
+        if have < floor {
+            return Err(TrackFlaw::TooShort { have, expected });
+        }
+        // A real track (the server says it is a substantial file) that came out tiny was cut
+        // off whatever its exact size: no such file is ever handed over as finished.
+        if expected >= TRACK_JUDGED_FROM && have < TRACK_MIN_ABSOLUTE.min(expected) {
+            return Err(TrackFlaw::Tiny { have });
+        }
+    }
+    Ok(())
+}
+
+/// Whether the finished file is whole: it is there, it is not tiny when its tracks were not,
+/// and — for a page the resolver read, whose files are real media — its first bytes are of
+/// the kind its name says (an MP4 or WebM, never a web page an expired link answered). A file
+/// that fails this is removed by the caller and never reported as a success.
+pub(crate) fn final_file_is_whole(
+    out: &Path,
+    inputs_len: u64,
+    check_kind: bool,
+) -> Result<()> {
+    let len = std::fs::metadata(out).map(|m| m.len()).unwrap_or(0);
+    if len == 0 {
+        return Err(anyhow!("video:track_incomplete: the finished file is empty"));
+    }
+    // The kind its name says, read from the file's first bytes: an MP4/M4A, a WebM/MKV.
+    let kind = out
+        .extension()
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    let mut head = [0u8; 12];
+    let read = std::fs::File::open(out)
+        .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head))
+        .is_ok();
+    if !read {
+        return Err(anyhow!("video:track_incomplete: the finished file cannot be read"));
+    }
+    let mp4 = matches!(&head[4..8], b"ftyp" | b"moov" | b"mdat" | b"free" | b"wide" | b"skip");
+    let webm = head[..4] == [0x1A, 0x45, 0xDF, 0xA3];
+    let ok = match kind.as_str() {
+        "mp4" | "m4a" | "m4v" | "mov" => mp4,
+        "webm" | "mkv" => webm,
+        _ => true,
+    };
+    if check_kind && !ok {
+        return Err(anyhow!("video:track_incomplete: the finished file is not the {kind} it is named as"));
+    }
+    // Tiny although its tracks were substantial: no such file is a success.
+    if inputs_len >= TRACK_JUDGED_FROM && len < TRACK_MIN_ABSOLUTE {
+        return Err(anyhow!("video:track_incomplete: the finished file is {len} bytes"));
+    }
+    Ok(())
+}
+
+/// The fresh address of a stream whose token expired: the same format, in the same role, from
+/// the page's new answer (and the stream spec to download it with).
+fn refreshed_stream(
+    info: &rism_video::VideoInfo,
+    r: &rism_video::StreamRefresh,
+    s: &rism_video::StreamSpec,
+) -> Option<(Url, rism_video::StreamSpec)> {
+    let f = info.formats.iter().find(|f| f.format_id == r.format_id)?;
+    let url = Url::parse(f.url.as_deref()?).ok()?;
+    let mut again = s.clone();
+    again.url = url.to_string();
+    again.fallback_url = f.fallback_url.clone();
+    Some((url, again))
+}
+
+/// Forgets a page's remembered whole result, so the next read is a request (a stream token
+/// behind it was refused: the answer is stale).
+pub(crate) fn invalidate_page(core: &Core, page_url: &str) {
+    let mut st = core.0.state.lock();
+    st.resolver_answers.remove(page_url);
+    st.video_probes.remove(page_url);
 }
 
 /// There isn't room on the disk to put a video together (#49). The downloaded streams stay, so a
@@ -2223,24 +2670,264 @@ impl std::fmt::Display for PageReadError {
     }
 }
 
-/// Reads a page the resolver serves — the ONLY way those pages are read (0.5): the device's
-/// own yt-dlp is never run for YouTube or Instagram, so its sign-in / bot-check failures
-/// cannot reach the user. A recent answer is reused (within its TTL), one request per page
-/// is in flight at a time, and the answer is kept like a probe so the download that follows
-/// does not ask again. Every failure is a [`PageReadError`] the UI can name; a resolver
-/// failure never turns into a local probe.
+/// Sends one request to the resolver: a test's stand-in transport receives it where the
+/// HTTPS client would make it; the app's client speaks the deployed contract (`/quick` first,
+/// `GET <job path>` for a menu's background extract, `/resolve` for the whole result).
+async fn ask_resolver(
+    core: &Core,
+    request: super::ResolverRequest,
+) -> std::result::Result<super::ResolverReply, PageReadError> {
+    core.0
+        .resolver_calls
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let transport = core.0.resolver.lock().clone();
+    match transport {
+        Some(t) => Ok(t(request).await?),
+        None => real_resolver(request).await,
+    }
+}
+
+/// The resolver over HTTPS, exactly as the deployed contract has it.
+async fn real_resolver(
+    request: super::ResolverRequest,
+) -> std::result::Result<super::ResolverReply, PageReadError> {
+    use rism_video::resolver::{Poll, ResolveError};
+    let base = rism_video::resolver::resolver_base().map_err(|e| {
+        tracing::warn!("resolver base is unusable: {e}");
+        ResolveError::NoClient
+    })?;
+    let client = rism_video::resolver::resolver_client()?;
+    Ok(match request {
+        super::ResolverRequest::Quick { url } => {
+            super::ResolverReply::Answer(rism_video::resolver::quick(&client, &base, &url).await?)
+        }
+        super::ResolverRequest::Resolve { url } => {
+            super::ResolverReply::Answer(rism_video::resolver::resolve(&client, &base, &url).await?)
+        }
+        super::ResolverRequest::Poll { path } => {
+            match rism_video::resolver::poll(&client, &base, &path).await? {
+                Poll::Pending => super::ResolverReply::Pending,
+                Poll::Ready(a) => super::ResolverReply::Answer(a),
+            }
+        }
+    })
+}
+
+/// The resolver's base address, as the video backend builds stream addresses from it. The
+/// answer's own `download_url` is absolute, so only the shape matters when the configured
+/// address is unusable.
+fn resolver_base_or_default() -> String {
+    rism_video::resolver::resolver_base()
+        .unwrap_or_else(|_| rism_video::resolver::DEFAULT_RESOLVER_URL.to_string())
+}
+
+/// The resolver's whole answer, remembered as the page's result. It replaces the menu; a menu
+/// never replaces it (that is [`keep_menu`]).
+fn keep_full(
+    core: &Core,
+    page_url: &str,
+    answer: &rism_video::resolver::ResolveAnswer,
+) -> std::result::Result<Box<rism_video::VideoInfo>, PageReadError> {
+    use rism_video::resolver::ResolveError;
+    let base = resolver_base_or_default();
+    let info = rism_video::resolver::answer_to_video_info(answer, page_url, &base);
+    let probe = serde_json::to_value(Probe::Video(Box::new(info.clone())))
+        .map_err(|_| ResolveError::BadAnswer)?;
+    let mut st = core.0.state.lock();
+    let entry = st.resolver_answers.entry(page_url.to_string()).or_default();
+    entry.full = Some((std::time::Instant::now(), Box::new(info.clone())));
+    entry.menu = None;
+    entry.job_path = None;
+    entry.polling = false;
+    // The same probe cache the yt-dlp flow uses, so everything that reads a page's formats
+    // (a retry, the IPC "video" handler) finds the whole result and never the menu.
+    remember_probe(&mut st.video_probes, page_url, probe);
+    Ok(Box::new(info))
+}
+
+/// A quick menu, remembered as exactly that — and only while nothing fuller is there.
+fn keep_menu(
+    core: &Core,
+    page_url: &str,
+    answer: &rism_video::resolver::ResolveAnswer,
+) -> Box<rism_video::VideoInfo> {
+    let base = resolver_base_or_default();
+    // The menu lists its qualities; their addresses come with the whole answer.
+    let info = rism_video::resolver::answer_to_menu(answer, page_url, &base);
+    let mut st = core.0.state.lock();
+    let entry = st.resolver_answers.entry(page_url.to_string()).or_default();
+    if entry.full.is_none() {
+        entry.menu = Some((std::time::Instant::now(), Box::new(info.clone())));
+        entry.job_path = answer.job_path().map(str::to_string);
+    }
+    Box::new(info)
+}
+
+/// The page's remembered whole result, while it is fresh (the server keeps a page ten
+/// minutes; a stream token behind it lives about as long).
+fn fresh_full(core: &Core, page_url: &str) -> Option<Box<rism_video::VideoInfo>> {
+    let st = core.0.state.lock();
+    let (at, info) = st.resolver_answers.get(page_url)?.full.as_ref()?;
+    (at.elapsed() < rism_video::resolver::ANSWER_TTL).then(|| info.clone())
+}
+
+/// The page's remembered menu, while it is fresh.
+fn fresh_menu(core: &Core, page_url: &str) -> Option<Box<rism_video::VideoInfo>> {
+    let st = core.0.state.lock();
+    let (at, info) = st.resolver_answers.get(page_url)?.menu.as_ref()?;
+    (at.elapsed() < rism_video::resolver::ANSWER_TTL).then(|| info.clone())
+}
+
+/// The job a page's menu is polled at, while only the menu is there.
+fn menu_job(core: &Core, page_url: &str) -> Option<String> {
+    let st = core.0.state.lock();
+    st.resolver_answers
+        .get(page_url)
+        .filter(|a| a.menu.is_some() && a.full.is_none())
+        .and_then(|a| a.job_path.clone())
+}
+
+/// Whether a background poll of a page's menu is running.
+fn polling(core: &Core, page_url: &str) -> bool {
+    core.0
+        .state
+        .lock()
+        .resolver_answers
+        .get(page_url)
+        .is_some_and(|a| a.polling)
+}
+
+/// The page's read token: a fresh one for a request that starts now (an earlier one may have
+/// been cancelled when the user backed out).
+fn new_page_read(core: &Core, page_url: &str) -> CancellationToken {
+    let cancel = CancellationToken::new();
+    core.0.page_reads.lock().insert(page_url.to_string(), cancel.clone());
+    cancel
+}
+
+/// Polls a quick menu's job in the background until the whole result lands (it replaces the
+/// menu and the sheet is told through [`CoreEvent::PageResolved`]), the deadline passes, the
+/// user backs out, or the resolver fails.
+async fn poll_until_full(core: &Core, page_url: &str, job_path: String, cancel: CancellationToken) {
+    use super::ResolverReply;
+    use rism_video::resolver::{POLL_DEADLINE, poll_delay};
+    let started = std::time::Instant::now();
+    let mut attempt = 0u32;
+    // `ready`: the whole answer the job gave; anything else is why the poll ended.
+    let mut outcome: std::result::Result<rism_video::resolver::ResolveAnswer, &'static str> =
+        Err("cancelled");
+    loop {
+        attempt += 1;
+        let reply = tokio::select! {
+            r = ask_resolver(core, super::ResolverRequest::Poll { path: job_path.clone() }) => r,
+            _ = cancel.cancelled() => break,
+        };
+        match reply {
+            Ok(ResolverReply::Answer(answer)) if !answer.is_menu() => {
+                outcome = Ok(answer);
+                break;
+            }
+            Ok(_) => {}
+            Err(e) => {
+                // A failed poll is not the page's failure: the menu stays, and a download
+                // that needs the whole result asks again itself.
+                tracing::info!("resolver: polling {job_path} stopped: {}", e.code());
+                break;
+            }
+        }
+        if started.elapsed() >= POLL_DEADLINE {
+            tracing::info!("resolver: polling {job_path} reached its deadline");
+            outcome = Err("deadline");
+            break;
+        }
+        tokio::select! {
+            _ = tokio::time::sleep(poll_delay(attempt)) => {}
+            _ = cancel.cancelled() => break,
+        }
+    }
+    {
+        let mut st = core.0.state.lock();
+        if let Some(entry) = st.resolver_answers.get_mut(page_url) {
+            entry.polling = false;
+        }
+    }
+    let answer = match outcome {
+        Ok(answer) => answer,
+        Err(why) => {
+            tracing::debug!("resolver: the poll of {job_path} ended ({why})");
+            return;
+        }
+    };
+    finish_page(core, page_url, &answer, started, attempt);
+}
+
+/// The page's whole answer arrived: it is remembered (it replaces the menu) and the sheet is
+/// told, with how long the whole answer took from the first request and how many polls.
+pub(crate) fn finish_page(
+    core: &Core,
+    page_url: &str,
+    answer: &rism_video::resolver::ResolveAnswer,
+    started: std::time::Instant,
+    polls: u32,
+) {
+    let took_ms = started.elapsed().as_millis() as u64;
+    let probe = match keep_full(core, page_url, answer) {
+        Ok(info) => serde_json::to_value(Probe::Video(info)).ok(),
+        Err(e) => {
+            tracing::warn!("resolver: the full answer for {page_url} was unusable: {}", e);
+            None
+        }
+    };
+    tracing::info!("resolver: the full answer for {page_url} landed after {took_ms} ms ({polls} polls)");
+    core.0.page_reads.lock().remove(page_url);
+    if let Some(probe) = probe {
+        let _ = core.0.events.send(CoreEvent::PageResolved {
+            page_url: page_url.to_string(),
+            probe: current_choices(core, probe),
+            took_ms,
+        });
+    }
+}
+
+/// Starts the background poll of a quick menu's job, once per page.
+fn start_background_poll(core: &Core, page_url: &str, job_path: &str) {
+    if polling(core, page_url) || fresh_full(core, page_url).is_some() {
+        return;
+    }
+    let cancel = new_page_read(core, page_url);
+    {
+        let mut st = core.0.state.lock();
+        if let Some(entry) = st.resolver_answers.get_mut(page_url) {
+            entry.polling = true;
+        }
+    }
+    let core = core.clone();
+    let page_url = page_url.to_string();
+    let job_path = job_path.to_string();
+    tokio::spawn(async move {
+        poll_until_full(&core, &page_url, job_path, cancel).await;
+    });
+}
+
+/// Reads a page the resolver serves — the ONLY way those pages are read (0.5, 0.6): the
+/// device's own yt-dlp is never run for YouTube or Instagram, so its sign-in / bot-check
+/// failures cannot reach the user. A download gets the WHOLE result from here: the quick menu
+/// when that is all the page has is waited out (the background extract lands in a few
+/// seconds), with a ceiling. One request per page is in flight at a time. Every failure is a
+/// [`PageReadError`] the UI can name; a resolver failure never turns into a local probe.
 pub(crate) async fn resolve_page(
     core: &Core,
     page_url: &str,
     cancel: &CancellationToken,
 ) -> std::result::Result<Box<rism_video::VideoInfo>, PageReadError> {
-    use rism_video::resolver::ResolveError;
+    use super::ResolverReply;
+    use rism_video::resolver::{POLL_DEADLINE, ResolveError, poll_delay};
     if resolver_site(page_url).is_none() {
         // Not a page the resolver reads; the callers check first, so this is a programming
         // error and is said as one (never shown as "the link could not be read").
         return Err(ResolveError::Refused.into());
     }
-    if let Some(info) = cached_video_info(core, page_url) {
+    if let Some(info) = fresh_full(core, page_url) {
         return Ok(info);
     }
     // One flight per page: a second item with the same link waits for the first's answer.
@@ -2255,46 +2942,54 @@ pub(crate) async fn resolve_page(
         g = lock.lock() => g,
         _ = cancel.cancelled() => return Err(PageReadError::Cancelled),
     };
-    if let Some(info) = cached_video_info(core, page_url) {
+    if let Some(info) = fresh_full(core, page_url) {
         // The flight that just finished cached its answer.
         return Ok(info);
     }
-    core.0
-        .resolver_calls
-        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let base = rism_video::resolver::resolver_base().map_err(|e| {
-        tracing::warn!("resolver base is unusable: {e}");
-        ResolveError::NoClient
-    })?;
-    // A test's stand-in transport receives the same request where the HTTPS one is made.
-    let transport = core.0.resolver.lock().clone();
-    let answer = tokio::select! {
-        r = async {
-            match transport {
-                Some(t) => t(page_url.to_string()).await,
-                None => {
-                    let client = rism_video::resolver::resolver_client()?;
-                    rism_video::resolver::resolve(&client, &base, page_url).await
-                }
+    let started = std::time::Instant::now();
+    let mut attempt = 0u32;
+    // The menu may already be here (the sheet showed it): its job is polled, not asked anew.
+    let mut job = menu_job(core, page_url);
+    loop {
+        if cancel.is_cancelled() {
+            return Err(PageReadError::Cancelled);
+        }
+        let reply = if let Some(path) = job.clone() {
+            attempt += 1;
+            tokio::select! {
+                r = ask_resolver(core, super::ResolverRequest::Poll { path }) => r?,
+                _ = cancel.cancelled() => return Err(PageReadError::Cancelled),
             }
-        } => r,
-        _ = cancel.cancelled() => return Err(PageReadError::Cancelled),
-    }?;
-    let info = rism_video::resolver::answer_to_video_info(&answer, page_url, &base);
-    let probe = serde_json::to_value(rism_video::Probe::Video(Box::new(info.clone())))
-        .map_err(|_| ResolveError::BadAnswer)?;
-    // The resolver's answer is cached like a probe: a retry within the TTL does not ask
-    // the server again (its CDN links outlive this cache; the stream tokens do too).
-    remember_probe(&mut core.0.state.lock().video_probes, page_url, probe);
-    Ok(Box::new(info))
-}
-
-/// The page's remembered answer, while it is fresh.
-fn cached_video_info(core: &Core, page_url: &str) -> Option<Box<rism_video::VideoInfo>> {
-    let p = recent_probe(core, page_url)?;
-    match serde_json::from_value::<rism_video::Probe>(p) {
-        Ok(rism_video::Probe::Video(info)) => Some(info),
-        _ => None,
+        } else {
+            tokio::select! {
+                r = ask_resolver(core, super::ResolverRequest::Quick { url: page_url.to_string() }) => r?,
+                _ = cancel.cancelled() => return Err(PageReadError::Cancelled),
+            }
+        };
+        match reply {
+            // The whole result: remembered, and it is what the download plans from.
+            ResolverReply::Answer(answer) if !answer.is_menu() => {
+                finish_page(core, page_url, &answer, started, attempt);
+                return fresh_full(core, page_url)
+                    .ok_or(PageReadError::Resolver(ResolveError::BadAnswer));
+            }
+            // A menu with a job behind it: keep it, and poll the job (the user picked a quality
+            // meanwhile; the download goes on by itself once the result lands).
+            ResolverReply::Answer(answer) if answer.job_path().is_some() => {
+                keep_menu(core, page_url, &answer);
+                job = answer.job_path().map(str::to_string);
+            }
+            // A menu with no job to poll: there is nothing fuller to wait for.
+            ResolverReply::Answer(_) => return Err(PageReadError::Resolver(ResolveError::Preparing)),
+            ResolverReply::Pending => {}
+        }
+        if started.elapsed() >= POLL_DEADLINE {
+            return Err(PageReadError::Resolver(ResolveError::Preparing));
+        }
+        tokio::select! {
+            _ = tokio::time::sleep(poll_delay(attempt.max(1))) => {}
+            _ = cancel.cancelled() => return Err(PageReadError::Cancelled),
+        }
     }
 }
 
@@ -2315,7 +3010,8 @@ pub(crate) async fn probe_video(
 pub(crate) fn current_choices(core: &Core, probe: serde_json::Value) -> serde_json::Value {
     match serde_json::from_value::<Probe>(probe.clone()) {
         Ok(Probe::Video(mut info)) => {
-            // yt-dlp's result names its choices for MP4: list them for the container in Settings.
+            // The page's formats, for the container in Settings (a resolver page keeps its
+            // same-family pairs; yt-dlp's result names its choices for MP4).
             info.choices = core
                 .0
                 .video
@@ -2331,23 +3027,16 @@ async fn probe_video_cached(
     page_url: &str,
     ctx: RequestContext,
 ) -> Result<serde_json::Value> {
-    if let Some(p) = recent_probe(core, page_url) {
-        return Ok(p);
-    }
     // YouTube and Instagram: the resolver reads the page, and nothing else does. The
     // device's own yt-dlp is not run for them (not first, not in parallel, not after a
     // resolver failure): its "sign in to confirm you're not a bot" never reaches the user,
     // and a resolver error is said as what it is, with a retry that asks the resolver again.
     if resolver_site(page_url).is_some() {
-        let cancel = CancellationToken::new();
-        core.0
-            .page_reads
-            .lock()
-            .insert(page_url.to_string(), cancel.clone());
-        let res = resolve_page(core, page_url, &cancel).await;
-        core.0.page_reads.lock().remove(page_url);
-        let info = res?;
+        let info = read_resolver_page(core, page_url).await?;
         return Ok(serde_json::to_value(Probe::Video(info))?);
+    }
+    if let Some(p) = recent_probe(core, page_url) {
+        return Ok(p);
     }
     let lock = core
         .0
@@ -2382,11 +3071,86 @@ async fn probe_video_cached(
     res
 }
 
+/// Reads a resolver page for the sheet (0.6): the whole result when it is remembered or the
+/// server has it cached; else the quick menu, shown at once, with its job polled in the
+/// background until the whole result lands (`CoreEvent::PageResolved`). Backing out
+/// (`cancel_page_read`) ends the request and the poll, and forgets the menu.
+async fn read_resolver_page(
+    core: &Core,
+    page_url: &str,
+) -> std::result::Result<Box<rism_video::VideoInfo>, PageReadError> {
+    use super::ResolverReply;
+    use rism_video::resolver::ResolveError;
+    let started = std::time::Instant::now();
+    if let Some(info) = fresh_full(core, page_url) {
+        return Ok(info);
+    }
+    if let Some(menu) = fresh_menu(core, page_url)
+        && let Some(path) = menu_job(core, page_url)
+    {
+        // The menu is still all there is: its job is polled again (a new sheet, or the earlier
+        // poll ended), so the sheet gets the whole result when it lands.
+        start_background_poll(core, page_url, &path);
+        return Ok(menu);
+    }
+    // A fresh read: a fresh token (an earlier one may have been cancelled).
+    let cancel = new_page_read(core, page_url);
+    let lock = core
+        .0
+        .probe_locks
+        .lock()
+        .entry(format!("resolve:{page_url}"))
+        .or_default()
+        .clone();
+    let reply = {
+        let _flight = tokio::select! {
+            g = lock.lock() => g,
+            _ = cancel.cancelled() => return Err(PageReadError::Cancelled),
+        };
+        if let Some(info) = fresh_full(core, page_url) {
+            return Ok(info);
+        }
+        if let Some(menu) = fresh_menu(core, page_url) {
+            return Ok(menu);
+        }
+        tokio::select! {
+            r = ask_resolver(core, super::ResolverRequest::Quick { url: page_url.to_string() }) => r,
+            _ = cancel.cancelled() => return Err(PageReadError::Cancelled),
+        }
+    }?;
+    match reply {
+        ResolverReply::Answer(answer) if !answer.is_menu() => {
+            finish_page(core, page_url, &answer, started, 0);
+            fresh_full(core, page_url).ok_or(PageReadError::Resolver(ResolveError::Preparing))
+        }
+        ResolverReply::Answer(answer) => {
+            let info = keep_menu(core, page_url, &answer);
+            tracing::info!(
+                "resolver: {page_url} showed its menu in {} ms",
+                started.elapsed().as_millis()
+            );
+            if let Some(path) = answer.job_path().map(str::to_string) {
+                start_background_poll(core, page_url, &path);
+            }
+            Ok(info)
+        }
+        // A `202` to `/quick` itself: the server is still on it. Said as "still preparing".
+        ResolverReply::Pending => Err(PageReadError::Resolver(ResolveError::Preparing)),
+    }
+}
+
 /// Stops the resolver request for `page_url` that is in flight (the user closed the sheet
-/// or pasted another link): the wait for it ends at once and leaves nothing behind.
+/// or pasted another link): the wait for it and the menu's background poll end at once, and a
+/// menu that was not backed by the whole result is forgotten (the next read is a request).
 pub(crate) fn cancel_page_read(core: &Core, page_url: &str) {
     if let Some(cancel) = core.0.page_reads.lock().remove(page_url) {
         cancel.cancel();
+    }
+    let mut st = core.0.state.lock();
+    if let Some(entry) = st.resolver_answers.get_mut(page_url)
+        && entry.full.is_none()
+    {
+        st.resolver_answers.remove(page_url);
     }
 }
 
@@ -2678,6 +3442,126 @@ mod tests {
         assert!(any.downcast_ref::<NotEnoughSpace>().is_some());
         assert!(room_to_merge(8_000_000_000, Some(9_000_000_000)).is_ok());
         assert!(room_to_merge(8_000_000_000, None).is_ok());
+    }
+
+    // ---- 0.6: whole tracks only, and each failure gets its one second way ---------------------
+
+    #[test]
+    fn a_track_is_whole_only_when_it_is_not_much_smaller_than_the_server_said() {
+        // Exactly the size, and a few percent short (the server's size is an estimate): whole.
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("t.bin");
+        std::fs::write(&p, vec![7u8; 1_000_000]).unwrap();
+        assert!(track_is_whole(&p, 1_000_000, Some(1_000_000), Some(600.0)).is_ok());
+        assert!(track_is_whole(&p, 970_000, Some(1_000_000), Some(600.0)).is_ok());
+        // A quarter missing: not whole.
+        assert_eq!(
+            track_is_whole(&p, 250_000, Some(1_000_000), Some(600.0)),
+            Err(TrackFlaw::TooShort { have: 250_000, expected: 1_000_000 })
+        );
+        // The phone's 26 KB "video" of a 300 MB track: tiny, whatever the tolerance.
+        assert_eq!(
+            track_is_whole(&p, 26_000, Some(300_000_000), Some(213.0)),
+            Err(TrackFlaw::TooShort { have: 26_000, expected: 300_000_000 })
+        );
+        // Just inside the tolerance but far below any real track: tiny.
+        assert_eq!(
+            track_is_whole(&p, 40_000, Some(140_000), Some(10.0)),
+            Err(TrackFlaw::Tiny { have: 40_000 })
+        );
+        // No file, or an empty one: missing.
+        let gone = Path::new("/nonexistent-dir-0.6/track.bin");
+        assert_eq!(track_is_whole(gone, 0, Some(10), None), Err(TrackFlaw::Missing));
+        let empty = dir.path().join("empty.bin");
+        std::fs::write(&empty, []).unwrap();
+        assert_eq!(track_is_whole(&empty, 0, Some(10), None), Err(TrackFlaw::Missing));
+    }
+
+    #[test]
+    fn a_small_track_with_no_size_to_compare_is_not_judged_by_size() {
+        // A short clip's sound track is legitimately small, and a size the server did not
+        // give is not invented: the muxer (which reads the file) says if it is broken.
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("t.bin");
+        std::fs::write(&p, vec![7u8; 2_048]).unwrap();
+        assert!(track_is_whole(&p, 2_048, Some(2_048), Some(4.0)).is_ok());
+        assert!(track_is_whole(&p, 2_048, None, Some(4.0)).is_ok());
+        assert!(track_is_whole(&p, 3_000, None, None).is_ok(), "no expected size: not judged");
+    }
+
+    #[test]
+    fn each_failure_names_the_one_second_way_it_allows() {
+        use EngineError::*;
+        // Instagram's direct link: refused, gone, dropped, stalled, or a web page instead.
+        for e in [
+            Http { status: 403 },
+            Http { status: 404 },
+            Http { status: 410 },
+            Network { message: "connection reset by peer".into() },
+            Timeout,
+            WebPage,
+            LinkExpired,
+        ] {
+            assert!(direct_failure(&e), "{e:?} is a direct-link failure");
+        }
+        // A full disk, a bad address or a changed file is not the link's fault: no fallback.
+        for e in [
+            NoSpace { needed: 1, available: 0 },
+            InvalidUrl { message: "x".into() },
+            ValidatorMismatch,
+            Http { status: 500 },
+        ] {
+            assert!(!direct_failure(&e), "{e:?} must not start the fallback");
+        }
+        // YouTube's stream token: refused as expired or not known.
+        for e in [Http { status: 401 }, Http { status: 403 }, Http { status: 410 }, LinkExpired] {
+            assert!(token_expired(&e), "{e:?} is an expired token");
+        }
+        assert!(!token_expired(&Http { status: 404 }), "a missing stream is not an expired token");
+        assert!(!token_expired(&Network { message: "reset".into() }));
+        // A body cut off before its end.
+        assert!(cut_off(&Network { message: "unexpected eof".into() }));
+        assert!(cut_off(&Timeout));
+        assert!(!cut_off(&Http { status: 403 }));
+    }
+
+    #[test]
+    fn a_finished_file_is_whole_only_when_it_exists_is_not_tiny_and_is_what_it_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        // A real MP4 header, a substantial size: whole.
+        let mut mp4 = b"\0\0\0\x18ftypisom".to_vec();
+        mp4.extend(std::iter::repeat(0u8).take(200_000));
+        let out = dir.path().join("Movie.mp4");
+        std::fs::write(&out, &mp4).unwrap();
+        assert!(final_file_is_whole(&out, 200_000, true).is_ok());
+        // Named an MP4, but its first bytes are not an MP4's (a web page came instead).
+        std::fs::write(&out, b"<html><body>error</body></html>".to_vec()).unwrap();
+        let e = final_file_is_whole(&out, 200_000, true).unwrap_err().to_string();
+        assert!(e.starts_with("video:track_incomplete:"), "{e}");
+        // Tiny although its tracks were substantial: the 26 KB file is never a success.
+        std::fs::write(&out, &mp4[..26_000]).unwrap();
+        let e = final_file_is_whole(&out, 300_000_000, true).unwrap_err().to_string();
+        assert!(e.starts_with("video:track_incomplete:"), "{e}");
+        // A small file whose tracks were small too (a short test clip): whole.
+        assert!(final_file_is_whole(&out, 26_000, true).is_ok());
+        // A WebM header where a WebM is named.
+        let mut webm = vec![0x1A, 0x45, 0xDF, 0xA3];
+        webm.extend(std::iter::repeat(0u8).take(200_000));
+        let out = dir.path().join("Clip.webm");
+        std::fs::write(&out, &webm).unwrap();
+        assert!(final_file_is_whole(&out, 200_000, true).is_ok());
+        std::fs::write(&out, &mp4).unwrap();
+        assert!(final_file_is_whole(&out, 200_000, true).is_err());
+        // A page read locally (a stand-in yt-dlp, test bytes): the file's kind is not judged.
+        std::fs::write(&out, &mp4).unwrap();
+        assert!(final_file_is_whole(&out, 200_000, false).is_ok(), "only a resolver page's file is judged by its header");
+        // An unknown type is not judged by its header.
+        let out = dir.path().join("Song.flac");
+        std::fs::write(&out, b"not-a-container").unwrap();
+        assert!(final_file_is_whole(&out, 16, false).is_ok());
+        // Missing: never a success.
+        let e = final_file_is_whole(&dir.path().join("gone.mp4"), 0, true).unwrap_err();
+        assert!(e.to_string().starts_with("video:track_incomplete:"));
     }
 
     #[test]

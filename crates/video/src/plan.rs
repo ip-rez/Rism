@@ -47,6 +47,27 @@ pub struct StreamSpec {
     pub language: Option<String>,
     /// Missing optional streams (subtitles, thumbnail) must not fail the download.
     pub optional: bool,
+    /// A second address for the same bytes (the resolver's stream behind an Instagram direct
+    /// link): the core tries it once when `url` fails, continuing from the same byte.
+    #[serde(default)]
+    pub fallback_url: Option<String>,
+    /// The page's resolver job, for a stream whose token expired (YouTube): a fresh answer
+    /// gives a fresh token for the same format id. `None` for a plain download.
+    #[serde(default)]
+    pub refresh: Option<StreamRefresh>,
+ }
+ 
+/// Where a stream's format comes from, so an expired stream token can be exchanged once for
+/// a fresh one without reading the page again from scratch.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StreamRefresh {
+    /// The page the resolver reads (`https://www.youtube.com/watch?v=…`).
+    pub page_url: String,
+    /// The format's id on its site (the answer names the same id again).
+    pub format_id: String,
+    /// The role the stream is downloaded as, so the fresh answer finds the same stream.
+    pub role: StreamRole,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -393,6 +414,13 @@ fn plan_accelerated(
             chunk_size: f.http_chunk_size,
             language: f.language.clone(),
             optional: false,
+            fallback_url: f.fallback_url.clone(),
+            refresh: Some(StreamRefresh {
+                page_url: info.webpage_url.clone(),
+                format_id: f.format_id.clone(),
+                role,
+            })
+            .filter(|_| !info.webpage_url.is_empty()),
         });
         inputs.push(PostInput {
             role,
@@ -464,6 +492,8 @@ fn plan_accelerated(
                 chunk_size: None,
                 language: Some(t.lang.clone()),
                 optional: true,
+                fallback_url: None,
+                refresh: None,
             });
             inputs.push(PostInput {
                 role: StreamRole::Subtitle,
@@ -495,6 +525,8 @@ fn plan_accelerated(
             chunk_size: None,
             language: None,
             optional: true,
+            fallback_url: None,
+            refresh: None,
         });
         inputs.push(PostInput {
             role: StreamRole::Thumbnail,

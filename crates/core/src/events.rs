@@ -133,6 +133,15 @@ pub enum CoreEvent {
     ZipProgress(ZipProgress),
     BatchRequested(BatchInfo),
     VideoRequested(VideoCapture),
+    /// The full answer for a page whose quick menu was shown first arrived (0.6): the quality
+    /// list is complete now and every quality says where its bytes are. The payload is the
+    /// page's `probe_video` answer, to be shown in place of the menu.
+    PageResolved {
+        page_url: String,
+        probe: serde_json::Value,
+        /// How long the whole answer took from the first request (ms), for the log.
+        took_ms: u64,
+    },
     /// A download finished (UI shows the completion dialog / notification).
     Completed(DownloadItem),
     Failed(DownloadItem),

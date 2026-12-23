@@ -20,6 +20,12 @@ type Change = { since: string; icon: IconName; title: string; body: string; cred
  */
 const CHANGES: Change[] = [
   {
+    since: "0.6.0-beta.1",
+    icon: "video",
+    title: tk("A faster quality menu, steadier downloads"),
+    body: tk("YouTube links open their quality menu right away, with the sizes filling in while you pick. YouTube downloads go through one steady stream and continue from where they stopped, Instagram downloads fall back on their own when a link fails, sound only is saved as it is (M4A for AAC) in Music, picture and sound always come from the same family so no MKV is forced, and a video is only saved when every part of it arrived whole."),
+  },
+  {
     since: "0.5.0-beta.1",
     icon: "shield",
     title: tk("The updater, rebuilt"),
