@@ -2197,6 +2197,10 @@ impl From<rism_video::resolver::ResolveError> for PageReadError {
     }
 }
 
+/// An error like any other, so `?` carries it into an `anyhow::Error` (the probe path) as
+/// well as being formatted by hand (the job path). CI run #22: `Display` alone was not enough.
+impl std::error::Error for PageReadError {}
+
 impl std::fmt::Display for PageReadError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
