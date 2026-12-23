@@ -2190,7 +2190,9 @@ fn recent_probe(core: &Core, page_url: &str) -> Option<serde_json::Value> {
 async fn resolve_via_server(
     core: &Core,
     page_url: &str,
-    note: &dyn Fn(&str),
+    // Send + Sync: the caller spawns this job on tokio, and the note is held across the
+    // resolve's await — the same bound the crate's own ProgressFn<'a> carries.
+    note: &(dyn Fn(&str) + Send + Sync),
 ) -> Option<Box<rism_video::VideoInfo>> {
     if let Some(p) = recent_probe(core, page_url) {
         // A probe remembered (from here or the device) within its TTL answers.
