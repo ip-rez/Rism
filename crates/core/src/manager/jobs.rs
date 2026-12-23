@@ -1148,9 +1148,10 @@ impl VideoJob {
         // On Android the engine downloads every stream itself and no ffmpeg is shipped, so
         // there is no "hand it all to yt-dlp" fallback: the plan is the accelerated one, and a
         // job that needs ffmpeg (a separate video + audio track to merge) is refused honestly.
-        let plan = if video.is_embedded() {
-            video.plan(&info, &choice, &opts, &ctx)
-        } else if settings.video.accelerate {
+        // A page the resolver serves is always the accelerated plan (the engine downloads the
+        // answer's links itself): the "accelerate off" setting means yt-dlp, and yt-dlp is
+        // not run for it. If the plan still comes out as a yt-dlp one, it is refused as such.
+        let plan = if video.is_embedded() || via_resolver || settings.video.accelerate {
             video.plan(&info, &choice, &opts, &ctx)
         } else {
             Plan::YtDlp(video.plan_ytdlp_forced(&info, &choice, &opts, &ctx))
@@ -1182,7 +1183,7 @@ impl VideoJob {
                 }
                 Err(e) => Err(e),
             },
-            Plan::YtDlp(job) if video.is_embedded() => {
+            Plan::YtDlp(job) if video.is_embedded() || via_resolver => {
                 let _ = job;
                 Err(anyhow!(NO_EMBEDDED_RUNTIME))
             }
