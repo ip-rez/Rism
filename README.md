@@ -134,7 +134,7 @@ Real screens from the Android build with a sample download list. File names and 
 
 ## Download and install
 
-1. Get the APK from [**GitHub Releases**](https://github.com/ip-rez/Rism/releases/latest). The current release is **Rism 0.2-beta** (`v0.2.0-beta.1`): one APK per ABI, named `Rism-0.2-beta-<abi>.apk` — **arm64-v8a** (28.5 MB) for modern phones, **armeabi-v7a** (20.2 MB) for older 32-bit devices, **x86_64** (31.0 MB) for emulators and Chromebooks.
+1. Get the APK from [**GitHub Releases**](https://github.com/ip-rez/Rism/releases/latest). The current release is **Rism 0.3-beta** (`v0.3.0-beta.1`): one APK per ABI, named `Rism-0.3-beta-<abi>.apk` — **arm64-v8a** for modern phones, **armeabi-v7a** for older 32-bit devices, **x86_64** for emulators and Chromebooks.
 2. Open it on a phone or tablet running **Android 7.0 or newer** and allow **Install unknown apps** when Android asks.
 3. Copy a link in any app, or use **Share** and pick **Rism**, then tap **Start download**.
 4. Updating is built in: **Settings &rarr; About &rarr; Check for updates** downloads the next release and installs it over the running app — your downloads, categories, and settings stay.
@@ -187,6 +187,14 @@ Finished files are sorted into one tree, `Download/Rism/`, so an APK downloader,
 | **Other** | any other file type<br/>`Download/Rism/` |
 
 Change the root in **Settings &rarr; Downloads &rarr; Downloads folder**. Every folder is visible in any Android file manager.
+
+---
+
+## Video and music downloads
+
+Paste a link to a video page — YouTube, Instagram, Vimeo, Twitch, Reddit, TikTok and the other sites listed on the video panel — and Rism reads the page, offers the qualities, and files the finished file by what it really is: a video goes to **Video**, a song or sound-only download goes to **Music**. The same link asked for sound only lands in Music, asked for video it lands in Video.
+
+On Android the engine is bundled inside the APK: CPython and QuickJS-ng (both permissively licensed, credited in THIRD_PARTY.md) run yt-dlp, which updates itself from inside the app — **Settings &rarr; Video engine**. Private or members-only posts need the site's cookies; Rism asks for them only when a site requires them and keeps them on the device. Some qualities need merging tracks or converting audio, which the Android build does not do: those rows say so instead of failing later.
 
 ---
 
