@@ -70,6 +70,8 @@ class MainActivity : android.app.Activity() {
                 File(out, "stdout-${cmd.hashCode()}.txt").writeText(so.toString())
                 File(out, "stderr-${cmd.hashCode()}.txt").writeText(se.toString())
                 se.toString().lines().filter { it.isNotBlank() }.takeLast(40).forEach { rep("  | $it") }
+                // The first lines of stdout too: a JS runtime is detected from exactly this.
+                so.toString().lines().filter { it.isNotBlank() }.take(6).forEach { rep("  > $it") }
                 return if (done) p.exitValue() else -9
             }
             val probe = listOf("-c", "import sys;print('PREFIX',sys.prefix);print('PATH',sys.path)")
@@ -101,6 +103,21 @@ class MainActivity : android.app.Activity() {
                 rep("modules exit=$m")
                 rep("== 3. yt-dlp --version ==")
                 val v = spawn(listOf(pyExe.path, ytExe.path, "--version"), 180); rep("yt-dlp version exit=$v")
+                rep("== 3b. QuickJS on this device (why yt-dlp says 'quickjs (unavailable)') ==")
+                // yt-dlp runs `<qjs> --help` and reads stdout+stderr; an empty output means
+                // "unavailable". Measure exactly that, from the app, with the same environment.
+                val h = spawn(listOf(qjsExe.path, "--help"), 60); rep("qjs --help exit=$h")
+                val v2 = spawn(listOf(qjsExe.path, "--version"), 60); rep("qjs --version exit=$v2")
+                val e = spawn(listOf(qjsExe.path, "-e", "print(1+1)"), 60); rep("qjs -e print(1+1) exit=$e")
+                // The same with an EMPTY environment (in case LD_LIBRARY_PATH or TERM matters for a static musl binary).
+                val saved = env.toMap()
+                env.clear(); env.putAll(mapOf("PATH" to native.path, "TMPDIR" to cacheDir.path))
+                val h2 = spawn(listOf(qjsExe.path, "--help"), 60); rep("qjs --help (clean env) exit=$h2")
+                env.clear(); env.putAll(saved)
+                // What does the kernel/loader say when it is run through /system/bin/sh? (dlerror text)
+                val sh = spawn(listOf("/system/bin/sh", "-c", "\"${qjsExe.path}\" --help; echo sh-exit=\$?"), 60); rep("via sh exit=$sh")
+                File(out, "qjs-head.txt").writeText(qjsExe.inputStream().use { i -> ByteArray(64).also { i.read(it) }.joinToString("") { b -> "%02x".format((b.toInt() and 0xff)) } })
+                rep("qjs canExecute=${qjsExe.canExecute()} canRead=${qjsExe.canRead()} length=${qjsExe.length()}")
                 rep("== 4. YouTube ==")
                 val yt = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
                 // yt-dlp is a Python script (a zip that is also a script): the interpreter runs it.
