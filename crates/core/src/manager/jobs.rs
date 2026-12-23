@@ -1047,13 +1047,18 @@ impl VideoJob {
             .unwrap_or_default();
         let video = &core.0.video;
 
-        // Tools first. Desktop downloads yt-dlp/deno on first use; Android runs the runtime
-        // bundled in the APK, which is unpacked in the background on the very first launch.
+        // A page the resolver serves is read by the resolver and downloaded by the engine
+        // from the answer's own links: the device's own yt-dlp has no part in it, so none is
+        // prepared for it (CI run #26: a resolver-read job with no runtime bundled went to
+        // "Preparing yt-dlp" first, and on a failed download fell back to running it).
+        let via_resolver = resolver_site(&page_url).is_some();
         if video.is_embedded() || cfg!(target_os = "android") {
             self.set(|s| s.detail = Some("Preparing the video engine".into()));
             if !video.wait_embedded_ready(std::time::Duration::from_secs(20)).await {
                 return Err(anyhow!(NO_EMBEDDED_RUNTIME));
             }
+        } else if via_resolver {
+            // The bundled tools (the app's own muxer) are all a resolver-read job needs.
         } else {
             self.set(|s| s.detail = Some("Preparing yt-dlp".into()));
             prepare_video_tools(core)
@@ -1068,7 +1073,7 @@ impl VideoJob {
         // YouTube and Instagram are read by the resolver ONLY (0.5): the device's own yt-dlp
         // is never run for them — not first, not after a failure — so a sign-in / bot-check
         // error cannot reach the user, and a resolver failure is said as what it is.
-        let mut info = if resolver_site(&page_url).is_some() {
+        let mut info = if via_resolver {
             match resolve_page(core, &page_url, &self.cancel).await {
                 Ok(info) => info,
                 Err(e) => return Err(anyhow!("{e}")),
@@ -1156,6 +1161,11 @@ impl VideoJob {
                 // Not enough room to put the video together: yt-dlp would download it all again
                 // and fill the disk (#49).
                 Err(e) if e.downcast_ref::<NotEnoughSpace>().is_some() => Err(e),
+                Err(e) if via_resolver => {
+                    // Resolver-only (0.5): the device's yt-dlp is not run for this page, not
+                    // even now. The failure is the download's own, and it is returned as is.
+                    Err(e)
+                }
                 Err(e) if self.stop.lock().is_none() && !video.is_embedded() => {
                     tracing::warn!(
                         "accelerated video download failed ({e:#}); falling back to yt-dlp"

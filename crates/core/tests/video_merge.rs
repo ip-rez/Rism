@@ -224,6 +224,25 @@ fn page(v: &str, a: &str) -> String {
     .to_string()
 }
 
+/// The device's own yt-dlp, as far as this test is concerned: it answers `--version` and
+/// leaves a marker if it is ever asked for anything else. It never should be — the page is
+/// the resolver's.
+fn marking_ytdlp(dir: &Path, marker: &Path) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(dir).unwrap();
+    let exe = dir.join("yt-dlp");
+    std::fs::write(
+        &exe,
+        format!(
+            "#!/bin/sh\n[ \"$1\" = --version ] && echo 2026.12.12 && exit 0\necho ran > \"{}\"\necho 'ERROR: this must not run' >&2\nexit 1\n",
+            marker.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    exe
+}
+
 async fn core_with(dir: &Path, answer: &str) -> Core {
     use rism_core::manager::ResolverTransport;
     use rism_video::resolver::ResolveAnswer;
@@ -243,6 +262,19 @@ async fn core_with(dir: &Path, answer: &str) -> Core {
         Box::pin(async move { Ok(answer) })
     });
     core.set_resolver_transport(transport);
+    // The bundled runtime stands in for the app's own muxer (the merge is the engine's). Its
+    // yt-dlp is never run for this page: the resolver reads it.
+    let marker = dir.join("LOCAL-PROBE-RAN");
+    let ytdlp = marking_ytdlp(&dir.join("bin"), &marker);
+    core.video().set_embedded_runtime(rism_video::EmbeddedRuntime {
+        runner: ytdlp.clone(),
+        ytdlp,
+        js_runtime: None,
+        python_home: dir.join("py"),
+        tmp_dir: dir.join("tmp"),
+        updated_ytdlp: None,
+        cookies_file: None,
+    });
     core.update_settings(&json!({
         "downloads": {"defaultDir": dir.join("Rism"), "useCategoryFolders": true, "autoStart": true},
         "general": {"showCaptureDialog": false},
@@ -312,6 +344,11 @@ async fn two_separate_tracks_merge_into_one_file_in_video_without_ffmpeg() {
         item.error.clone().unwrap_or_default()
     );
     assert_eq!(item.category, "video", "a merged video goes to Video");
+    assert!(
+        !dir.join("LOCAL-PROBE-RAN").exists(),
+        "the device's own yt-dlp never ran for this YouTube page"
+    );
+    assert_eq!(core.local_probe_count(), 0);
     // The default template keeps the page id in brackets (`%(title)s [%(id)s].%(ext)s`),
     // exactly as any locally-probed download is named.
     assert_eq!(item.file_name, "Merged Movie [merge1].mp4");
