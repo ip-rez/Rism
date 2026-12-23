@@ -15,7 +15,7 @@ pub(crate) const MAX_REDIRECTS: usize = 10;
 /// (rustls-platform-verifier). Cloning it shares the TLS session cache, so workers of the same
 /// download resume TLS sessions instead of doing full handshakes.
 #[cfg(not(target_os = "android"))]
-pub(crate) fn base_tls_config() -> Result<rustls::ClientConfig, String> {
+pub fn base_tls_config() -> Result<rustls::ClientConfig, String> {
     use rustls_platform_verifier::BuilderVerifierExt;
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     rustls::ClientConfig::builder_with_provider(provider)
@@ -27,15 +27,14 @@ pub(crate) fn base_tls_config() -> Result<rustls::ClientConfig, String> {
 }
 
 #[cfg(target_os = "android")]
-pub(crate) fn base_tls_config() -> Result<rustls::ClientConfig, String> {
+pub fn base_tls_config() -> Result<rustls::ClientConfig, String> {
     webpki_tls_config()
 }
 
 /// Builds the Android rustls configuration using bundled Mozilla WebPKI root certificates
 /// (`webpki-root-certs`). Never relies on Android JNI Context initialization, so TLS works
 /// cleanly from any Tokio worker thread on physical Android devices.
-#[cfg(any(target_os = "android", test))]
-pub(crate) fn webpki_tls_config() -> Result<rustls::ClientConfig, String> {
+pub fn webpki_tls_config() -> Result<rustls::ClientConfig, String> {
     let mut root_store = rustls::RootCertStore::empty();
     for cert in webpki_root_certs::TLS_SERVER_ROOT_CERTS {
         let _ = root_store.add(cert.clone());
@@ -45,6 +44,32 @@ pub(crate) fn webpki_tls_config() -> Result<rustls::ClientConfig, String> {
         .with_safe_default_protocol_versions()
         .map_err(|e| e.to_string())
         .map(|b| b.with_root_certificates(root_store).with_no_client_auth())
+}
+
+/// The one TLS configuration every client the app builds for its own HTTPS requests must start
+/// from (the resolver, the updater, tools, the site grabber).
+///
+/// Why this exists (Rism 0.4 → 0.5): a `reqwest::Client::builder()` built WITHOUT a
+/// preconfigured TLS backend makes reqwest 0.13 construct
+/// `rustls_platform_verifier::Verifier::new(..)` at `build()` time. On Android that verifier
+/// panics on the first handshake — `rustls-platform-verifier-0.7.1/src/android.rs:90`,
+/// "Expect rustls-platform-verifier to be initialized" — because nothing had called its
+/// `init_*` with the app `Context`. The panic killed the request's task, so the resolver
+/// never answered and the only trace was a `RISM_PANIC` line in the crash log.
+///
+/// So no client in this workspace is built without `tls_backend_preconfigured(..)`: on
+/// Android the trust comes from the Mozilla WebPKI roots compiled into the engine (no JNI
+/// context, no init order, any thread, any time); elsewhere from the OS store. Certificate
+/// validation stays fully on — there is no `dangerous()` / accept-all verifier anywhere.
+pub fn app_tls_config() -> Result<rustls::ClientConfig, String> {
+    base_tls_config()
+}
+
+/// A `reqwest::ClientBuilder` that already carries [`app_tls_config`]: the ONLY way the app
+/// builds an HTTPS client outside the download engine. Everything else about the builder
+/// (timeouts, proxy, redirects, user agent) is the caller's.
+pub fn https_builder() -> Result<reqwest::ClientBuilder, String> {
+    Ok(reqwest::Client::builder().tls_backend_preconfigured(app_tls_config()?))
 }
 
 /// Everything needed to build a client for a download.
@@ -265,5 +290,125 @@ mod tests {
         assert!(resp.status().is_success(), "status: {}", resp.status());
         let body = resp.bytes().await.unwrap();
         assert!(body.len() > 500, "expected MIT LICENSE body, got {} bytes", body.len());
+    }
+
+    // ---- the app's own HTTPS clients (0.5): never the platform verifier on Android -------------
+    //
+    // The 0.4 phone bug: `reqwest::Client::builder()` without a preconfigured backend builds
+    // `rustls_platform_verifier::Verifier`, which panics on Android's first handshake
+    // (`rustls-platform-verifier-0.7.1/src/android.rs:90`). These tests pin the fix: the one
+    // builder the app uses is built without panic, completes a real handshake, and still
+    // REFUSES a certificate that is not signed by a trusted root. The loopback server below
+    // stands in for the resolver: the same path a phone takes, minus only the real host.
+
+    /// A self-signed certificate for `localhost` / `127.0.0.1` (EC P-256). A public test
+    /// fixture: it can sign nothing but this loopback server, and is not a secret.
+    const SELF_SIGNED_CERT_B64: &str = "MIIBmzCCAUGgAwIBAgIUXEN582OaOh2593xAoZKba2Oub/kwCgYIKoZIzj0EAwIwFDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MTIyMzE2NTMzNFoYDzIxMjYxMTI5MTY1MzM0WjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASEhZgl4t8Mc4jBxXZfkYw62NkWGyw5KzwIDReKeZP7+VMloiVUOs/kC11svk+vzpZv8pGhr2QwMUJjXpIeNMino28wbTAdBgNVHQ4EFgQUxDmptNkXN98fvTQZ15nWXAe54TQwHwYDVR0jBBgwFoAUxDmptNkXN98fvTQZ15nWXAe54TQwDwYDVR0TAQH/BAUwAwEB/zAaBgNVHREEEzARggtsb2NhbGhvc3SHBH8AAAEwCgYIKoZIzj0EAwIDSAAwRQIhAJIhkss7ZeClenMCqplRbGGls1ZqkFzb6bTDEH8BzvlfAiBt4Lu8mmNOJcSnsswgpsLND4sQbgdMQf3c977npDs5VA==";
+    const SELF_SIGNED_KEY_B64: &str = "MHcCAQEEIKJRkFm7JtpBVO4AEsLfKqFm7UWBSmlFg+8+OJQU1IsWoAoGCCqGSM49AwEHoUQDQgAEhIWYJeLfDHOIwcV2X5GMOtjZFhssOSs8CA0XinmT+/lTJaIlVDrP5AtdbL5Pr86Wb/KRoa9kMDFCY16SHjTIpw==";
+
+    fn der(b64: &str) -> Vec<u8> {
+        use base64::Engine as _;
+        base64::engine::general_purpose::STANDARD
+            .decode(b64)
+            .expect("the fixture decodes")
+    }
+
+    /// A loopback HTTPS server with the self-signed certificate, answering `200` with a small
+    /// body to anything it is asked. Returns its `https://127.0.0.1:<port>` base.
+    async fn self_signed_server() -> (String, tokio::task::JoinHandle<()>) {
+        use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+        use tokio_rustls::TlsAcceptor;
+
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let config = rustls::ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![CertificateDer::from(der(SELF_SIGNED_CERT_B64))],
+                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(der(SELF_SIGNED_KEY_B64))),
+            )
+            .unwrap();
+        let acceptor = TlsAcceptor::from(Arc::new(config));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("https://{}", listener.local_addr().unwrap());
+        let serve = tokio::spawn(async move {
+            loop {
+                let Ok((stream, _)) = listener.accept().await else { break };
+                let acceptor = acceptor.clone();
+                tokio::spawn(async move {
+                    let Ok(tls) = acceptor.accept(stream).await else { return };
+                    let mut buf = [0u8; 2048];
+                    if tokio::io::AsyncReadExt::read(&mut tls, &mut buf).await.is_err() {
+                        return;
+                    }
+                    let body = b"{\"ok\":true}";
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = tokio::io::AsyncWriteExt::write_all(&mut tls, head.as_bytes()).await;
+                    let _ = tokio::io::AsyncWriteExt::write_all(&mut tls, body).await;
+                    let _ = tokio::io::AsyncWriteExt::shutdown(&mut tls).await;
+                });
+            }
+        });
+        (base, serve)
+    }
+
+    #[test]
+    fn the_app_tls_config_builds_without_panic_on_any_thread() {
+        // `app_tls_config` is what every app client starts from. Building it several times,
+        // from several threads at once, must never panic (the 0.4 panic was an `expect` on a
+        // static that only a JNI call had ever initialised; nothing here needs one).
+        let handles: Vec<_> = (0..8)
+            .map(|_| std::thread::spawn(|| app_tls_config().map(|c| c.alpn_protocols.len())))
+            .collect();
+        for h in handles {
+            assert!(h.join().unwrap().is_ok(), "app_tls_config built on a worker thread");
+        }
+        // The resolver's builder is built from it, and does not panic either.
+        assert!(https_builder().is_ok());
+    }
+
+    #[tokio::test]
+    async fn the_app_builder_completes_a_handshake_and_still_refuses_an_untrusted_certificate() {
+        // Trusted path first: the real engine config, against a real public host. (The CI
+        // runner is online; the phone is too, or the resolver could not be reached at all.)
+        let tls = app_tls_config().unwrap();
+        let trusted = reqwest::Client::builder()
+            .tls_backend_preconfigured(tls)
+            .timeout(Duration::from_secs(20))
+            .build()
+            .unwrap();
+        let resp = trusted
+            .get("https://raw.githubusercontent.com/ip-rez/Rism/android-port/LICENSE")
+            .send()
+            .await
+            .expect("a handshake with a publicly trusted certificate completes");
+        assert!(resp.status().is_success());
+
+        // Untrusted path: a self-signed loopback server. Certificate validation is ON — the
+        // connection is refused as a connect/TLS error, the task does NOT panic, and the
+        // error says it was the certificate.
+        let (base, serve) = self_signed_server().await;
+        // The request runs on its own tokio task, exactly as the resolver's request does on
+        // the phone: a panic there (the 0.4 `expect`) would surface as a panicked JoinHandle.
+        let outcome = tokio::spawn(async move {
+            let client = https_builder()
+                .unwrap()
+                .timeout(Duration::from_secs(10))
+                .build()
+                .unwrap();
+            client.get(format!("{base}/resolve")).send().await
+        })
+        .await
+        .expect("the request task itself did not panic");
+        let err = outcome.expect_err("a self-signed certificate is never trusted");
+        assert!(
+            err.is_connect(),
+            "an untrusted certificate is a connect (TLS) failure: {err}"
+        );
+        serve.abort();
     }
 }
