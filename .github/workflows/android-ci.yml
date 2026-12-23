@@ -111,6 +111,10 @@ jobs:
           cargo test --manifest-path Cargo.toml -p rism-core --lib categories::tests:: -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-core --test manager stress_10x_start_and_complete_including_redownload_over_existing_file -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-core --test manager upgrade_over_run52_state_with_trashed_and_existing_items_boots_cleanly -- --nocapture
+          # The 0.5 updater: an interrupted update download keeps its part and RESUMES with a
+          # Range request (a server without Range restarts honestly); a tampered one keeps nothing.
+          cargo test --manifest-path Cargo.toml -p rism-core --test manager an_interrupted_update_download_resumes_from_where_it_stopped -- --nocapture
+          cargo test --manifest-path Cargo.toml -p rism-core --test manager a_truncated_or_tampered_update_is_refused_with_nothing_left_to_install -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-core --lib db::tests::open_safe_quarantines_corrupt_database_and_rebuilds_cleanly -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-core --lib rism_download_dir_sorts_apk_and_programs_and_completes -- --nocapture
           # Media auto-sorting (video → Video, sound only → Music, by the final file's type), the
@@ -124,8 +128,11 @@ jobs:
           # The 0.4 merge: separate video + audio tracks become ONE file in Video with the
           # engine's own MP4 muxer (no ffmpeg), and a cancel leaves no half file.
           cargo test --manifest-path Cargo.toml -p rism-core --test video_merge -- --nocapture
-          # The 0.4 resolver: a page the device can't read is resolved (allowlist enforced),
-          # downloads from the answer's CDN bytes; a refused resolve keeps the device error.
+          # The 0.5 resolver-only flow: a fresh YouTube/Instagram link goes to the resolver and
+          # NOWHERE else (0 local yt-dlp runs, proved by a stand-in that leaves a marker), the
+          # answer opens the quality list, the bytes come from the CDN; every resolver error is
+          # said by code and Retry asks the resolver again; cancel ends the wait; another site is
+          # never sent. (It used to seed the cache and assert the local error was kept.)
           cargo test --manifest-path Cargo.toml -p rism-core --test video_resolver -- --nocapture
           # The resolver client itself: allowlist, https-only base URL, wire parsing.
           cargo test --manifest-path Cargo.toml -p rism-video --lib resolver:: -- --nocapture
@@ -133,6 +140,16 @@ jobs:
           cargo test --manifest-path Cargo.toml -p rism-engine --test mp4mux -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-core --lib updater:: -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-core --lib version:: -- --nocapture
+          # The 0.5 TLS fix (`http::client::tests::` above is this same module, run once more
+          # here by name so the gate reads as what it is): the app's TLS config builds from many
+          # threads with no panic, the builder completes a real handshake, and still REFUSES a
+          # self-signed certificate — on its own tokio task, so a panic fails the test.
+          cargo test --manifest-path Cargo.toml -p rism-engine --lib http::client::tests::the_app_ -- --nocapture
+          # No HTTPS client outside the engine is ever built bare again: a bare
+          # `reqwest::Client::builder()` makes the platform verifier, which panicked on Android.
+          ! grep -rnE 'reqwest::Client::(builder|new)\(\)' --include='*.rs' crates app/src-tauri/src \
+            | grep -vE '/tests/|crates/engine/src/http/client.rs|ipc\.rs|auth\.rs|resolver\.rs:.*///|resolver\.rs:.*// ' \
+            || (echo 'FAIL: a bare reqwest client outside the engine' && false)
 
       - name: Verify the workflow and APK verifier locally (multi-ABI contract)
         working-directory: .
@@ -141,6 +158,14 @@ jobs:
           python3 .github/scripts/test_verify_apks.py
           python3 .github/scripts/test_fatal_in_app.py
           python3 .github/scripts/test_find_node.py
+
+      - name: The updater's install contract (Kotlin, on the JVM)
+        working-directory: app/src-tauri/gen/android
+        run: |
+          # InstallContract is the pure decision behind MainActivity.installApk / installOutcome;
+          # its unit tests run on the JVM (no emulator): the launch codes are never "error", the
+          # APK check, what became of a launch, the exception → code mapping.
+          ./gradlew :app:testArm64ReleaseUnitTest --tests 'app.rism.manager.InstallContractTest' --console=plain -q
 
       - name: Pack the bundled yt-dlp runtime for every ABI (permissive; SHA-256 locked)
         working-directory: .
@@ -206,17 +231,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_DIR: ${{ runner.temp }}/release
-          TAG: v0.4.0-beta.${{ github.run_number }}
+          TAG: v0.5.0-beta.1
           COMMIT_SHA: ${{ github.sha }}
           RUN_NUM: ${{ github.run_number }}
-          VERSION_DISPLAY: 0.4-beta
+          VERSION_DISPLAY: 0.5-beta
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           mkdir -p "$RELEASE_DIR"
           # Each verified APK is copied under the name the in-app updater parses:
-          # `Rism-<version>-<abi>.apk` (Rism-0.4-beta-arm64-v8a.apk for this beta line).
+          # `Rism-<version>-<abi>.apk` (Rism-0.5-beta-arm64-v8a.apk for this beta line).
           # Sizes go into the release notes (`abi<TAB>MB` per line). apks.tsv is written in app/.
-          VERSION_DISPLAY="0.4-beta"
+          VERSION_DISPLAY="0.5-beta"
           : > "$RELEASE_DIR/sizes.tsv"
           while IFS=$'\t' read -r abi bytes path; do
             cp "$path" "$RELEASE_DIR/Rism-${VERSION_DISPLAY}-${abi}.apk"
@@ -233,10 +258,34 @@ jobs:
           run_url = os.environ["RUN_URL"]
           bt = chr(96)
           sizes = [l.split("\t") for l in pathlib.Path(os.environ["RELEASE_DIR"], "sizes.tsv").read_text().splitlines() if l]
-          size_lines = "\n".join(f"- **{abi}**: **{mb} MB**" for abi, mb in sizes)
+          size_lines = "\n".join(f"- **{abi}**: **{mb} MB** ({bt}Rism-{version_display}-{abi}.apk{bt})" for abi, mb in sizes)
+          # What is new in this release, in the user's words. Truthful: what changed in the
+          # code, and nothing about a phone it has not been tried on.
+          whats_new = (
+              "## What's new\n\n"
+              "- **The updater, rebuilt.** Updating is a clear journey now: a stage that shows where you are "
+              "(download, verify, install), the installer opens, and every failure says what went wrong and "
+              "what to do next. A download that breaks off continues from where it stopped (it resumes), and "
+              "it can be paused. The install permission has its own step, and a new version says hello once with "
+              "what changed. Persian and English, light and dark.\n"
+              "- **YouTube and Instagram are read by Rism's resolver only.** From the first tap: the page is "
+              "read by Rism's own resolver and by nothing else, so the \"sign in to confirm you're not a bot\" "
+              "error cannot reach you any more. No sign-in, no account, nothing to set up. If the resolver "
+              "can't be reached, is slow, or can't read a link, the sheet says exactly that and Retry asks it "
+              "again.\n"
+              "- **The connection to the resolver no longer crashes on Android.** Every HTTPS client the app "
+              "builds now starts from the same trusted roots, so the crash on the first secure request "
+              "(rustls-platform-verifier) is gone.\n"
+              "- **The install path is fixed.** The installer is handed the APK with a read grant it can rely on, "
+              "the app's own bridge to it can no longer fail silently, and each way it could fail has its own "
+              "message and a way forward (never a bare error).\n\n"
+              "The in-app updater itself is tested from a separate build (the next one): install this release "
+              "by hand once.\n\n"
+          )
           notes = (
-              f"## Rism {VERSION_DISPLAY} ({tag})\n\n"
+              f"## Rism {version_display} ({tag})\n\n"
               f"Automated signed release APKs built from {bt}{short}{bt} on {bt}android-port{bt}.\n\n"
+              f"{whats_new}"
               f"- **Version**: {version_display}\n"
               f"- **Commit**: {msg} ({bt}{short}{bt})\n"
               f"- **Package ID**: {bt}app.rism.manager{bt}\n"

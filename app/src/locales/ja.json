@@ -1481,5 +1481,7 @@
   "Resume continues from where it stopped.": "「再開」で中断した位置から続きます。",
   "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "ファイルが不完全なため、インストールされませんでした。もう一度試すと中断した位置から再開します。",
   "What arrived was kept — try again and it continues from where it stopped.": "受信済みの部分は保持されています — もう一度試すと中断した位置から再開します。",
-  "Verify": "確認"
+  "Verify": "確認",
+  "The updater, rebuilt": "アップデーターを刷新",
+  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "Rism の更新は明確な流れになりました。インストーラーが開き、失敗のたびに何が起きたかと次に何をすべきかが表示され、中断されたダウンロードは止まった位置から再開し、一時停止もできます。YouTube と Instagram は最初のタップから Rism 自身のリーダーが読み取ります。ログインもアカウントも不要です。"
 }

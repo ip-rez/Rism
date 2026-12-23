@@ -1530,5 +1530,7 @@
   "Resume continues from where it stopped.": "«Retomar» continua de onde parou.",
   "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "O arquivo está incompleto, então não foi instalado. Tente de novo e ele continua de onde parou.",
   "What arrived was kept — try again and it continues from where it stopped.": "O que chegou foi mantido — tente de novo e ele continua de onde parou.",
-  "Verify": "Verificar"
+  "Verify": "Verificar",
+  "The updater, rebuilt": "O atualizador, refeito",
+  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "Atualizar o Rism agora é um caminho claro: o instalador abre, cada falha diz o que aconteceu e o que fazer, um download interrompido continua de onde parou e dá para pausá-lo. YouTube e Instagram são lidos pelo próprio leitor do Rism desde o primeiro toque, sem login e sem conta."
 }

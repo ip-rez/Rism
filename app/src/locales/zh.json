@@ -1481,5 +1481,7 @@
   "Resume continues from where it stopped.": "“继续”将从停止处接着进行。",
   "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "文件不完整，因此未安装。请重试，将从停止处继续。",
   "What arrived was kept — try again and it continues from where it stopped.": "已收到的部分已保留 — 请重试，将从停止处继续。",
-  "Verify": "校验"
+  "Verify": "校验",
+  "The updater, rebuilt": "更新器，重新打造",
+  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "更新 Rism 现在是一段清晰的旅程：安装程序会打开，每次失败都会说明出了什么问题、该怎么做，中断的下载从停止处继续，而且可以暂停。YouTube 和 Instagram 从第一次点按起就由 Rism 自己的读取器读取，无需登录，无需账号。"
 }

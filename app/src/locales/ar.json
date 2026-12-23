@@ -1606,5 +1606,7 @@
   "Resume continues from where it stopped.": "«متابعة» تكمل من حيث توقف.",
   "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "الملف غير كامل، فلم يُثبّت. حاول مجددًا وسيتابع من حيث توقف.",
   "What arrived was kept — try again and it continues from where it stopped.": "تم الاحتفاظ بما وصل — حاول مجددًا وسيتابع من حيث توقف.",
-  "Verify": "التحقق"
+  "Verify": "التحقق",
+  "The updater, rebuilt": "أداة التحديث، أُعيد بناؤها",
+  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "أصبح تحديث ريسم رحلة واضحة: يفتح المثبّت، وكل خطأ يقول ما حدث وما يجب فعله، والتنزيل المنقطع يتابع من حيث توقف، ويمكن إيقافه مؤقتًا. يُقرأ يوتيوب وإنستغرام بقارئ ريسم نفسه من أول لمسة — بلا دخول ولا حساب."
 }

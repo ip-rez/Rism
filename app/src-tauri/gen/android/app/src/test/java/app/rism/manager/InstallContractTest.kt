@@ -76,8 +76,8 @@ class InstallContractTest {
 
   @Test
   fun `a changed version code means installed`() {
-    assertEquals("installed", InstallContract.outcome(2003001, 2004001, canInstall = true, away = true))
-    assertEquals("installed", InstallContract.outcome(2003001, 2004001, canInstall = false, away = false))
+    assertEquals("installed", InstallContract.outcome(2004001, 2005001, canInstall = true, away = true))
+    assertEquals("installed", InstallContract.outcome(2004001, 2005001, canInstall = false, away = false))
   }
 
   @Test
