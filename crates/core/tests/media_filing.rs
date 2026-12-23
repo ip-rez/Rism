@@ -6,7 +6,7 @@
 //! The engine is a stand-in yt-dlp (the page's JSON) and a local server (the bytes), so this
 //! needs no network and no ffmpeg: every choice here is a single finished track.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rism_core::manager::{Core, CoreOptions, StartMode, VideoDecision};
 use rism_core::model::{DownloadItem, Status};
@@ -64,22 +64,39 @@ fn fake_ytdlp(dir: &Path, probe: &str) -> PathBuf {
 }
 
 async fn core_with(dir: &Path, probe: &str) -> Core {
+    use rism_video::EmbeddedRuntime;
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     let ytdlp = fake_ytdlp(&bin, probe);
+    let data = dir.join("data");
+    // 1. Before Core::start: a managed deno, so the probe never tries to install tools (the
+    //    probe path has no bundled-runtime guard of its own; the job path does).
+    let tools = data.join("tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    std::fs::write(tools.join(format!("deno{}", std::env::consts::EXE_SUFFIX)), b"").unwrap();
     let core = Core::start(CoreOptions {
-        data_dir: dir.join("data"),
+        data_dir: data,
         ipc: false,
         clipboard: false,
     })
     .await
     .unwrap();
+    // 2. The bundled-runtime flag, as the Android shell sets it: the job skips tool
+    //    installation and finishes without ffmpeg. Off Android the stand-in script is spawned
+    //    directly, so the same code path is exercised on the host.
+    core.video().set_embedded_runtime(EmbeddedRuntime {
+        runner: ytdlp.clone(),
+        ytdlp,
+        js_runtime: None,
+        python_home: dir.join("py"),
+        tmp_dir: dir.join("tmp"),
+    });
+    // 3. Settings. A settings save re-applies the runtime's yt-dlp path, so order is free.
     core.update_settings(&json!({
         "downloads": {"defaultDir": dir.join("Rism"), "useCategoryFolders": true, "autoStart": true},
         "general": {"showCaptureDialog": false},
         "antivirus": {"enabled": false},
-        // No acceleration that would need ffmpeg: every choice is one finished track.
-        "video": {"ytdlpPath": ytdlp, "ffmpegPath": "", "autoUpdate": false, "accelerate": true, "embedSubtitles": false, "embedThumbnail": false, "embedMetadata": false, "embedChapters": false, "writeSubtitles": false},
+        "video": {"autoUpdate": false, "accelerate": true, "embedSubtitles": false, "embedThumbnail": false, "embedMetadata": false, "embedChapters": false, "writeSubtitles": false},
     }))
     .unwrap();
     core
@@ -95,14 +112,15 @@ fn decision(page_url: &str, choice: serde_json::Value) -> VideoDecision {
     .unwrap()
 }
 
-/// The first choice of a kind in the probe's answer (`"video"` or `"audio"`).
-fn choice_of(core: &Core, page_url: &str, kind: &str) -> serde_json::Value {
+/// A choice of the probe's answer by its kind and (for sound only) its id: the engine always
+/// lists a-mp3 first, which needs an encoder; `a-m4a` of an AAC track is a plain rename.
+async fn choice_of(core: &Core, page_url: &str, kind: &str, id: Option<&str>) -> serde_json::Value {
     let probe = core.probe_video_for_window(page_url).await.unwrap();
     probe["choices"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|c| c["kind"] == kind)
+        .find(|c| c["kind"] == kind && id.is_none_or(|i| c["id"] == i))
         .cloned()
         .unwrap_or_else(|| panic!("no {kind} choice in {probe}"))
 }
@@ -130,11 +148,11 @@ async fn a_video_lands_in_video_and_sound_only_lands_in_music_whatever_the_addre
     let probe = page(&server, "Big Buck Bunny", "mp4", false);
     let core = core_with(&dir, &probe).await;
     let page_url = "https://example.test/watch/1";
-    let items = core.confirm_video(decision(page_url, choice_of(&core, page_url, "video").await)).unwrap();
+    let items = core.confirm_video(decision(page_url, choice_of(&core, page_url, "video", None).await)).unwrap();
     let item = wait_done(&core, &items[0].id).await;
-    assert_eq!(item.status, Status::Completed, "{}", item.error.unwrap_or_default());
+    assert_eq!(item.status, Status::Completed, "{}", item.error.clone().unwrap_or_default());
     assert_eq!(item.category, "video", "a video is a Video, whatever the site");
-    assert_eq!(item.file_name, "Big Buck Bunny [Big Buck Bunny].mp4", "the page's title and id with the format's real extension");
+    assert_eq!(item.file_name, "Big Buck Bunny.mp4", "the page's title with the format's real extension");
     assert_eq!(item.save_dir, base.join("Video"));
     assert!(item.path().is_file(), "the file is where its category says");
 
@@ -143,11 +161,11 @@ async fn a_video_lands_in_video_and_sound_only_lands_in_music_whatever_the_addre
     std::fs::create_dir_all(&dir).unwrap();
     let probe = page(&server, "Big Buck Bunny", "m4a", true);
     let core = core_with(&dir, &probe).await;
-    let items = core.confirm_video(decision(page_url, choice_of(&core, page_url, "audio").await)).unwrap();
+    let items = core.confirm_video(decision(page_url, choice_of(&core, page_url, "audio", Some("a-m4a")).await)).unwrap();
     let item = wait_done(&core, &items[0].id).await;
-    assert_eq!(item.status, Status::Completed, "{}", item.error.unwrap_or_default());
+    assert_eq!(item.status, Status::Completed, "{}", item.error.clone().unwrap_or_default());
     assert_eq!(item.category, "music", "sound only is Music, whatever the address");
-    assert_eq!(item.file_name, "Big Buck Bunny [Big Buck Bunny].m4a");
+    assert_eq!(item.file_name, "Big Buck Bunny.m4a");
     assert_eq!(item.save_dir, base.join("Music"));
     assert!(item.path().is_file());
 }
@@ -167,18 +185,18 @@ async fn a_mixed_playlist_files_each_item_by_its_own_type() {
 
     // Two single downloads in turn: the stand-in answers with the page it was given, so the
     // engine's answer is swapped between them.
-    let v = core.confirm_video(decision(video_url, choice_of(&core, video_url, "video").await)).unwrap();
+    let v = core.confirm_video(decision(video_url, choice_of(&core, video_url, "video", None).await)).unwrap();
     let v = wait_done(&core, &v[0].id).await;
     assert_eq!(v.category, "video");
-    assert_eq!(v.file_name, "Clip [Clip].mp4");
+    assert_eq!(v.file_name, "Clip.mp4");
 
     let dir2 = tmp.path().join("mix2");
     std::fs::create_dir_all(&dir2).unwrap();
     let core = core_with(&dir2, &song).await;
-    let a = core.confirm_video(decision(audio_url, choice_of(&core, audio_url, "audio").await)).unwrap();
+    let a = core.confirm_video(decision(audio_url, choice_of(&core, audio_url, "audio", Some("a-m4a")).await)).unwrap();
     let a = wait_done(&core, &a[0].id).await;
     assert_eq!(a.category, "music");
-    assert_eq!(a.file_name, "Song [Song].m4a");
+    assert_eq!(a.file_name, "Song.m4a");
 
     // Where they went: two categories, no folder named after a site, the engine or a channel.
     assert_eq!(v.save_dir, base.join("Video"));

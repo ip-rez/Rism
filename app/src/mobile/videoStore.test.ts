@@ -1,0 +1,180 @@
+// The video flow's state machine, pure: from "a link was pasted" to "it is downloaded and filed".
+// Every step is tested; `useVideo` is what the sheet reads.
+import { describe, expect, it } from "vitest";
+import {
+  ANDROID_LIMITS,
+  categoryOf,
+  explainVideoError,
+  initialVideo,
+  pickDefaultChoice,
+  qualityRows,
+  reduceVideo,
+  type QualityRow,
+  type VideoErrorKind,
+  type VideoState,
+} from "./videoStore";
+import type { VideoChoice, VideoInfo } from "../lib/api";
+
+const INFO: VideoInfo = {
+  id: "aqz-KE-bpKQ",
+  title: "Big Buck Bunny",
+  extractor: "youtube",
+  extractorKey: "Youtube",
+  webpageUrl: "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+  duration: 596,
+  thumbnail: "https://i.ytimg.com/vi/aqz-KE-bpKQ/hq.jpg",
+  uploader: "Blender",
+  formats: [],
+  subtitles: {},
+  choices: [
+    { id: "v2160", kind: "video", label: "2160p60 · VP9", subLabel: "WEBM · ~712 MB", height: 2160, fps: 60, hdr: false, container: "webm", audioFormatId: "a-opus", videoFormatId: "v2160", accelerable: true },
+    { id: "v1080", kind: "video", label: "1080p · H.264", subLabel: "MP4 · ~412 MB", height: 1080, fps: 30, hdr: false, container: "mp4", audioFormatId: "a-m4a", videoFormatId: "v1080", accelerable: true },
+    { id: "v360", kind: "video", label: "360p · H.264", subLabel: "MP4 · ~86 MB", height: 360, fps: 30, hdr: false, container: "mp4", audioFormatId: "a-m4a", videoFormatId: "v360", accelerable: true },
+    { id: "a-m4a", kind: "audio", label: "M4A · 128 kbps", subLabel: "~9 MB", container: "mp4", audioFormat: "m4a", audioFormatId: "a-m4a", accelerable: true },
+    { id: "a-mp3", kind: "audio", label: "MP3 · 320 kbps", subLabel: "~22 MB", container: "mp4", audioFormat: "mp3", audioBitrateKbps: 320, audioFormatId: "a-m4a", accelerable: false },
+  ] as VideoChoice[],
+} as unknown as VideoInfo;
+
+describe("video flow", () => {
+  it("starts idle; pasting a link moves to detecting with the link kept", () => {
+    const s = reduceVideo(initialVideo(), { type: "detect", url: "https://youtu.be/x" });
+    expect(s.step).toBe("detecting");
+    expect(s.url).toBe("https://youtu.be/x");
+    expect(s.error).toBeNull();
+  });
+
+  it("formats found → ready, with a sensible default choice and the category it will land in", () => {
+    let s = reduceVideo(initialVideo(), { type: "detect", url: INFO.webpageUrl });
+    s = reduceVideo(s, { type: "detected", info: INFO });
+    expect(s.step).toBe("ready");
+    expect(s.info?.title).toBe("Big Buck Bunny");
+    // Rez's rule: the category follows the FINAL FILE's type. A video → Video, sound only → Music.
+    expect(categoryOf(s.choice!)).toBe("video");
+    expect(categoryOf(INFO.choices[3])).toBe("music");
+    expect(categoryOf(INFO.choices[4])).toBe("music");
+    // Choosing sound only moves the destination to Music, shown on the sheet.
+    const audio = reduceVideo(s, { type: "pick", choice: INFO.choices[3] });
+    expect(audio.choice?.id).toBe("a-m4a");
+    expect(audio.category).toBe("music");
+  });
+
+  it("the default choice is the best video that is one finished track, not the biggest number", () => {
+    // On Android nothing merges separate tracks, so the default is the best choice that
+    // downloads as it is; "Best" is offered as the top row only when such a choice exists.
+    const best = pickDefaultChoice(INFO, true);
+    expect(best?.kind).toBe("video");
+    expect(best?.id).toBe("v1080");
+    expect(pickDefaultChoice(INFO, false)?.id).toBe("v2160", "desktop: the best, merged");
+  });
+
+  it("quality rows: simplified, resolution + size, video first then sound only", () => {
+    const rows = qualityRows(INFO, true);
+    expect(rows[0]).toMatchObject({ kind: "video" });
+    expect(rows.map((r) => r.kind)).toEqual(["video", "video", "video", "audio", "audio"]);
+    expect(rows.find((r) => r.choice.id === "v1080")?.size).toContain("412");
+    // A choice that needs a merge says so instead of failing later.
+    expect(rows.find((r) => r.choice.id === "v2160")?.note).toMatch(/separate|merge|combined/i);
+  });
+
+  it("errors are said in a person's words, never yt-dlp's raw text", () => {
+    const cases: Array<[string, VideoErrorKind]> = [
+      ["Sign in to confirm you're not a bot", "needs_cookies"],
+      ["HTTP Error 403: Forbidden", "needs_cookies"],
+      ["This video is private", "private"],
+      ["Private video. Sign in if you've been granted access to this video", "private"],
+      ["Video unavailable", "gone"],
+      ["Unsupported URL", "unsupported"],
+      ["Unable to extract", "unsupported"],
+      ["nginx: network error", "offline"],
+      // yt-dlp reports a missing JS challenge solver as a bot check too.
+      ["No supported JavaScript runtime could be found", "engine"],
+    ];
+    for (const [raw, kind] of cases) {
+      const e = explainVideoError(raw, false);
+      expect(e.kind, raw).toBe(kind);
+      expect(e.message.length).toBeGreaterThan(12);
+      expect(e.message).not.toMatch(/ERROR:|Traceback|ExtractorError|\[youtube\]/);
+    }
+    // An offline device is said as that, whatever the text.
+    expect(explainVideoError("weird failure", true).kind).toBe("offline");
+    // Something unknown still gets a way forward, and keeps its reason for "Details".
+    const unknown = explainVideoError("django.core.exceptions.ValidationError: 'x'", false);
+    expect(unknown.kind).toBe("unknown");
+    expect(unknown.detail).toContain("ValidationError");
+  });
+
+  it("a failed detection offers retry and keeps the link; a cancelled one goes back to idle", () => {
+    let s = reduceVideo(initialVideo(), { type: "detect", url: "https://youtu.be/x" });
+    s = reduceVideo(s, { type: "failed", raw: "Sign in to confirm you're not a bot", offline: false });
+    expect(s.step).toBe("error");
+    expect(s.errorKind).toBe("needs_cookies");
+    expect(s.url).toBe("https://youtu.be/x");
+    s = reduceVideo(s, { type: "retry" });
+    expect(s.step).toBe("detecting");
+    s = reduceVideo(s, { type: "cancel" });
+    expect(s.step).toBe("idle");
+  });
+
+  it("download starts from ready, tracks the item, and finishes with the category it was filed in", () => {
+    let s = reduceVideo(initialVideo(), { type: "detect", url: INFO.webpageUrl });
+    s = reduceVideo(s, { type: "detected", info: INFO });
+    s = reduceVideo(s, { type: "pick", choice: INFO.choices[3] });
+    s = reduceVideo(s, { type: "start" });
+    expect(s.step).toBe("starting");
+    s = reduceVideo(s, { type: "started", itemId: "i1", itemIdList: ["i1"] });
+    expect(s.step).toBe("downloading");
+    expect(s.itemIds).toEqual(["i1"]);
+    expect(s.category).toBe("music");
+    s = reduceVideo(s, { type: "progress", itemId: "i1", received: 50, total: 100, speed: 10, eta: 5 });
+    expect(s.progress).toBeCloseTo(0.5);
+    expect(s.speed).toBe(10);
+    // Progress never goes backwards.
+    s = reduceVideo(s, { type: "progress", itemId: "i1", received: 20, total: 100, speed: 10, eta: 9 });
+    expect(s.progress).toBeCloseTo(0.5);
+    s = reduceVideo(s, { type: "item", itemId: "i1", status: "paused" });
+    expect(s.step).toBe("paused");
+    s = reduceVideo(s, { type: "item", itemId: "i1", status: "active" });
+    expect(s.step).toBe("downloading");
+    s = reduceVideo(s, { type: "item", itemId: "i1", status: "completed", path: "/x.mp4", fileName: "x.m4a" });
+    expect(s.step).toBe("done");
+    expect(s.donePath).toBe("/x.mp4");
+    expect(s.category).toBe("music");
+  });
+
+  it("an item that fails says so with the item's own human message and keeps retry", () => {
+    let s = reduceVideo(initialVideo(), { type: "detect", url: INFO.webpageUrl });
+    s = reduceVideo(s, { type: "detected", info: INFO });
+    s = reduceVideo(s, { type: "start" });
+    s = reduceVideo(s, { type: "started", itemId: "i1", itemIdList: ["i1"] });
+    s = reduceVideo(s, { type: "item", itemId: "i1", status: "error", message: "Sign in to confirm you're not a bot" });
+    expect(s.step).toBe("error");
+    expect(s.errorKind).toBe("needs_cookies");
+  });
+
+  it("Android limits: choices that need a merge or a re-encode are marked, never silently chosen", () => {
+    const row = (c: VideoChoice): QualityRow => ({ choice: c, kind: c.kind, size: "", note: undefined });
+    expect(ANDROID_LIMITS.needsMerge(INFO.choices[0])).toBe(true);
+    expect(ANDROID_LIMITS.needsMerge({ ...INFO.choices[1], formatId: "v1080+aac" } as VideoChoice)).toBe(false);
+    expect(ANDROID_LIMITS.needsReencode(INFO.choices[4])).toBe(true);
+    expect(ANDROID_LIMITS.needsReencode(INFO.choices[3])).toBe(false);
+    expect(ANDROID_LIMITS.usable(INFO.choices[1])).toBe(true);
+    void row;
+  });
+
+  it("throttled progress: 60 updates in a second move the state at most a few times", () => {
+    let s: VideoState = reduceVideo(initialVideo(), { type: "detect", url: INFO.webpageUrl });
+    s = reduceVideo(s, { type: "detected", info: INFO });
+    s = reduceVideo(s, { type: "start" });
+    s = reduceVideo(s, { type: "started", itemId: "i1", itemIdList: ["i1"] });
+    let changes = 0;
+    let last = s;
+    for (let i = 1; i <= 60; i++) {
+      last = s;
+      s = reduceVideo(s, { type: "progress", itemId: "i1", received: i, total: 60, speed: 1, eta: 60 - i, now: 1_000 + i * 16 });
+      if (s !== last) changes++;
+    }
+    // The last tick (100 %) always lands; between, the store updates ~10×/s, not 60×/s.
+    expect(changes).toBeLessThanOrEqual(12);
+    expect(s.progress).toBe(1);
+  });
+});

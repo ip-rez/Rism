@@ -29,8 +29,8 @@ android {
         targetSdk = 34
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         // The display versionName, mapped from the config's SemVer by the ONE rule
-        // (crates/core/src/version.rs): 0.2.0-beta.1 → "0.2-beta", 0.2.0-beta.2 →
-        // "0.2-beta.2", 1.0.0 → "1.0". versionName has no SemVer grammar restriction.
+        // (crates/core/src/version.rs): 0.3.0-beta.1 → "0.3-beta", 0.3.0-beta.2 →
+        // "0.3-beta.2", 1.0.0 → "1.0". versionName has no SemVer grammar restriction.
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.3.4")
             .let { name ->
                 val m = Regex("^(\\d+)\\.(\\d+)\\.0-(beta)\\.(1)$").find(name)
@@ -88,7 +88,13 @@ android {
     }
     packaging {
         jniLibs {
-            useLegacyPackaging = false
+            // Android 10+ only lets an app exec() files in its own nativeLibraryDir, so the
+            // bundled yt-dlp runtime (Python launcher, yt-dlp zipimport, QuickJS) must be
+            // extracted there as plain files at install time. They are compressed in the APK
+            // and unpacked on install; never stripped (one is a 4.5 KB launcher, one a zip
+            // script, one a small PIE executable).
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/librism_*.so"
         }
         resources {
             excludes += listOf(

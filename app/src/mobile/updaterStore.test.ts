@@ -278,6 +278,25 @@ describe("updater state machine", () => {
     expect(cancelled.info?.notes).toContain("HLS: one file");
   });
 
+  it("0.3-beta is offered to a 0.2-beta install, is up to date on itself, and never downgrades", () => {
+    // The next core number outranks the whole 0.2 beta line, in display and SemVer forms alike.
+    expect(androidVersionNewer("0.3-beta", "0.2-beta")).toBe(true);
+    expect(androidVersionNewer("0.3.0-beta.1", "0.2.0-beta.1")).toBe(true);
+    expect(androidVersionNewer("0.3.0-beta.1", "0.2-beta")).toBe(true);
+    expect(androidVersionNewer("0.3-beta", "0.2-beta.4")).toBe(true);
+    expect(androidVersionNewer("0.3-beta", "1.3.4-android.87")).toBe(true);
+    // The same release is no update.
+    expect(androidVersionNewer("0.3-beta", "0.3-beta")).toBe(false);
+    expect(androidVersionNewer("0.3.0-beta.1", "0.3-beta")).toBe(false);
+    // Never a downgrade.
+    expect(androidVersionNewer("0.2-beta", "0.3-beta")).toBe(false);
+    expect(androidVersionNewer("0.2.0-beta.7", "0.3.0-beta.1")).toBe(false);
+    expect(androidVersionNewer("0.1-beta", "0.3-beta")).toBe(false);
+    // The counter still grows within 0.3, and the line goes on.
+    expect(androidVersionNewer("0.3-beta.2", "0.3-beta")).toBe(true);
+    expect(androidVersionNewer("0.4-beta", "0.3-beta")).toBe(true);
+  });
+
   it("'Later' survives the string round trip", () => {
     const saved = JSON.stringify({ version: "1.3.4-android.88" }) as unknown as typeof LATER_KEY;
     expect(typeof LATER_KEY).toBe("string");
