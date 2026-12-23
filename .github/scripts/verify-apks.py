@@ -8,6 +8,8 @@ are the truth. For each APK under an outputs directory this checks:
   * that directory holds the app's native library (`<lib-name>.so`, e.g. `librism_app`);
   * no other ABI slipped in;
   * the binary AndroidManifest names the expected package (and not a stale one);
+  * the dex carries every JNI bridge method Rust looks up by name and signature — static,
+    exact — so the updater can never die of a NoSuchMethodError on the phone;
   * the size is under the cap.
 
 Prints one line per APK, `<abi>\t<bytes>\t<path>` on success, and exits non-zero with the
@@ -19,11 +21,55 @@ import sys
 import zipfile
 from pathlib import Path
 
+import importlib.util
+import struct
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+_spec = importlib.util.spec_from_file_location(
+    "dex_methods", Path(__file__).resolve().parent / "dex-methods.py")
+dex_methods = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(dex_methods)
+
 EXPECTED_ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64")
 
+## The JNI bridge contract: Rust (app/src-tauri/src/mobile/commands.rs, `android_jni`) calls
+## these as `MainActivity.<name>` with exactly this signature; Kotlin declares them
+## `@JvmStatic` in the companion; proguard-rules.pro keeps them by this same list. All three
+## must agree, and this is the check that they do — on the shipped dex, not on the source.
+## The same list lives in InstallContractTest (Kotlin) as the codes' counterpart.
+JNI_BRIDGE_CLASS = "app.rism.manager.MainActivity"
+JNI_BRIDGE_METHODS = {
+    # (name, proto): every one is `public static` (flags & 0x8), with code.
+    ("installApk", "(Ljava/lang/String;)Ljava/lang/String;"),
+    ("installOutcome", "()Ljava/lang/String;"),
+    ("verifyApk", "(Ljava/lang/String;)Ljava/lang/String;"),
+    ("updaterInfo", "()Ljava/lang/String;"),
+}
 
-def verify(apk: Path, lib_name: str, package_id: str, max_bytes: int) -> tuple[str, int]:
+
+def verify_jni_bridge(apk: Path) -> None:
+    """Fails unless every bridge method is in the APK's dex, static, with the exact signature."""
+    try:
+        found = dex_methods.apk_class_methods(str(apk), JNI_BRIDGE_CLASS)
+    except (ValueError, struct.error) as e:
+        raise SystemExit(f"FAIL {apk.name}: its dex cannot be read ({e})")
+    if not found:
+        raise SystemExit(f"FAIL {apk.name}: class {JNI_BRIDGE_CLASS} is not in the dex")
+    for name, proto in sorted(JNI_BRIDGE_METHODS):
+        flags = found.get((name, proto))
+        if flags is None:
+            have = sorted(p for (n, p) in found if n == name)
+            raise SystemExit(
+                f"FAIL {apk.name}: JNI bridge method {JNI_BRIDGE_CLASS}.{name}{proto} is not in the dex"
+                + (f" (found with signature(s) {have})" if have else " (method absent: R8 removed or renamed it)"))
+        if not flags & dex_methods.STATIC:
+            raise SystemExit(f"FAIL {apk.name}: {JNI_BRIDGE_CLASS}.{name}{proto} is not static")
+
+
+def verify(apk: Path, lib_name: str, package_id: str, max_bytes: int, jni_bridge: bool = True) -> tuple[str, int]:
     """Checks one APK; returns `(abi, size)`, raises `SystemExit` with the reason on failure."""
+    if jni_bridge:
+        verify_jni_bridge(apk)
     size = apk.stat().st_size
     if size >= max_bytes:
         raise SystemExit(f"FAIL {apk.name}: {size} bytes is over the {max_bytes}-byte cap")

@@ -1861,10 +1861,42 @@ mod android_jni {
         .flatten()
     }
 
-    fn clear_exc(env: &mut jni::JNIEnv<'_>) {
-        if env.exception_check().unwrap_or(false) {
-            let _ = env.exception_clear();
+    /// Takes a pending Java exception, records it, and clears it. Nothing a bridge call
+    /// raised is ever dropped silently again: on Reza's phone (0.3, 2026-12-23 19:30) the
+    /// installer's `NoSuchMethodError` was swallowed here, the bridge answered `"error"`, the
+    /// sheet showed a bare "error" chip and no installer opened — and the reason was only in
+    /// the uncaught-exception line of the crash log because it happened to surface there.
+    /// Returns what the exception said, for the caller to answer with.
+    fn clear_exc(env: &mut jni::JNIEnv<'_>) -> Option<String> {
+        if !env.exception_check().unwrap_or(false) {
+            return None;
         }
+        // Clear FIRST: with an exception pending, no other JNI call is allowed.
+        let thrown = env.exception_occurred().ok();
+        let _ = env.exception_clear();
+        let text = thrown.and_then(|t| {
+            env.call_method(&t, "toString", "()Ljava/lang/String;", &[])
+                .ok()
+                .and_then(|v| v.l().ok())
+                .and_then(|o| env.get_string(&JString::from(o)).ok())
+                .map(|s| s.to_string_lossy().to_string())
+        });
+        let text = text.unwrap_or_else(|| "a Java exception (message unavailable)".to_string());
+        // The same file the panic hook writes (`logs/rism-crash.log`): one place to look.
+        tracing::error!("RismCrash: JNI bridge: {text}");
+        Some(text)
+    }
+
+    /// A bridge call's answer when Java threw: a stable code (`jni:<Exception class>`), never
+    /// the bare "error" the UI can do nothing with. The exception's own text is in the log.
+    fn jni_failure(thrown: &Option<String>) -> String {
+        let class = thrown
+            .as_deref()
+            .and_then(|t| t.split(':').next())
+            .map(|c| c.trim())
+            .filter(|c| !c.is_empty())
+            .unwrap_or("Exception");
+        format!("jni:{class}")
     }
 
     fn load_app_class<'local>(
@@ -1876,19 +1908,19 @@ mod android_jni {
             Ok(v) => match v.l() {
                 Ok(o) if !o.is_null() => o,
                 _ => {
-                    clear_exc(env);
+                    let _ = clear_exc(env);
                     return None;
                 }
             },
             Err(_) => {
-                clear_exc(env);
+                let _ = clear_exc(env);
                 return None;
             }
         };
         let jname = match env.new_string(dot_name) {
             Ok(s) => s,
             Err(_) => {
-                clear_exc(env);
+                let _ = clear_exc(env);
                 return None;
             }
         };
@@ -1901,12 +1933,12 @@ mod android_jni {
             Ok(v) => match v.l() {
                 Ok(o) if !o.is_null() => o,
                 _ => {
-                    clear_exc(env);
+                    let _ = clear_exc(env);
                     return None;
                 }
             },
             Err(_) => {
-                clear_exc(env);
+                let _ = clear_exc(env);
                 return None;
             }
         };
@@ -1935,20 +1967,20 @@ mod android_jni {
         method: &str,
     ) -> Option<String> {
         let cls = main_activity_class(env, ctx).or_else(|| {
-            clear_exc(env);
+            let _ = clear_exc(env);
             None
         })?;
         let val = match env.call_static_method(cls, method, "()Ljava/lang/String;", &[]) {
             Ok(v) => v,
             Err(_) => {
-                clear_exc(env);
+                let _ = clear_exc(env);
                 return None;
             }
         };
         let obj = match val.l() {
             Ok(o) if !o.is_null() => o,
             _ => {
-                clear_exc(env);
+                let _ = clear_exc(env);
                 return None;
             }
         };
@@ -1956,7 +1988,7 @@ mod android_jni {
         match env.get_string(&jstr) {
             Ok(v) => Some(v.to_string_lossy().to_string()),
             Err(_) => {
-                clear_exc(env);
+                let _ = clear_exc(env);
                 None
             }
         }
@@ -1977,21 +2009,21 @@ mod android_jni {
             let cls = match env.find_class("android/os/StatFs") {
                 Ok(c) => c,
                 Err(_) => {
-                    clear_exc(env);
+                    let _ = clear_exc(env);
                     return None;
                 }
             };
             let jpath = match env.new_string(path_str.as_str()) {
                 Ok(s) => s,
                 Err(_) => {
-                    clear_exc(env);
+                    let _ = clear_exc(env);
                     return None;
                 }
             };
             let stat = match env.new_object(cls, "(Ljava/lang/String;)V", &[JValue::Object(&jpath)]) {
                 Ok(o) => o,
                 Err(_) => {
-                    clear_exc(env);
+                    let _ = clear_exc(env);
                     return None;
                 }
             };
@@ -1999,12 +2031,12 @@ mod android_jni {
                 Ok(v) => match v.j() {
                     Ok(n) => n,
                     Err(_) => {
-                        clear_exc(env);
+                        let _ = clear_exc(env);
                         return None;
                     }
                 },
                 Err(_) => {
-                    clear_exc(env);
+                    let _ = clear_exc(env);
                     return None;
                 }
             };
@@ -2085,13 +2117,55 @@ mod android_jni {
         let jarg = env.new_string(arg).ok()?;
         let val = env
             .call_static_method(cls, method, sig, &[JValue::Object(&jarg)])
+            .inspect_err(|_| {
+                let _ = clear_exc(env);
+            })
             .ok()?;
         let obj = val.l().ok()?;
         if obj.is_null() {
             return None;
         }
         let jstr = JString::from(obj);
-        env.get_string(&jstr).ok().map(|s| s.to_string_lossy().to_string())
+        env.get_string(&jstr)
+            .inspect_err(|_| {
+                let _ = clear_exc(env);
+            })
+            .ok()
+            .map(|s| s.to_string_lossy().to_string())
+    }
+
+    /// A static `String` bridge call that reports WHY it failed: `Ok(None)` when Java
+    /// answered `null`, `Err(code)` when the class, the method or the call itself threw
+    /// (`jni:NoSuchMethodError`, …). The exception's text goes to the crash log by
+    /// [`clear_exc`]; the caller gets a code it can show a sentence for.
+    fn call_static_string_reported(
+        env: &mut jni::JNIEnv<'_>,
+        ctx: &JObject<'_>,
+        method: &str,
+        sig: &str,
+        arg: &str,
+    ) -> Result<Option<String>, String> {
+        let cls = match main_activity_class(env, ctx) {
+            Some(c) => c,
+            None => return Err(jni_failure(&clear_exc(env))),
+        };
+        let jarg = match env.new_string(arg) {
+            Ok(a) => a,
+            Err(_) => return Err(jni_failure(&clear_exc(env))),
+        };
+        let val = match env.call_static_method(cls, method, sig, &[JValue::Object(&jarg)]) {
+            Ok(v) => v,
+            Err(_) => return Err(jni_failure(&clear_exc(env))),
+        };
+        let obj = match val.l() {
+            Ok(o) if !o.is_null() => o,
+            Ok(_) => return Ok(None),
+            Err(_) => return Err(jni_failure(&clear_exc(env))),
+        };
+        match env.get_string(&JString::from(obj)) {
+            Ok(s) => Ok(Some(s.to_string_lossy().to_string())),
+            Err(_) => Err(jni_failure(&clear_exc(env))),
+        }
     }
 
     fn call_static_string_with_strings(
@@ -2122,10 +2196,8 @@ mod android_jni {
 
     /// `"ok"` when the APK at `path` is this app signed with this app's key, else the reason.
     pub fn verify_apk(path: &str) -> String {
-        with_env(|env, ctx| {
-            call_static_string_with_str(env, ctx, "verifyApk", "(Ljava/lang/String;)Ljava/lang/String;", path)
-        })
-        .unwrap_or_else(|| "no_bridge".to_string())
+        // Java's own answer, or a code saying the bridge itself failed (never a bare word).
+        bridge_status("verifyApk", "(Ljava/lang/String;)Ljava/lang/String;", path, "no_bridge")
     }
 
     pub fn is_direct_download_writable() -> bool {
@@ -2143,16 +2215,28 @@ mod android_jni {
         .unwrap_or_else(|| staging_path.to_string())
     }
 
-    /// Launches the system installer for `path` and returns "ok", "needs_install_permission",
-    /// "no_app", "not_found" or "error". See `MainActivity.installApk`.
+    /// Launches the system installer for `path` and returns what `MainActivity.installApk`
+    /// said: "ok", "needs_install_permission", "no_app", "not_found", "permission_denied",
+    /// "no_activity" or "install_failed" (the Kotlin's). When Java itself threw — the class
+    /// or the method missing, the call failing — the answer is `jni:<Exception>`, and the
+    /// exception's text is in the crash log (`clear_exc`): never a bare "error" again.
     pub fn install_apk(path: &str) -> String {
-        with_env(|env, ctx| call_static_string_with_str(env, ctx, "installApk", "(Ljava/lang/String;)Ljava/lang.String;", path))
-            .unwrap_or_else(|| "error".to_string())
+        bridge_status("installApk", "(Ljava/lang/String;)Ljava/lang/String;", path, "no_bridge")
+    }
+
+    /// Runs one static `String` bridge call and always answers a string the UI can name:
+    /// Java's own answer; `Err` when Java threw, as `jni:<Exception>`; `fallback` when there
+    /// was no bridge at all (no VM, no context) or Java answered `null`.
+    fn bridge_status(method: &str, sig: &str, arg: &str, fallback: &str) -> String {
+        with_env(|env, ctx| Some(call_static_string_reported(env, ctx, method, sig, arg)))
+            .unwrap_or_else(|| Err("jni:no_vm".to_string()))
+            .unwrap_or_else(|code| code)
+            .unwrap_or_else(|| fallback.to_string())
     }
 
     /// "installed", "needs_permission" or "not_installed", as `MainActivity.installOutcome` sees it.
     pub fn install_outcome() -> String {
-        with_env(|env, ctx| call_static_string(env, ctx, "installOutcome")).unwrap_or_else(|| "not_installed".to_string())
+        bridge_status("installOutcome", "()Ljava/lang/String;", "", "not_installed")
     }
 
     pub fn open_file(path: &str, mime: &str) -> String {
