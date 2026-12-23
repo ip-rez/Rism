@@ -1423,8 +1423,6 @@
   "Android's installer refused to open. Tap Install to try again.": "Trình cài đặt của Android từ chối mở. Nhấn «Cài đặt» để thử lại.",
   "The install didn't start": "Cài đặt chưa bắt đầu",
   "Android stopped the install before it began. Tap Install to try again.": "Android đã dừng cài đặt trước khi bắt đầu. Nhấn «Cài đặt» để thử lại.",
-  "Nothing on this phone can install the update": "Không có gì trên điện thoại này có thể cài đặt bản cập nhật",
-  "Android has no app that can install an APK. Get it from the releases page.": "Android không có ứng dụng nào cài được APK. Hãy lấy nó từ trang phát hành.",
   "The downloaded update is gone": "Bản cập nhật đã tải không còn nữa",
   "The file was removed before it could be installed. Download it again.": "Tệp đã bị xóa trước khi cài được. Hãy tải lại.",
   "This isn't a genuine Rism build": "Đây không phải bản dựng Rism chính hãng",
@@ -1433,9 +1431,7 @@
   "Not enough space": "Không đủ dung lượng",
   "The phone doesn't have room for the update. Free some space and try again.": "Điện thoại không đủ chỗ cho bản cập nhật. Hãy giải phóng bớt rồi thử lại.",
   "The download was cut off": "Nội dung tải xuống bị ngắt",
-  "The download was cut off. What arrived was kept — try again and it continues from where it stopped.": "Nội dung tải xuống bị ngắt. Phần đã tải được giữ lại — hãy thử lại, nó sẽ tiếp tục từ chỗ dừng.",
   "The download didn't arrive complete": "Nội dung tải về chưa đầy đủ",
-  "The update didn't arrive complete, so it was not installed. Try again and it picks up where it stopped.": "Bản cập nhật không đến đủ nên chưa được cài. Thử lại, nó sẽ tiếp tục từ chỗ dừng.",
   "The server didn't answer in time": "Máy chủ không phản hồi kịp thời",
   "The update server took too long. Check your connection and try again.": "Máy chủ cập nhật mất quá nhiều thời gian. Kiểm tra kết nối rồi thử lại.",
   "You seem to be offline": "Có vẻ bạn đang ngoại tuyến",
@@ -1478,5 +1474,12 @@
   "Install again": "Cài lại",
   "Open settings": "Mở cài đặt",
   "Let's go": "Bắt đầu thôi",
-  "One more thing": "Một việc nữa"
+  "One more thing": "Một việc nữa",
+  "Check your connection and try again. Nothing was lost.": "Kiểm tra kết nối rồi thử lại. Không mất gì cả.",
+  "No installer on this phone": "Không có trình cài đặt trên điện thoại này",
+  "Nothing on this phone can install the update. Get it from the releases page.": "Không có gì trên điện thoại này có thể cài đặt bản cập nhật. Hãy lấy nó từ trang phát hành.",
+  "Resume continues from where it stopped.": "«Tiếp tục» sẽ tiếp tục từ chỗ dừng.",
+  "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "Tệp chưa đầy đủ nên chưa được cài. Thử lại, nó sẽ tiếp tục từ chỗ dừng.",
+  "What arrived was kept — try again and it continues from where it stopped.": "Phần đã tải được giữ lại — hãy thử lại, nó sẽ tiếp tục từ chỗ dừng.",
+  "Verify": "Xác minh"
 }

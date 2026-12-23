@@ -1498,8 +1498,6 @@
   "Android's installer refused to open. Tap Install to try again.": "Установщик Android отказался открываться. Нажмите «Установить», чтобы повторить.",
   "The install didn't start": "Установка не началась",
   "Android stopped the install before it began. Tap Install to try again.": "Android остановил установку до её начала. Нажмите «Установить», чтобы повторить.",
-  "Nothing on this phone can install the update": "На этом телефоне нечему устанавливать обновление",
-  "Android has no app that can install an APK. Get it from the releases page.": "В Android нет приложения, способного установить APK. Скачайте его со страницы релизов.",
   "The downloaded update is gone": "Загруженное обновление исчезло",
   "The file was removed before it could be installed. Download it again.": "Файл был удалён до установки. Скачайте его заново.",
   "This isn't a genuine Rism build": "Это не подлинная сборка Rism",
@@ -1508,9 +1506,7 @@
   "Not enough space": "Недостаточно места",
   "The phone doesn't have room for the update. Free some space and try again.": "На телефоне нет места для обновления. Освободите место и попробуйте снова.",
   "The download was cut off": "Загрузка была прервана",
-  "The download was cut off. What arrived was kept — try again and it continues from where it stopped.": "Загрузка была прервана. То, что успело прийти, сохранено — попробуйте снова, и она продолжится с места остановки.",
   "The download didn't arrive complete": "Загрузка пришла не полностью",
-  "The update didn't arrive complete, so it was not installed. Try again and it picks up where it stopped.": "Обновление пришло не полностью и не было установлено. Попробуйте снова, и оно продолжится с места остановки.",
   "The server didn't answer in time": "Сервер не ответил вовремя",
   "The update server took too long. Check your connection and try again.": "Сервер обновлений отвечал слишком долго. Проверьте подключение и попробуйте снова.",
   "You seem to be offline": "Похоже, вы не в сети",
@@ -1553,5 +1549,12 @@
   "Install again": "Установить снова",
   "Open settings": "Открыть настройки",
   "Let's go": "Поехали",
-  "One more thing": "Ещё один момент"
+  "One more thing": "Ещё один момент",
+  "Check your connection and try again. Nothing was lost.": "Проверьте подключение и попробуйте снова. Ничего не потеряно.",
+  "No installer on this phone": "На этом телефоне нет установщика",
+  "Nothing on this phone can install the update. Get it from the releases page.": "На этом телефоне нечему устанавливать обновление. Скачайте его со страницы релизов.",
+  "Resume continues from where it stopped.": "«Продолжить» возобновит загрузку с места остановки.",
+  "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "Файл неполный и не был установлен. Попробуйте снова, и загрузка продолжится с места остановки.",
+  "What arrived was kept — try again and it continues from where it stopped.": "То, что успело прийти, сохранено — попробуйте снова, и загрузка продолжится с места остановки.",
+  "Verify": "Проверка"
 }

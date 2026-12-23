@@ -14,6 +14,7 @@ export function BottomSheet({
   headerRight,
   footer,
   children,
+  quietHeader,
 }: {
   open: boolean;
   title: string;
@@ -21,6 +22,10 @@ export function BottomSheet({
   headerRight?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
+  /** The sheet states its own title inside its body (the updater's stage): the header bar
+   *  then shows only the close button, so the title is said once. `title` still names the
+   *  dialog for assistive technology. */
+  quietHeader?: boolean;
 }) {
   const dragStartY = useRef<number | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
@@ -107,7 +112,7 @@ export function BottomSheet({
             >
               <div className="m-sheet__handle" />
             </div>
-            <div className="m-sheet__header">
+            <div className={`m-sheet__header${quietHeader ? " m-sheet__header--quiet" : ""}`}>
               <h2 className="m-sheet__title">{title}</h2>
               {headerRight}
               <button type="button" className="m-icon-btn m-icon-btn--ghost" aria-label={t("Close")} onClick={onClose}>

@@ -1448,8 +1448,6 @@
   "Android's installer refused to open. Tap Install to try again.": "نصب‌کنندهٔ اندروید باز شدن را رد کرد. برای تلاش دوباره «نصب» را بزنید.",
   "The install didn't start": "نصب شروع نشد",
   "Android stopped the install before it began. Tap Install to try again.": "اندروید نصب را پیش از شروع متوقف کرد. برای تلاش دوباره «نصب» را بزنید.",
-  "Nothing on this phone can install the update": "چیزی روی این گوشی نمی‌تواند به‌روزرسانی را نصب کند",
-  "Android has no app that can install an APK. Get it from the releases page.": "اندروید برنامه‌ای برای نصب فایل نصبی ندارد. آن را از صفحهٔ ریلیزها بگیرید.",
   "The downloaded update is gone": "به‌روزرسانیِ دانلودشده پیدا نمی‌شود",
   "The file was removed before it could be installed. Download it again.": "فایل پیش از نصب حذف شده است. دوباره دانلودش کنید.",
   "This isn't a genuine Rism build": "این یک نسخهٔ واقعی از ریسم نیست",
@@ -1458,9 +1456,7 @@
   "Not enough space": "فضای کافی نیست",
   "The phone doesn't have room for the update. Free some space and try again.": "گوشی جا برای به‌روزرسانی ندارد. کمی فضا آزاد کنید و دوباره تلاش کنید.",
   "The download was cut off": "دانلود قطع شد",
-  "The download was cut off. What arrived was kept — try again and it continues from where it stopped.": "دانلود قطع شد. آنچه رسیده نگه داشته شده — دوباره تلاش کنید تا از همان‌جا ادامه یابد.",
   "The download didn't arrive complete": "دانلود کامل نرسید",
-  "The update didn't arrive complete, so it was not installed. Try again and it picks up where it stopped.": "به‌روزرسانی کامل نرسید، پس نصب نشد. دوباره تلاش کنید تا از همان‌جا ادامه یابد.",
   "The server didn't answer in time": "سرور به‌موقع پاسخ نداد",
   "The update server took too long. Check your connection and try again.": "پاسخ سرور به‌روزرسانی خیلی طول کشید. اتصال خود را بررسی و دوباره تلاش کنید.",
   "You seem to be offline": "به نظر می‌رسد آفلاین هستید",
@@ -1503,5 +1499,12 @@
   "Install again": "نصب دوباره",
   "Open settings": "باز کردن تنظیمات",
   "Let's go": "بریم",
-  "One more thing": "یک چیز دیگر"
+  "One more thing": "یک چیز دیگر",
+  "Check your connection and try again. Nothing was lost.": "اتصال خود را بررسی و دوباره تلاش کنید. چیزی از دست نرفته است.",
+  "No installer on this phone": "نصب‌کننده‌ای روی این گوشی نیست",
+  "Nothing on this phone can install the update. Get it from the releases page.": "چیزی روی این گوشی نمی‌تواند به‌روزرسانی را نصب کند. فایل نصبی را از صفحهٔ ریلیزها بگیرید.",
+  "Resume continues from where it stopped.": "«ادامه» از همان‌جا که مانده ادامه می‌دهد.",
+  "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "فایل ناقص است، پس نصب نشد. دوباره تلاش کنید تا از همان‌جا ادامه یابد.",
+  "What arrived was kept — try again and it continues from where it stopped.": "آنچه رسیده نگه داشته شده — دوباره تلاش کنید تا از همان‌جا ادامه یابد.",
+  "Verify": "تأیید"
 }

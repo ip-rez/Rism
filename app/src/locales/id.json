@@ -1423,8 +1423,6 @@
   "Android's installer refused to open. Tap Install to try again.": "Pemasang Android menolak terbuka. Ketuk Pasang untuk mencoba lagi.",
   "The install didn't start": "Pemasangan tidak dimulai",
   "Android stopped the install before it began. Tap Install to try again.": "Android menghentikan pemasangan sebelum dimulai. Ketuk Pasang untuk mencoba lagi.",
-  "Nothing on this phone can install the update": "Tidak ada apa pun di ponsel ini yang dapat memasang pembaruan",
-  "Android has no app that can install an APK. Get it from the releases page.": "Android tidak memiliki aplikasi yang bisa memasang APK. Ambil dari halaman rilis.",
   "The downloaded update is gone": "Pembaruan yang diunduh sudah tidak ada",
   "The file was removed before it could be installed. Download it again.": "Berkas dihapus sebelum bisa dipasang. Unduh lagi.",
   "This isn't a genuine Rism build": "Ini bukan build Rism asli",
@@ -1433,9 +1431,7 @@
   "Not enough space": "Ruang tidak cukup",
   "The phone doesn't have room for the update. Free some space and try again.": "Ponsel tidak punya ruang untuk pembaruan. Kosongkan sebagian dan coba lagi.",
   "The download was cut off": "Unduhan terputus",
-  "The download was cut off. What arrived was kept — try again and it continues from where it stopped.": "Unduhan terputus. Yang sudah terunduh tetap disimpan — coba lagi dan akan dilanjutkan dari posisi berhenti.",
   "The download didn't arrive complete": "Unduhan tidak tiba lengkap",
-  "The update didn't arrive complete, so it was not installed. Try again and it picks up where it stopped.": "Pembaruan tidak tiba lengkap sehingga tidak dipasang. Coba lagi dan akan dilanjutkan dari posisi berhenti.",
   "The server didn't answer in time": "Server tidak merespons tepat waktu",
   "The update server took too long. Check your connection and try again.": "Server pembaruan memakan waktu terlalu lama. Periksa koneksi Anda dan coba lagi.",
   "You seem to be offline": "Sepertinya Anda sedang offline",
@@ -1478,5 +1474,12 @@
   "Install again": "Pasang lagi",
   "Open settings": "Buka setelan",
   "Let's go": "Ayo mulai",
-  "One more thing": "Satu hal lagi"
+  "One more thing": "Satu hal lagi",
+  "Check your connection and try again. Nothing was lost.": "Periksa koneksi Anda dan coba lagi. Tidak ada yang hilang.",
+  "No installer on this phone": "Tidak ada pemasang di ponsel ini",
+  "Nothing on this phone can install the update. Get it from the releases page.": "Tidak ada apa pun di ponsel ini yang dapat memasang pembaruan. Ambil dari halaman rilis.",
+  "Resume continues from where it stopped.": "«Lanjutkan» melanjutkan dari posisi berhenti.",
+  "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "Berkas tidak lengkap sehingga tidak dipasang. Coba lagi dan akan dilanjutkan dari posisi berhenti.",
+  "What arrived was kept — try again and it continues from where it stopped.": "Yang sudah terunduh tetap disimpan — coba lagi dan akan dilanjutkan dari posisi berhenti.",
+  "Verify": "Verifikasi"
 }

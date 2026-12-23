@@ -1423,8 +1423,6 @@
   "Android's installer refused to open. Tap Install to try again.": "Android 安装程序拒绝打开。请点按“安装”重试。",
   "The install didn't start": "安装未开始",
   "Android stopped the install before it began. Tap Install to try again.": "Android 在安装开始前停止了它。请点按“安装”重试。",
-  "Nothing on this phone can install the update": "此手机上没有任何应用能安装更新",
-  "Android has no app that can install an APK. Get it from the releases page.": "Android 没有能安装 APK 的应用。请从发布页面获取。",
   "The downloaded update is gone": "已下载的更新不见了",
   "The file was removed before it could be installed. Download it again.": "文件在安装前被移除。请重新下载。",
   "This isn't a genuine Rism build": "这不是正版 Rism 构建",
@@ -1433,9 +1431,7 @@
   "Not enough space": "空间不足",
   "The phone doesn't have room for the update. Free some space and try again.": "手机没有足够空间安装更新。请释放一些空间后重试。",
   "The download was cut off": "下载中断",
-  "The download was cut off. What arrived was kept — try again and it continues from where it stopped.": "下载已中断。已收到的部分已保留 — 请重试，将从停止处继续。",
   "The download didn't arrive complete": "下载未完整到达",
-  "The update didn't arrive complete, so it was not installed. Try again and it picks up where it stopped.": "更新未完整到达，因此未安装。请重试，将从停止处继续。",
   "The server didn't answer in time": "服务器未及时响应",
   "The update server took too long. Check your connection and try again.": "更新服务器响应过久。请检查网络后重试。",
   "You seem to be offline": "你似乎已离线",
@@ -1478,5 +1474,12 @@
   "Install again": "重新安装",
   "Open settings": "打开设置",
   "Let's go": "开始使用",
-  "One more thing": "还有一步"
+  "One more thing": "还有一步",
+  "Check your connection and try again. Nothing was lost.": "请检查网络后重试。没有丢失任何内容。",
+  "No installer on this phone": "此手机上没有安装程序",
+  "Nothing on this phone can install the update. Get it from the releases page.": "此手机上没有任何应用能安装更新。请从发布页面获取。",
+  "Resume continues from where it stopped.": "“继续”将从停止处接着进行。",
+  "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "文件不完整，因此未安装。请重试，将从停止处继续。",
+  "What arrived was kept — try again and it continues from where it stopped.": "已收到的部分已保留 — 请重试，将从停止处继续。",
+  "Verify": "校验"
 }

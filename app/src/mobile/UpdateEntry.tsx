@@ -1,7 +1,7 @@
 // The updater's door in Settings: one row that says the version, when it was last checked,
 // and — when there is one — the new version, with a mark that asks to be tapped. It reads the
 // same state the sheet does, so it is never out of step with it.
-import { t } from "../lib/i18n";
+import { ltr, t } from "../lib/i18n";
 import { Icon } from "../design/icons";
 import { formatDate } from "../lib/format";
 import { useUpdater } from "./updaterStore";
@@ -18,17 +18,17 @@ export function UpdateEntry({ version, onOpen }: { version: string; onOpen: () =
   const status = checking
     ? t("Checking…")
     : s.step === "downloading" || s.step === "verifying"
-      ? t("Downloading {pct} %", { pct: pct ?? "…" })
+      ? t("Downloading {pct} %", { pct: ltr(pct ?? "…") })
       : s.step === "paused"
-        ? t("Paused at {pct} %", { pct: pct ?? 0 })
+        ? t("Paused at {pct} %", { pct: ltr(pct ?? 0) })
         : ready || s.step === "installing" || s.step === "awaiting"
           ? t("Ready to install")
           : found
-            ? t("Version {version} is available", { version: s.info?.version ?? "" })
+            ? t("Version {version} is available", { version: ltr(s.info?.version ?? "") })
             : fresh
               ? t("You're on the latest version")
               : s.checkedAt
-                ? t("Last checked {when}", { when: formatDate(s.checkedAt) })
+                ? t("Last checked {when}", { when: ltr(formatDate(s.checkedAt)) })
                 : t("From github.com/ip-rez/Rism, verified before installing");
 
   return (
@@ -44,13 +44,13 @@ export function UpdateEntry({ version, onOpen }: { version: string; onOpen: () =
       <span className="m-row__body">
         <span className="m-row__title">{t("App updates")}</span>
         <span className="m-row__desc">
-          <span className="m-tnum">{t("Version {version}", { version })}</span>
+          <span className="m-tnum">{t("Version {version}", { version: ltr(version) })}</span>
           {" · "}
           {status}
         </span>
       </span>
       {found ? (
-        <span className="upd-entry__badge m-tnum">{s.info?.version}</span>
+        <span className="upd-entry__badge m-tnum">{ltr(s.info?.version ?? "")}</span>
       ) : null}
       <Icon name="chevron-right" size={18} className="m-row__chev" aria-hidden="true" />
     </button>

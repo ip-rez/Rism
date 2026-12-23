@@ -1,6 +1,6 @@
 // The unobtrusive home-screen banner: an update is waiting, downloading or paused. One line,
 // two actions, dismissible — never a modal on launch. The automatic check lives here too.
-import { t } from "../lib/i18n";
+import { ltr, t } from "../lib/i18n";
 import { api, inTauri, type UpdateInfo } from "../lib/api";
 import { Icon } from "../design/icons";
 import { formatBytes } from "../lib/format";
@@ -26,10 +26,10 @@ export function UpdateBanner({ openSheet }: { openSheet: (sheet: MobileSheet) =>
         {downloading
           ? s.step === "verifying"
             ? t("Verifying update…")
-            : t("Updating {pct} % · {received}", { pct: pct ?? "…", received: formatBytes(s.received) })
+            : t("Updating {pct} % · {received}", { pct: ltr(pct ?? "…"), received: ltr(formatBytes(s.received)) })
           : paused
-            ? t("Update paused at {pct} %", { pct: pct ?? 0 })
-            : t("Rism {version} is ready", { version: s.info.version })}
+            ? t("Update paused at {pct} %", { pct: ltr(pct ?? 0) })
+            : t("Rism {version} is ready", { version: ltr(s.info.version) })}
       </span>
       <button
         type="button"
