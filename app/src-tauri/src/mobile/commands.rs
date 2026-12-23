@@ -366,6 +366,13 @@ pub async fn probe_video(core: State<'_, Core>, url: String) -> CmdResult<serde_
         .map_err(|e| format!("{e:#}"))
 }
 
+/// Stops reading a page the resolver is still reading (the user backed out of the sheet).
+#[tauri::command]
+pub async fn cancel_page_read(core: State<'_, Core>, url: String) -> CmdResult<()> {
+    core.cancel_page_read(&url);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn confirm_video(core: State<'_, Core>, decision: VideoDecision) -> CmdResult<usize> {
     core.confirm_video(decision).map(|v| v.len()).map_err(err)

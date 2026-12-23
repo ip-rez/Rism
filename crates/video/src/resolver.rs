@@ -1,8 +1,9 @@
-//! The resolver server (Rism 0.4): a small service of ours that reads a video page with the
-//! site's cookies (which live only on the server) and answers with the formats the app then
-//! downloads itself, straight from the site's CDN. The app calls it only after its own
-//! cookie-less attempt failed, and only for the allowed sites; the user never sees it and
-//! never signs in anywhere.
+//! The resolver server (Rism 0.4; resolver-only for its sites since 0.5): a small service of
+//! ours that reads a video page with the site's cookies (which live only on the server) and
+//! answers with the formats the app then downloads itself, straight from the site's CDN.
+//! For YouTube and Instagram the app asks the resolver FIRST and ONLY: the device's own
+//! yt-dlp is never run for those pages, so its "sign in to confirm you're not a bot" is a
+//! thing of the past. The user never sees the resolver and never signs in anywhere.
 //!
 //! The contract (`POST /resolve` with `{"url": …}`) answers
 //! `{"ok":true, "site","title","duration","thumbnail","formats":[…]}` where each format is
@@ -18,6 +19,7 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 use crate::error::{Result, VideoError};
 
@@ -27,6 +29,8 @@ pub const DEFAULT_RESOLVER_URL: &str = "https://rism.52hrez.kdns.fr";
 
 /// Only these sites may go to the resolver — the app checks first, so an arbitrary link is
 /// never sent anywhere. The resolver enforces the same list again (its rule, not ours).
+/// These are also the sites the app reads ONLY through the resolver (never with its own
+/// yt-dlp): see [`site_of`].
 pub const ALLOWED_SITES: [&str; 2] = ["youtube", "instagram"];
 
 /// One attempt is short: the resolver itself runs yt-dlp, and a slow answer is one the
@@ -35,6 +39,55 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 const TOTAL_TIMEOUT: Duration = Duration::from_secs(25);
 /// A resolve answer carries formats, not media: anything bigger is not an answer.
 const MAX_RESPONSE_BYTES: usize = 2 << 20; // 2 MiB
+
+/// Why a resolve did not answer. Each variant is one thing the user can be told in so many
+/// words (the app translates [`code`] into its languages); the technical detail stays in the
+/// log. A resolver failure is NEVER turned into a local probe: for these sites the resolver
+/// is the only reader.
+///
+/// [`code`]: ResolveError::code
+#[derive(Clone, Debug, PartialEq, Eq, Error)]
+pub enum ResolveError {
+    /// Nothing answered at the resolver's address (DNS, connection refused, route).
+    #[error("the resolver is unreachable")]
+    Unreachable,
+    /// The resolver took too long to answer.
+    #[error("the resolver timed out")]
+    Timeout,
+    /// The secure connection could not be made (certificate or handshake).
+    #[error("the resolver's secure connection failed")]
+    Tls,
+    /// The client itself could not be built (no TLS roots): never on a sane build.
+    #[error("the resolver client could not be built")]
+    NoClient,
+    /// The resolver answered with a non-success status.
+    #[error("the resolver answered {0}")]
+    Server(u16),
+    /// The answer was not an answer (too large, not JSON, missing what it needs).
+    #[error("the resolver's answer was unreadable")]
+    BadAnswer,
+    /// The resolver read the page and has nothing for it (removed, private, not a video):
+    /// its own words are kept for the log, never shown raw.
+    #[error("the resolver could not read this link")]
+    Refused,
+}
+
+impl ResolveError {
+    /// A stable code for the UI, one per cause: `resolver:offline`, `resolver:timeout`, …
+    /// The app shows its own translated sentence for it; the sentence never contains the
+    /// resolver's raw text.
+    pub fn code(&self) -> &'static str {
+        match self {
+            ResolveError::Unreachable => "resolver:unreachable",
+            ResolveError::Timeout => "resolver:timeout",
+            ResolveError::Tls => "resolver:tls",
+            ResolveError::NoClient => "resolver:no_client",
+            ResolveError::Server(_) => "resolver:server",
+            ResolveError::BadAnswer => "resolver:bad_answer",
+            ResolveError::Refused => "resolver:refused",
+        }
+    }
+}
 
 /// One format the resolver answered with. Field names are the wire contract's snake_case.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -137,33 +190,50 @@ pub fn resolver_base() -> Result<String> {
 /// `reqwest::Client::builder()` builds the platform verifier, which panics on Android's first
 /// handshake (see `rism_engine::app_tls_config`). This client is built on a worker thread,
 /// before the first request, and must never be able to take the process down.
-pub fn resolver_client() -> Result<reqwest::Client> {
+pub fn resolver_client() -> std::result::Result<reqwest::Client, ResolveError> {
     rism_engine::https_builder()
-        .map_err(|e| VideoError::Other(format!("resolver client: {e}")))?
+        .map_err(|e| {
+            tracing::warn!("resolver client could not be built: {e}");
+            ResolveError::NoClient
+        })?
         .user_agent(concat!("Rism/", env!("CARGO_PKG_VERSION"), " (resolver client)"))
         .https_only(true)
         .connect_timeout(CONNECT_TIMEOUT)
         .read_timeout(TOTAL_TIMEOUT)
         .timeout(TOTAL_TIMEOUT)
         .build()
-        .map_err(|e| VideoError::Other(format!("resolver client: {e}")))
+        .map_err(|e| {
+            tracing::warn!("resolver client could not be built: {e}");
+            ResolveError::NoClient
+        })
 }
 
-/// Asks the resolver for `url`. A transport failure, a non-200 or a `{"ok":false}` answer all
-/// come back as one error carrying the server's human words when it said any.
-pub async fn resolve(client: &reqwest::Client, base: &str, url: &str) -> Result<ResolveAnswer> {
+/// Asks the resolver for `url`. Every way it can fail is one [`ResolveError`] the UI can name;
+/// the server's own words (and the transport's) go to the log, never to the user.
+pub async fn resolve(
+    client: &reqwest::Client,
+    base: &str,
+    url: &str,
+) -> std::result::Result<ResolveAnswer, ResolveError> {
+    use rism_engine::TransportFailure;
+    let transport = |e: reqwest::Error| {
+        tracing::info!("resolver: request failed for {url}: {e}");
+        match rism_engine::classify_transport_error(&e) {
+            TransportFailure::Unreachable => ResolveError::Unreachable,
+            TransportFailure::Timeout => ResolveError::Timeout,
+            TransportFailure::Tls => ResolveError::Tls,
+            TransportFailure::Other => ResolveError::Unreachable,
+        }
+    };
     let endpoint = format!("{base}/resolve");
     let resp = client
         .post(&endpoint)
         .json(&serde_json::json!({ "url": url }))
         .send()
         .await
-        .map_err(|e| VideoError::Other(format!("resolver: {e}")))?;
+        .map_err(transport)?;
     if !resp.status().is_success() {
-        return Err(VideoError::Other(format!(
-            "resolver answered {} for a resolve",
-            resp.status().as_u16()
-        )));
+        return Err(ResolveError::Server(resp.status().as_u16()));
     }
     // A size cap before parsing: the answer is metadata, never media.
     let headers = resp.headers().clone();
@@ -173,25 +243,29 @@ pub async fn resolve(client: &reqwest::Client, base: &str, url: &str) -> Result<
         .and_then(|v| v.parse::<usize>().ok())
     {
         if len > MAX_RESPONSE_BYTES {
-            return Err(VideoError::Other("resolver answer too large".into()));
+            return Err(ResolveError::BadAnswer);
         }
     }
     let body = resp
         .bytes()
         .await
-        .map_err(|e| VideoError::Other(format!("resolver: {e}")))?;
+        .map_err(transport)?;
     if body.len() > MAX_RESPONSE_BYTES {
-        return Err(VideoError::Other("resolver answer too large".into()));
+        return Err(ResolveError::BadAnswer);
     }
     let answer: ResolveAnswer = serde_json::from_slice(&body)
-        .map_err(|e| VideoError::Other(format!("resolver answer unreadable: {e}")))?;
+        .map_err(|e| {
+            tracing::info!("resolver: answer unreadable: {e}");
+            ResolveError::BadAnswer
+        })?;
     if !answer.ok {
-        return Err(VideoError::Other(
-            answer
-                .error
-                .clone()
-                .unwrap_or_else(|| "the resolver could not read this link".into()),
-        ));
+        // The server's own sentence (yt-dlp's words, a site's message) is for the log. The
+        // user is told that the link could not be read — never shown raw text to act on.
+        tracing::info!(
+            "resolver: refused {url}: {}",
+            answer.error.clone().unwrap_or_else(|| "no reason given".into())
+        );
+        return Err(ResolveError::Refused);
     }
     Ok(answer)
 }

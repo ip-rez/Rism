@@ -1003,6 +1003,11 @@ impl Core {
         jobs::probe_video(self, page_url, ctx).await
     }
 
+    /// Stops the resolver request for a page that is in flight (the user backed out).
+    pub fn cancel_page_read(&self, page_url: &str) {
+        jobs::cancel_page_read(self, page_url)
+    }
+
     /// Builds the `NewItem` for one video URL/format choice — shared by `confirm_video`'s
     /// immediate-start path and the "video" IPC handler's dialog-confirmed path, so a chosen
     /// quality is always named/categorized the same way regardless of which one starts it.

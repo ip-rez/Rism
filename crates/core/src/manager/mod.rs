@@ -141,6 +141,20 @@ pub(crate) struct Inner {
     pub ffmpeg_path: Mutex<Option<PathBuf>>,
     /// One `probe_video` per page at a time: a second request waits for the first's result.
     pub probe_locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// How the core reaches the resolver. `None` in the app: the real HTTPS client
+    /// (`rism_video::resolver::resolve`). A test may install a stand-in transport — it sees
+    /// the same request the real one would and answers it — so the resolver-only flow is
+    /// exercised end to end without the network and without seeding the probe cache.
+    pub resolver: Mutex<Option<ResolverTransport>>,
+    /// Requests the resolver received this run (the real transport or a stand-in): what
+    /// "one request per attempt" is checked against.
+    pub resolver_calls: std::sync::atomic::AtomicU64,
+    /// The resolver requests in flight, by page: cancelled by `cancel_page_read` when the
+    /// user backs out of a page (the sheet closed, another link pasted).
+    pub page_reads: Mutex<HashMap<String, tokio_util::sync::CancellationToken>>,
+    /// Times the device's own yt-dlp read a page this run (`run_probe_video`). For YouTube
+    /// and Instagram this must stay at 0: those pages are read only by the resolver.
+    pub local_probes: std::sync::atomic::AtomicU64,
     /// Version the browser extension reported in its last hello, and how the browser installed
     /// it (`management.getSelf().installType`, sent since 1.0.7); kept across restarts in
     /// `extension-version` (version, then install type on a second line).
@@ -149,6 +163,14 @@ pub(crate) struct Inner {
     /// The Tools' jobs (convert, make smaller, ZIP).
     pub media: crate::media::MediaJobs,
 }
+
+/// A stand-in for the resolver's HTTPS transport (tests only; see `set_resolver_transport`):
+/// one page address in, the resolver's answer out — or the error a real request would give.
+pub type ResolverTransport = Arc<
+    dyn Fn(String) -> futures_util::future::BoxFuture<'static, std::result::Result<rism_video::resolver::ResolveAnswer, rism_video::resolver::ResolveError>>
+        + Send
+        + Sync,
+>;
 
 /// Cheap, cloneable handle to the application core.
 #[derive(Clone)]
@@ -160,12 +182,20 @@ impl Core {
         &self.0.video
     }
 
-    /// Seeds the video-probe cache (TEST SEAM, `#[doc(hidden)]`): an integration test
-    /// injects a resolver answer the way `resolve_via_server` would have cached it. Not
-    /// part of the app's surface; the production path writes this cache only itself.
+    /// Replaces the RESOLVER'S TRANSPORT (TEST SEAM, `#[doc(hidden)]`): the stand-in receives
+    /// each page URL the app would have sent to the resolver and answers it, exactly where
+    /// the HTTPS request is made. Unlike a seeded cache this proves the request is made —
+    /// and made once, and only for the allowed sites. Not part of the app's surface.
     #[doc(hidden)]
-    pub fn seed_video_probe(&self, page_url: &str, probe: serde_json::Value) {
-        crate::manager::jobs::remember_probe(&mut self.0.state.lock().video_probes, page_url, probe);
+    pub fn set_resolver_transport(&self, transport: ResolverTransport) {
+        *self.0.resolver.lock() = Some(transport);
+    }
+
+    /// How many times the device's own yt-dlp read a page this run (TEST SEAM, `#[doc(hidden)]`).
+    /// For YouTube and Instagram this must be 0: those pages are read only by the resolver.
+    #[doc(hidden)]
+    pub fn local_probe_count(&self) -> u64 {
+        self.0.local_probes.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Open storage, restore state and start background services.
@@ -303,6 +333,10 @@ impl Core {
             ),
             ffmpeg_path: Mutex::new(None),
             probe_locks: Mutex::new(HashMap::new()),
+            resolver: Mutex::new(None),
+            resolver_calls: std::sync::atomic::AtomicU64::new(0),
+            page_reads: Mutex::new(HashMap::new()),
+            local_probes: std::sync::atomic::AtomicU64::new(0),
             ext_version: Mutex::new(ext_version),
             ext_install_type: Mutex::new(ext_install_type),
             media: Default::default(),
