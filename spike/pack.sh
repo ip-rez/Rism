@@ -12,13 +12,13 @@
 set -euo pipefail
 ARCH="${1:?arch}"; OUT="${2:?outdir}"
 case "$ARCH" in
-  x86_64) QJS=qjs-linux-x86_64; JABI=x86_64 ;;
-  aarch64) QJS=qjs-linux-aarch64; JABI=arm64-v8a ;;
-  arm) QJS=qjs-linux-armv7; JABI=armeabi-v7a ;;
+  x86_64) JABI=x86_64 ;;
+  aarch64) JABI=arm64-v8a ;;
+  arm) JABI=armeabi-v7a ;;
   *) echo "unknown arch $ARCH" >&2; exit 2 ;;
 esac
 REPO=https://packages.termux.dev/apt/termux-main
-PKGS="python libandroid-support libandroid-posix-semaphore libandroid-execinfo libandroid-glob libandroid-shmem libffi openssl zlib libbz2 liblzma libexpat libcrypt ca-certificates"
+PKGS="python quickjs-ng libandroid-support libandroid-posix-semaphore libandroid-execinfo libandroid-glob libandroid-shmem libffi openssl zlib libbz2 liblzma libexpat libcrypt ca-certificates"
 W="$OUT/work-$ARCH"; rm -rf "$W"; mkdir -p "$W/debs" "$W/x" "$OUT/jniLibs/$JABI"
 
 curl -fsSL "$REPO/dists/stable/main/binary-$ARCH/Packages" -o "$W/Packages"
@@ -47,9 +47,11 @@ find "$ROOT/usr/lib" -maxdepth 1 \( -name 'libncurses*' -o -name 'libtic*' -o -n
    -o -name 'libgdbm*' -o -name 'libsqlite3*' -o -name 'pkgconfig' \) -exec rm -rf {} + 2>/dev/null || true
 rm -rf "$ROOT/usr/share" "$ROOT/usr/include" "$ROOT/home" 2>/dev/null || true
 
-# yt-dlp (official zipimport) and qjs (official binary): "latest" at pack time.
+# yt-dlp (official zipimport): "latest" at pack time.
+# QuickJS comes from the Termux `quickjs-ng` package unpacked above (MIT, built for Android's
+# bionic): the official GitHub release binary is a static Alpine/musl build that Android's
+# seccomp kills with SIGSYS (exit 159, "Bad system call", proved in run 9).
 curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o "$W/yt-dlp"
-curl -fsSL "https://github.com/quickjs-ng/quickjs/releases/latest/download/$QJS" -o "$W/qjs"
 
 J="$OUT/jniLibs/$JABI"; rm -f "$J"/*
 # 1. The executables: real files with .so names, so they land in nativeLibraryDir (exec allowed).
@@ -57,7 +59,7 @@ J="$OUT/jniLibs/$JABI"; rm -f "$J"/*
 # main() that calls Py_BytesMain). `usr/lib/libpython3.14.so` is a plain shared object with
 # NO entry point (e_entry = 0): exec'ing it jumps into the ELF header and dies with SIGSEGV.
 cp "$ROOT/usr/bin/python3.14"            "$J/librism_python.so"      # the launcher; NEEDED libpython3.14.so (in the data)
-cp "$W/qjs"                              "$J/librism_qjs.so"         # QuickJS-ng qjs (static-pie, no NEEDED libs)
+cp "$ROOT/usr/bin/qjs"                   "$J/librism_qjs.so"         # Termux bionic qjs; NEEDED libqjs.so (in the data)
 cp "$W/yt-dlp"                           "$J/librism_ytdlp.so"       # yt-dlp zipimport (a zip that is also a python script)
 chmod 755 "$J"/*
 
@@ -74,7 +76,7 @@ n=0
 # libpython3.14.so STAYS in the data: the launcher loads it through LD_LIBRARY_PATH. Only the
 # 4 KB `libpython3.so` stub is left out (nothing NEEDS it).
 skip={'usr/lib/libpython3.so'}
-keep_out={'usr/bin/python3.14','usr/bin/python3','usr/bin/python','usr/bin/pyvenv.cfg'}
+keep_out={'usr/bin/python3.14','usr/bin/python3','usr/bin/python','usr/bin/qjs','usr/bin/qjsc','usr/bin/pyvenv.cfg'}
 with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
     for d,_,fs in os.walk(root):
         for f in fs:
