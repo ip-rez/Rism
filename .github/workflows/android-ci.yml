@@ -128,14 +128,28 @@ jobs:
           # The 0.4 merge: separate video + audio tracks become ONE file in Video with the
           # engine's own MP4 muxer (no ffmpeg), and a cancel leaves no half file.
           cargo test --manifest-path Cargo.toml -p rism-core --test video_merge -- --nocapture
-          # The 0.5 resolver-only flow: a fresh YouTube/Instagram link goes to the resolver and
-          # NOWHERE else (0 local yt-dlp runs, proved by a stand-in that leaves a marker), the
-          # answer opens the quality list, the bytes come from the CDN; every resolver error is
-          # said by code and Retry asks the resolver again; cancel ends the wait; another site is
-          # never sent. (It used to seed the cache and assert the local error was kept.)
+          # The resolver-only flow (0.5) on the deployed contract (0.6): a fresh YouTube/Instagram
+          # link goes to the resolver and NOWHERE else (0 local yt-dlp runs, proved by a stand-in
+          # that leaves a marker); the quick MENU opens the sheet at once and the job poll fills
+          # the whole answer in (an event the sheet shows in place); a quality picked on the menu
+          # downloads by itself once the answer lands; YouTube downloads from the server's stream
+          # ONLY (the CDN link in the answer is used zero times), a refused stream token is
+          # refreshed exactly once; Instagram's direct link falls back to the stream exactly once
+          # and both failing is said as what it is; a track the server can only ever send part of
+          # is never delivered as a tiny file; every resolver error is said by code and Retry asks
+          # the resolver again; cancel ends the wait and the menu's poll; another site is never sent.
           cargo test --manifest-path Cargo.toml -p rism-core --test video_resolver -- --nocapture
-          # The resolver client itself: allowlist, https-only base URL, wire parsing.
+          # The resolver client itself: allowlist, https-only base URL, wire parsing — and the
+          # 0.6 download rules. The deployed resolver's contract (REZ-RESOLVER-API-20261224):
+          # /quick first, the job poll behind a quick menu, `download_url` as the one address to
+          # download from; YouTube is never downloaded from the CDN's own link; a format with no
+          # codec field is read from its file type; a real scrubbed answer of the deployed server
+          # is parsed, paired (H.264 with AAC into an MP4, never a forced MKV) and offered with
+          # its own sound tracks saved as they are (an .m4a for AAC, a .webm for Opus).
           cargo test --manifest-path Cargo.toml -p rism-video --lib resolver:: -- --nocapture
+          cargo test --manifest-path Cargo.toml -p rism-video --test choices -- --nocapture
+          # A stream's second ways (each once) and the whole-track checks, as pure rules.
+          cargo test --manifest-path Cargo.toml -p rism-core --lib manager::jobs::tests:: -- --nocapture
           # The engine muxer the merge rides on.
           cargo test --manifest-path Cargo.toml -p rism-engine --test mp4mux -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-core --lib updater:: -- --nocapture
@@ -233,17 +247,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_DIR: ${{ runner.temp }}/release
-          TAG: v0.5.0-beta.1
+          TAG: v0.6.0-beta.1
           COMMIT_SHA: ${{ github.sha }}
           RUN_NUM: ${{ github.run_number }}
-          VERSION_DISPLAY: 0.5-beta
+          VERSION_DISPLAY: 0.6-beta
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           mkdir -p "$RELEASE_DIR"
           # Each verified APK is copied under the name the in-app updater parses:
-          # `Rism-<version>-<abi>.apk` (Rism-0.5-beta-arm64-v8a.apk for this beta line).
+          # `Rism-<version>-<abi>.apk` (Rism-0.6-beta-arm64-v8a.apk for this beta line).
           # Sizes go into the release notes (`abi<TAB>MB` per line). apks.tsv is written in app/.
-          VERSION_DISPLAY="0.5-beta"
+          VERSION_DISPLAY="0.6-beta"
           : > "$RELEASE_DIR/sizes.tsv"
           while IFS=$'\t' read -r abi bytes path; do
             cp "$path" "$RELEASE_DIR/Rism-${VERSION_DISPLAY}-${abi}.apk"
@@ -265,24 +279,25 @@ jobs:
           # code, and nothing about a phone it has not been tried on.
           whats_new = (
               "## What's new\n\n"
-              "- **The updater, rebuilt.** Updating is a clear journey now: a stage that shows where you are "
-              "(download, verify, install), the installer opens, and every failure says what went wrong and "
-              "what to do next. A download that breaks off continues from where it stopped (it resumes), and "
-              "it can be paused. The install permission has its own step, and a new version says hello once with "
-              "what changed. Persian and English, light and dark.\n"
-              "- **YouTube and Instagram are read by Rism's resolver only.** From the first tap: the page is "
-              "read by Rism's own resolver and by nothing else, so the \"sign in to confirm you're not a bot\" "
-              "error cannot reach you any more. No sign-in, no account, nothing to set up. If the resolver "
-              "can't be reached, is slow, or can't read a link, the sheet says exactly that and Retry asks it "
-              "again.\n"
-              "- **The connection to the resolver no longer crashes on Android.** Every HTTPS client the app "
-              "builds now starts from the same trusted roots, so the crash on the first secure request "
-              "(rustls-platform-verifier) is gone.\n"
-              "- **The install path is fixed.** The installer is handed the APK with a read grant it can rely on, "
-              "the app's own bridge to it can no longer fail silently, and each way it could fail has its own "
-              "message and a way forward (never a bare error).\n\n"
-              "The in-app updater itself is tested from a separate build (the next one): install this release "
-              "by hand once.\n\n"
+              "- **A faster quality menu.** A YouTube link opens its quality menu right away: the title, "
+              "the picture and the qualities are there in about a second, and the sizes fill in while you "
+              "pick (the sheet says it is getting the video ready). Pick a quality on it and the download "
+              "starts by itself the moment it is.\n"
+              "- **Steadier YouTube downloads.** YouTube videos are downloaded through one steady stream that "
+              "continues from where it stopped — across pause, resume and a retry — and when a download link "
+              "runs out, Rism asks for a fresh one once and goes on.\n"
+              "- **Instagram with an automatic fallback.** Instagram files are downloaded straight from the "
+              "site first; when that link fails, Rism tries the other way once, on its own.\n"
+              "- **Sound only, saved as it is.** Sound only keeps the track the page has (M4A for AAC, with "
+              "no conversion) and lands in Music under its real file type.\n"
+              "- **Picture and sound from the same family.** A video's picture and sound are always taken "
+              "from one family (H.264 with AAC into an MP4, VP9 with Opus into a WebM), so a download is never "
+              "forced into an MKV and plays on more phones.\n"
+              "- **Only whole files are saved.** A video is put together only when every part of it arrived "
+              "whole; a part that came short is fetched again, and if it cannot be had, Rism says so instead "
+              "of saving a broken file.\n\n"
+              "Updating from 0.5-beta: open Rism and update from inside the app — this release is a normal "
+              "one, so the updater in 0.5-beta sees it.\n\n"
           )
           notes = (
               f"## Rism {version_display} ({tag})\n\n"

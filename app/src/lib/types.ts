@@ -499,6 +499,9 @@ export type CoreEvent =
   | { type: "zipProgress"; payload: { captureId: string; index: number; done: number; total: number } }
   | { type: "batchRequested"; payload: BatchInfo }
   | { type: "videoRequested"; payload: VideoCapture }
+  /** A YouTube/Instagram page's quick menu was shown first; its full answer arrived (the same
+   *  shape `probeVideo` answers, with every quality's download size). */
+  | { type: "pageResolved"; payload: { page_url: string; probe: import("./api").VideoProbe; took_ms: number } }
   | { type: "completed"; payload: DownloadItem }
   | { type: "failed"; payload: DownloadItem }
   | { type: "queueFinished"; payload: { queue_id: string; name: string } }

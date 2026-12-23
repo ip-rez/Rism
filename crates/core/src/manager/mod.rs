@@ -104,6 +104,9 @@ pub(crate) struct State {
     pub videos: HashMap<String, VideoCapture>,
     /// Recent yt-dlp probes by page URL (the in-page menu probes, then picks a format).
     pub video_probes: HashMap<String, (std::time::Instant, serde_json::Value)>,
+    /// What the resolver said about a page (0.6): the quick menu shown at once, and the whole
+    /// result once its background extract landed. A menu is never taken for the whole result.
+    pub resolver_answers: HashMap<String, PageAnswer>,
     pub grabbers: HashMap<String, crate::grabber::CancelFlag>,
     pub speed_history: HashMap<String, VecDeque<u64>>,
     /// Items whose row must be persisted at the next checkpoint.
@@ -150,7 +153,8 @@ pub(crate) struct Inner {
     /// "one request per attempt" is checked against.
     pub resolver_calls: std::sync::atomic::AtomicU64,
     /// The resolver requests in flight, by page: cancelled by `cancel_page_read` when the
-    /// user backs out of a page (the sheet closed, another link pasted).
+    /// user backs out of a page (the sheet closed, another link pasted). A quick menu's
+    /// background poll stays registered until the full answer lands or is cancelled.
     pub page_reads: Mutex<HashMap<String, tokio_util::sync::CancellationToken>>,
     /// Times the device's own yt-dlp read a page this run (`run_probe_video`). For YouTube
     /// and Instagram this must stay at 0: those pages are read only by the resolver.
@@ -164,10 +168,55 @@ pub(crate) struct Inner {
     pub media: crate::media::MediaJobs,
 }
 
+/// What the resolver said about a page, and when (0.6). The quick menu is shown the moment it
+/// arrives; the whole result replaces it when the page's background extract lands. A menu is
+/// never handed to a download, and the whole result is never overwritten by a menu.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct PageAnswer {
+    /// The quick menu: its formats are listed but carry no download link yet.
+    pub menu: Option<(std::time::Instant, Box<rism_video::VideoInfo>)>,
+    /// The whole result: every format says where its bytes are. Kept until the server's cache
+    /// expires (ten minutes; the stream tokens behind it live about as long).
+    pub full: Option<(std::time::Instant, Box<rism_video::VideoInfo>)>,
+    /// The job that is polled for the whole result while only the menu is there.
+    pub job_path: Option<String>,
+    /// Whether a background poll for the page is running.
+    pub polling: bool,
+}
+
+/// One request to the resolver, as the app makes it (see [`ResolverTransport`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ResolverRequest {
+    /// `POST /quick`: the menu at once, or the whole result when the server has it cached.
+    Quick { url: String },
+    /// `POST /resolve`: the whole result.
+    Resolve { url: String },
+    /// `GET <job path>`: the result of a quick menu's background extract.
+    Poll { path: String },
+}
+
+impl ResolverRequest {
+    /// The page a request is about (`None` for a poll, which names its job).
+    pub fn url(&self) -> Option<&str> {
+        match self {
+            ResolverRequest::Quick { url } | ResolverRequest::Resolve { url } => Some(url),
+            ResolverRequest::Poll { .. } => None,
+        }
+    }
+}
+
+/// What a request to the resolver answered: an answer, or (a poll) "not yet".
+#[derive(Clone, Debug, PartialEq)]
+pub enum ResolverReply {
+    Answer(rism_video::resolver::ResolveAnswer),
+    Pending,
+}
+
 /// A stand-in for the resolver's HTTPS transport (tests only; see `set_resolver_transport`):
-/// one page address in, the resolver's answer out — or the error a real request would give.
+/// one request in (the quick menu, the whole result, or a job poll), the resolver's answer out
+/// — or the error a real request would give.
 pub type ResolverTransport = Arc<
-    dyn Fn(String) -> futures_util::future::BoxFuture<'static, std::result::Result<rism_video::resolver::ResolveAnswer, rism_video::resolver::ResolveError>>
+    dyn Fn(ResolverRequest) -> futures_util::future::BoxFuture<'static, std::result::Result<ResolverReply, rism_video::resolver::ResolveError>>
         + Send
         + Sync,
 >;
@@ -302,6 +351,7 @@ impl Core {
             batches: HashMap::new(),
             videos: HashMap::new(),
             video_probes: HashMap::new(),
+            resolver_answers: HashMap::new(),
             grabbers: HashMap::new(),
             speed_history: HashMap::new(),
             dirty: HashSet::new(),

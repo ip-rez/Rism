@@ -853,6 +853,45 @@ mod tests {
     }
 
     #[test]
+    fn the_0_6_beta_is_offered_to_a_0_5_beta_install_and_never_the_other_way() {
+        // This phase's core guarantee: the updater INSIDE 0.5-beta sees 0.6-beta as the next
+        // release — in display and SemVer forms, on every ABI — and 0.6-beta never goes back.
+        let dl = |f: &str| format!("https://github.com/ip-rez/Rism/releases/download/v0.6.0-beta.1/{f}");
+        let beta_06 = release(
+            "v0.6.0-beta.1",
+            vec![
+                asset("Rism-0.6-beta-arm64-v8a.apk", &dl("Rism-0.6-beta-arm64-v8a.apk")),
+                asset("Rism-0.6-beta-armeabi-v7a.apk", &dl("Rism-0.6-beta-armeabi-v7a.apk")),
+                asset("Rism-0.6-beta-x86_64.apk", &dl("Rism-0.6-beta-x86_64.apk")),
+            ],
+        );
+        for (abi, name) in [
+            (Abi::Arm64, "Rism-0.6-beta-arm64-v8a.apk"),
+            (Abi::ArmV7, "Rism-0.6-beta-armeabi-v7a.apk"),
+            (Abi::X86_64, "Rism-0.6-beta-x86_64.apk"),
+        ] {
+            for current in ["0.5-beta", "0.5.0-beta.1", "0.5-beta.2", "0.4-beta", "0.3-beta"] {
+                let u = find_update(&beta_06, current, abi)
+                    .unwrap_or_else(|| panic!("0.6-beta offered to a {current} install on {name}"));
+                assert_eq!(u.version, "0.6.0-beta.1");
+                assert_eq!(u.asset.name, name, "each device gets its own APK");
+            }
+        }
+        for same in ["0.6-beta", "0.6.0-beta.1"] {
+            assert!(find_update(&beta_06, same, Abi::Arm64).is_none(), "the same beta is no update");
+        }
+        let beta_05 = release(
+            "v0.5.0-beta.1",
+            vec![asset("Rism-0.5-beta-arm64-v8a.apk", "https://github.com/ip-rez/Rism/releases/download/v0.5.0-beta.1/Rism-0.5-beta-arm64-v8a.apk")],
+        );
+        for current in ["0.6-beta", "0.6.0-beta.1", "0.6-beta.2"] {
+            assert!(find_update(&beta_05, current, Abi::Arm64).is_none(), "never 0.5-beta to a {current} install");
+        }
+        assert!(Version::parse("0.6-beta").unwrap() > Version::parse("0.5-beta").unwrap());
+        assert_eq!(Version::parse("0.6-beta"), Version::parse("0.6.0-beta.1"));
+    }
+
+    #[test]
     fn drafts_prereleases_and_releases_without_this_abi_are_no_update() {
         let mut r = release("v1.3.5-android.90", vec![asset("Rism-v1.3.5-android.90-arm64-release.apk", URL)]);
         r.draft = Some(true);

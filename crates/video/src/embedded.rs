@@ -135,12 +135,13 @@ pub fn can_finish_without_ffmpeg(job: &PostProcess) -> bool {
         return false;
     }
     // Sound only: the plan asks for a conversion for every audio choice. When the downloaded
-    // track already IS the target format (an AAC track asked for as M4A), finishing is a
-    // rename; any other conversion (MP3, Opus, FLAC, WAV from another codec) needs an encoder.
+    // track already IS stored in the target's file type (an AAC track asked for as M4A, an
+    // Opus `.webm` asked for as Opus), finishing is a rename; any other conversion (MP3, a
+    // bitrate change, FLAC, WAV from another codec) needs an encoder.
     if let Some(conv) = &job.audio_conversion {
-        let same = media
-            .iter()
-            .any(|i| i.ext.trim_start_matches('.').eq_ignore_ascii_case(conv.format.ext()));
+        let same = media.iter().any(|i| {
+            crate::choices::saves_as_is(conv.format, &i.ext, conv.bitrate_kbps)
+        });
         if !same {
             return false;
         }
@@ -426,6 +427,48 @@ mod tests {
         assert!(!can_finish_without_ffmpeg(&job), "MP3 from an AAC track needs an encoder");
         job.audio_conversion = Some(AudioConversion { format: AudioFormat::Opus, bitrate_kbps: None, source_codec: Some("opus".into()) });
         assert!(!can_finish_without_ffmpeg(&job), "the file is an .m4a whatever its codec says");
+    }
+
+    #[test]
+    fn an_opus_webm_track_is_saved_as_it_is_under_its_own_file_type() {
+        use crate::ffmpeg::AudioConversion;
+        use crate::model::AudioFormat;
+        // 0.6: a page with only an Opus/WebM track. Asked for Opus (the original), the file is
+        // renamed as it is — under `.webm`, what it really is — and no encoder is needed.
+        let tmp = tempfile::tempdir().unwrap();
+        let a = tmp.path().join("a.webm");
+        std::fs::write(&a, b"webm-opus-bytes").unwrap();
+        let job = PostProcess {
+            inputs: vec![crate::ffmpeg::PostInput {
+                role: PlanStreamRole::Audio,
+                file_name: "a.webm".into(),
+                path: Some(a),
+                language: None,
+                name: None,
+                codec: Some("opus".into()),
+                ext: "webm".into(),
+            }],
+            output_path: tmp.path().join("song.opus"),
+            container: Container::Mp4,
+            audio_conversion: Some(AudioConversion { format: AudioFormat::Opus, bitrate_kbps: None, source_codec: Some("opus".into()) }),
+            metadata: None,
+            chapters: Vec::new(),
+            embed_subtitles: false,
+            embed_thumbnail: false,
+            embed_chapters: false,
+            write_subtitles: false,
+            subtitle_format: Default::default(),
+            write_thumbnail: false,
+            sponsorblock: None,
+            duration: None,
+            delete_inputs: true,
+            cut: None,
+        };
+        assert!(can_finish_without_ffmpeg(&job), "an Opus WebM track asked for as Opus: a rename");
+        assert_eq!(final_ext_without_ffmpeg(&job), "webm", "named after its real file type");
+        let out = finish_without_ffmpeg(&job).unwrap();
+        assert_eq!(out.extension().unwrap(), "webm");
+        assert_eq!(std::fs::read(&out).unwrap(), b"webm-opus-bytes", "the bytes, untouched");
     }
 
     #[test]

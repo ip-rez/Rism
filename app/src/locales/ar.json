@@ -1608,5 +1608,18 @@
   "What arrived was kept — try again and it continues from where it stopped.": "تم الاحتفاظ بما وصل — حاول مجددًا وسيتابع من حيث توقف.",
   "Verify": "التحقق",
   "The updater, rebuilt": "أداة التحديث، أُعيد بناؤها",
-  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "أصبح تحديث ريسم رحلة واضحة: يفتح المثبّت، وكل خطأ يقول ما حدث وما يجب فعله، والتنزيل المنقطع يتابع من حيث توقف، ويمكن إيقافه مؤقتًا. يُقرأ يوتيوب وإنستغرام بقارئ ريسم نفسه من أول لمسة — بلا دخول ولا حساب."
+  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "أصبح تحديث ريسم رحلة واضحة: يفتح المثبّت، وكل خطأ يقول ما حدث وما يجب فعله، والتنزيل المنقطع يتابع من حيث توقف، ويمكن إيقافه مؤقتًا. يُقرأ يوتيوب وإنستغرام بقارئ ريسم نفسه من أول لمسة — بلا دخول ولا حساب.",
+  "Getting the video ready…": "جارٍ تجهيز الفيديو…",
+  "Almost ready…": "يكاد يجهز…",
+  "Rism's reader is busy right now. Wait a moment and try again.": "قارئ Rism مشغول الآن. انتظر قليلاً وحاول مجددًا.",
+  "This video took too long to get ready. Try again in a minute.": "استغرق تجهيز هذا الفيديو وقتًا طويلًا. حاول مجددًا بعد دقيقة.",
+  "The download link for this video ran out. Retry and Rism gets a fresh one.": "انتهت صلاحية رابط تنزيل هذا الفيديو. أعد المحاولة وسيحصل Rism على رابط جديد.",
+  "Instagram wouldn't give this file, either way Rism tried. Retry, or try again a little later.": "لم يمنح Instagram هذا الملف بأي طريقة جرّبها Rism. أعد المحاولة، أو حاول لاحقًا قليلاً.",
+  "The video arrived incomplete, so Rism saved nothing. Retry — it continues from what it already has.": "وصل الفيديو ناقصًا، لذا لم يحفظ Rism شيئًا. أعد المحاولة — سيكمل من حيث توقف.",
+  "There isn't enough room on your phone for this file. Free some space and try again.": "لا توجد مساحة كافية على هاتفك لهذا الملف. حرر بعض المساحة وحاول مجددًا.",
+  "Rism couldn't put this video's picture and sound together. Pick another quality — 1080p or lower usually works.": "لم يتمكن Rism من جمع صورة هذا الفيديو وصوته. اختر جودة أخرى — 1080p أو أقل تعمل عادةً.",
+  "Retry after making room. Your downloads stay as they are.": "أعد المحاولة بعد تحرير مساحة. تبقى تنزيلاتك كما هي.",
+  "Retry asks for the same video again and continues from what it already has.": "إعادة المحاولة تطلب الفيديو نفسه وتكمل من حيث توقف.",
+  "A faster quality menu, steadier downloads": "قائمة جودة أسرع وتنزيلات أكثر ثباتًا",
+  "YouTube links open their quality menu right away, with the sizes filling in while you pick. YouTube downloads go through one steady stream and continue from where they stopped, Instagram downloads fall back on their own when a link fails, sound only is saved as it is (M4A for AAC) in Music, picture and sound always come from the same family so no MKV is forced, and a video is only saved when every part of it arrived whole.": "تفتح روابط YouTube قائمة جودتها فورًا، وتمتلئ الأحجام أثناء اختيارك. تمر تنزيلات YouTube عبر بثٍّ ثابت واحد وتكمل من حيث توقفت، وتتنزيلات Instagram تلتجئ إلى طريق بديل من تلقاء نفسها عندما يفشل رابط، ويُحفظ الصوت فقط كما هو (M4A لصيغة AAC) في الموسيقى، وتأتي الصورة والصوت دائمًا من العائلة نفسها فلا يُفرض MKV، ولا يُحفظ الفيديو إلا عندما وصل كل جزء منه كاملًا."
 }

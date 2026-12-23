@@ -578,8 +578,13 @@ impl VideoService {
 
     // ------------------------------------------------------------------ plan
 
-    /// Recompute picker choices for another container.
+    /// Recompute picker choices for another container. A page the resolver read (0.6) keeps
+    /// its same-family pairs whatever the container; its formats are the server's own curated
+    /// list, so the desktop's codec preference does not reorder them.
     pub fn choices(&self, info: &VideoInfo, container: Container) -> Vec<Choice> {
+        if info.extractor.starts_with("resolver:") {
+            return choices::compute_choices_pairing(info, container);
+        }
         let prefer = choices::VideoCodec::preferred(self.options().preferred_codec.as_deref());
         choices::compute_choices_preferring(info, container, prefer)
     }

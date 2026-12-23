@@ -1,23 +1,38 @@
-// The video flow on Android (yt-dlp inside the app): one state machine from "a link was pasted"
-// to "it is downloaded and filed in its category". Pure (`reduceVideo`) so every step is
-// tested; `useVideo` is what the sheet reads. The category follows the FINAL FILE's type
-// (Rez's rule): a video → Video, sound only → Music, whatever the site.
+// The video flow on Android: one state machine from "a link was pasted" to "it is downloaded
+// and filed in its category". Pure (`reduceVideo`) so every step is tested; `useVideo` is what
+// the sheet reads. The category follows the FINAL FILE's type (Rez's rule): a video → Video,
+// sound only → Music, whatever the site.
+//
+// 0.6: a YouTube link shows its quality MENU the moment the resolver's quick answer lands
+// (`preparing`: the title, the picture and the qualities are there, their download sizes are
+// still being worked out), and the same sheet is filled in in place when the whole answer
+// arrives (`resolved`). A quality picked on the menu downloads as soon as it is ready — the
+// user never presses anything again.
 import { t } from "../lib/i18n";
 import { create } from "zustand";
 import type { VideoChoice, VideoInfo } from "../lib/api";
 
-export type VideoStep = "idle" | "detecting" | "ready" | "starting" | "downloading" | "paused" | "merging" | "done" | "error";
+export type VideoStep = "idle" | "detecting" | "preparing" | "ready" | "starting" | "downloading" | "paused" | "merging" | "done" | "error";
 
 /** What went wrong, in the terms the sheet can act on. For YouTube and Instagram every read
  *  goes through Rism's resolver, so its answers are first: the device is offline, the
- *  resolver can't be reached, didn't answer in time, its secure connection failed, or it
- *  couldn't read the link. There is no "needs a sign-in": the user never signs in anywhere. */
+ *  resolver can't be reached, didn't answer in time, its secure connection failed, it
+ *  couldn't read the link, or the page is still being prepared. Then the download's own:
+ *  a stream link that expired, an Instagram file neither way could be had, a track that came
+ *  short, no room on the phone. There is no "needs a sign-in": the user never signs in anywhere. */
 export type VideoErrorKind =
   | "offline"
   | "resolver_unreachable"
   | "resolver_timeout"
   | "resolver_tls"
   | "resolver_refused"
+  | "resolver_busy"
+  | "preparing_timeout"
+  | "stream_expired"
+  | "instagram_both_failed"
+  | "track_incomplete"
+  | "no_space"
+  | "merge_failed"
   | "private"
   | "gone"
   | "unsupported"
@@ -34,7 +49,7 @@ export interface VideoError {
 export interface VideoState {
   step: VideoStep;
   url: string;
-  /** The page's formats, once read. */
+  /** The page's formats: the quick menu's first, the whole answer's when it lands. */
   info: VideoInfo | null;
   /** The quality picked (the default, or the user's). */
   choice: VideoChoice | null;
@@ -56,11 +71,15 @@ export interface VideoState {
   lastProgressAt: number;
   /** This build runs the bundled runtime and ships no ffmpeg (Android). */
   embedded: boolean;
+  /** The download's own one-line state while it runs ("Preparing the video…"). */
+  detail: string | null;
 }
 
 export type VideoAction =
   | { type: "detect"; url: string }
   | { type: "detected"; info: VideoInfo }
+  /** The whole answer behind a quick menu arrived: the same sheet, filled in in place. */
+  | { type: "resolved"; info: VideoInfo }
   | { type: "failed"; raw: string; offline: boolean }
   | { type: "pick"; choice: VideoChoice }
   | { type: "start" }
@@ -68,6 +87,7 @@ export type VideoAction =
   | { type: "progress"; itemId: string; received: number; total: number; speed: number; eta: number; now?: number }
   | { type: "item"; itemId: string; status: "active" | "paused" | "completed" | "error"; path?: string; fileName?: string; message?: string }
   | { type: "phase"; step: "merging" | "downloading" }
+  | { type: "detail"; text: string | null }
   | { type: "retry" }
   | { type: "cancel" }
   | { type: "reset" }
@@ -92,6 +112,7 @@ export const initialVideo = (): VideoState => ({
   lastProgressAt: 0,
   // The mobile UI ships only in the Android APK, and that build runs the bundled runtime.
   embedded: true,
+  detail: null,
 });
 
 /** The category a choice lands in: sound only is Music, a video is Video. */
@@ -138,6 +159,14 @@ export interface QualityRow {
   note?: string;
 }
 
+/** Whether an answer is only the quick menu: its qualities are listed, but none says yet
+ *  where its bytes are (the page is still being prepared behind it). */
+export function isMenu(info: VideoInfo): boolean {
+  const formats = info.formats as Array<{ url?: string | null }> | undefined;
+  if (!formats || formats.length === 0) return false;
+  return formats.every((f) => !f || !f.url);
+}
+
 /** The quality menu: simplified on purpose — resolution and size, videos first, then sound
  *  only. Codec details stay in the engine's label for whoever reads them. */
 export function qualityRows(info: VideoInfo, embedded: boolean): QualityRow[] {
@@ -150,6 +179,15 @@ export function qualityRows(info: VideoInfo, embedded: boolean): QualityRow[] {
   return rows.sort((a, b) => rank(a) - rank(b) || (b.choice.height ?? 0) - (a.choice.height ?? 0) || (ANDROID_LIMITS.usable(a.choice) ? 0 : 1) - (ANDROID_LIMITS.usable(b.choice) ? 0 : 1));
 }
 
+/** The sound-only choice a download saves when none was picked (0.6): the original track —
+ *  the first sound row that needs no conversion, saved exactly as the page has it (an `.m4a`
+ *  for AAC, a `.webm` for Opus) in Music. Only when every sound row is a conversion is the
+ *  first row taken. Mirrors the engine's `default_audio`. */
+export function pickDefaultAudio(choices: VideoChoice[]): VideoChoice | null {
+  const audio = choices.filter((c) => c.kind === "audio");
+  return audio.find((c) => !c.needsEncode) ?? audio[0] ?? null;
+}
+
 /** The default choice: the best video (merged by the app when the tracks come separately).
  *  Sound only when there is no video at all (a music page). `None` when nothing is usable. */
 export function pickDefaultChoice(info: VideoInfo, embedded: boolean): VideoChoice | null {
@@ -157,13 +195,25 @@ export function pickDefaultChoice(info: VideoInfo, embedded: boolean): VideoChoi
   const usable = embedded ? choices.filter(ANDROID_LIMITS.usable) : choices;
   const video = usable.filter((c) => c.kind === "video").sort((a, b) => (b.height ?? 0) - (a.height ?? 0))[0];
   if (video) return video;
-  return usable.find((c) => c.kind === "audio") ?? null;
+  return pickDefaultAudio(usable);
 }
 
-/** A failed read in a person's words. The resolver's own codes come first (`resolver:…`,
- *  what the core answers for a YouTube or Instagram page): each is one sentence and one way
- *  forward. `offline` wins when the device has no network. The engine's text is kept for the
- *  log and never shown. */
+/** The same quality in a fresh list of choices (by id), so a pick made on the quick menu
+ *  survives the whole answer replacing the menu in place. */
+function sameChoice(choices: VideoChoice[], picked: VideoChoice | null): VideoChoice | null {
+  if (!picked) return null;
+  return choices.find((c) => c.id === picked.id && c.kind === picked.kind) ?? null;
+}
+
+/** How long a quick menu may stay "preparing" before the sheet says the page is taking too
+ *  long (ms). The core's poll stops on its own; this is what the user is told. */
+export const PREPARING_TIMEOUT_MS = 60_000;
+
+/** A failed read or download in a person's words. The resolver's own codes come first
+ *  (`resolver:…`, what the core answers for a YouTube or Instagram page), then the download's
+ *  own (`stream:expired`, `instagram:both_failed`, `video:track_incomplete`, a full disk): each
+ *  is one sentence and one way forward. `offline` wins when the device has no network. The
+ *  engine's text is kept for the log and never shown. */
 export function explainVideoError(raw: string, offline: boolean): VideoError {
   const detail = raw.trim();
   if (offline || /network is unreachable|temporary failure in name resolution|could not resolve|no route to host|connection refused|timed out|network error|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED/i.test(detail)) {
@@ -178,11 +228,32 @@ export function explainVideoError(raw: string, offline: boolean): VideoError {
   if (/resolver:tls/.test(detail)) {
     return { kind: "resolver_tls", message: t("Rism couldn't make a secure connection to its reader. Try again, or switch networks."), detail };
   }
+  if (/resolver:busy/.test(detail)) {
+    return { kind: "resolver_busy", message: t("Rism's reader is busy right now. Wait a moment and try again."), detail };
+  }
+  if (/resolver:preparing/.test(detail)) {
+    return { kind: "preparing_timeout", message: t("This video took too long to get ready. Try again in a minute."), detail };
+  }
   if (/resolver:(server|bad_answer|no_client)/.test(detail)) {
     return { kind: "resolver_refused", message: t("Rism's reader couldn't answer right now. Try again in a little while."), detail };
   }
   if (/resolver:refused/.test(detail)) {
     return { kind: "resolver_refused", message: t("Rism couldn't read this link. It may be private, removed, or not a video — check it and try again."), detail };
+  }
+  if (/stream:expired/.test(detail)) {
+    return { kind: "stream_expired", message: t("The download link for this video ran out. Retry and Rism gets a fresh one."), detail };
+  }
+  if (/instagram:both_failed/.test(detail)) {
+    return { kind: "instagram_both_failed", message: t("Instagram wouldn't give this file, either way Rism tried. Retry, or try again a little later."), detail };
+  }
+  if (/video:track_incomplete/.test(detail)) {
+    return { kind: "track_incomplete", message: t("The video arrived incomplete, so Rism saved nothing. Retry — it continues from what it already has."), detail };
+  }
+  if (/video:no_space|not enough (free )?(disk )?space|disk full|no space left|ENOSPC/i.test(detail)) {
+    return { kind: "no_space", message: t("There isn't enough room on your phone for this file. Free some space and try again."), detail };
+  }
+  if (/video:merge|could not (put|merge)|cannot put together|two files in a format/i.test(detail)) {
+    return { kind: "merge_failed", message: t("Rism couldn't put this video's picture and sound together. Pick another quality — 1080p or lower usually works."), detail };
   }
   if (/private video|is private|members-only|join this channel|purchase|paid content/i.test(detail)) {
     return { kind: "private", message: t("This video is private. It can only be downloaded by someone who can watch it."), detail };
@@ -199,22 +270,39 @@ export function explainVideoError(raw: string, offline: boolean): VideoError {
 /** How often the store takes a progress update (ms). The last one (100 %) always lands. */
 export const PROGRESS_EVERY_MS = 100;
 
+/** The steps a download goes through once it started. */
+const RUNNING: ReadonlySet<VideoStep> = new Set(["starting", "downloading", "paused", "merging"]);
+
 export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
   switch (a.type) {
     case "detect":
       return { ...initialVideo(), step: "detecting", url: a.url };
     case "detected": {
       // The default quality is picked here (the best one this build can finish), so the sheet
-      // never shows a choice the download would then refuse.
+      // never shows a choice the download would then refuse. A quick menu opens the sheet at
+      // once, marked as still being prepared; a whole answer opens it ready.
       const choice = pickDefaultChoice(a.info, s.embedded);
-      return { ...s, step: "ready", info: a.info, choice, category: categoryOf(choice), error: null, errorKind: null };
+      const menu = isMenu(a.info);
+      return { ...s, step: menu ? "preparing" : "ready", info: a.info, choice, category: categoryOf(choice), error: null, errorKind: null };
+    }
+    case "resolved": {
+      // Only for the page this sheet is on, and only while the menu is what it shows (or a
+      // download is under way from it): the same sheet, filled in in place. The quality the
+      // user picked on the menu is kept when the whole answer still has it.
+      if (!a.info.webpageUrl || a.info.webpageUrl !== s.url) return s;
+      if (s.step !== "preparing" && !RUNNING.has(s.step)) return s;
+      const picked = sameChoice(a.info.choices ?? [], s.choice);
+      const choice = picked ?? pickDefaultChoice(a.info, s.embedded);
+      const wasPreparing = s.step === "preparing";
+      return { ...s, step: wasPreparing ? "ready" : s.step, info: a.info, choice, category: categoryOf(choice) };
     }
     case "failed":
       return { ...s, step: "error", error: explainVideoError(a.raw, a.offline), errorKind: explainVideoError(a.raw, a.offline).kind };
     case "pick":
-      return s.step === "ready" ? { ...s, choice: a.choice, category: categoryOf(a.choice) } : s;
+      return s.step === "ready" || s.step === "preparing" ? { ...s, choice: a.choice, category: categoryOf(a.choice) } : s;
     case "start":
-      return s.step === "ready" && s.choice ? { ...s, step: "starting", progress: null, received: 0, total: 0, speed: 0, eta: 0 } : s;
+      // From the menu too: the download waits for the whole answer by itself and goes on.
+      return (s.step === "ready" || s.step === "preparing") && s.choice ? { ...s, step: "starting", progress: null, received: 0, total: 0, speed: 0, eta: 0, detail: null } : s;
     case "started":
       return { ...s, step: "downloading", itemIds: a.itemIdList, progress: 0 };
     case "progress": {
@@ -228,23 +316,26 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
     }
     case "item":
       if (a.status === "completed") {
-        return { ...s, step: "done", progress: 1, donePath: a.path ?? null, doneName: a.fileName ?? null };
+        return { ...s, step: "done", progress: 1, donePath: a.path ?? null, doneName: a.fileName ?? null, detail: null };
       }
       if (a.status === "error") {
         const err = explainVideoError(a.message ?? "", false);
-        return { ...s, step: "error", error: err, errorKind: err.kind };
+        return { ...s, step: "error", error: err, errorKind: err.kind, detail: null };
       }
       return { ...s, step: a.status === "paused" ? "paused" : "downloading" };
     case "phase":
       // "Finishing up" (the item is processing) and back; only while a download is in flight.
       if (s.step !== "downloading" && s.step !== "paused" && s.step !== "merging") return s;
       return { ...s, step: a.step === "merging" ? "merging" : s.progress == null ? "downloading" : "downloading" };
+    case "detail":
+      // The download's own one line ("Preparing the video…"): only while it runs.
+      return RUNNING.has(s.step) ? { ...s, detail: a.text } : s;
     case "retry":
       return s.step === "error" && s.url ? { ...initialVideo(), step: "detecting", url: s.url } : s;
     case "reset":
       // The sheet opened for a new link: a finished or failed flow starts over; a download in
       // flight is left alone (the home screen still shows it).
-      return s.step === "downloading" || s.step === "paused" || s.step === "merging" || s.step === "starting" ? s : initialVideo();
+      return RUNNING.has(s.step) ? s : initialVideo();
     case "cancel":
     case "close":
       return { ...initialVideo(), url: a.type === "cancel" ? "" : s.url };

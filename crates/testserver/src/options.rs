@@ -66,6 +66,10 @@ pub struct FileOptions {
     /// Probability (0..1) of dropping the connection before each body block after the first
     /// (`drop_prob=0.01`): mid-stream drops, with the response already under way.
     pub drop_prob: f64,
+    /// A server that can only ever send the first `short` bytes of the file, however it is
+    /// asked (a range is ignored, the connection is cut after that many bytes, and the
+    /// headers still promise the whole size): what a broken CDN does (`short=26K`).
+    pub short: Option<u64>,
     /// Delay before the response headers (`ttfb_ms=500`).
     pub ttfb: Duration,
     /// Send an `ETag` (`etag=0` disables).
@@ -105,6 +109,7 @@ impl Default for FileOptions {
             slow_rate: 0,
             drop_after: None,
             drop_prob: 0.0,
+            short: None,
             ttfb: Duration::ZERO,
             etag: true,
             weak_etag: false,
@@ -135,6 +140,7 @@ impl FileOptions {
                 }
                 "slow_rate" => self.slow_rate = parse_size(v)?,
                 "drop_after" => self.drop_after = Some(parse_size(v)?),
+                "short" => self.short = Some(parse_size(v)?),
                 "drop_prob" => {
                     self.drop_prob = v.parse().map_err(|_| format!("bad drop_prob {v:?}"))?
                 }

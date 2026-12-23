@@ -358,3 +358,270 @@ fn serde_is_camel_case() {
     let back: Probe = serde_json::from_str(&s).unwrap();
     assert!(matches!(back, Probe::Video(_)));
 }
+// ---- 0.6: pairs of the same family, never a forced MKV --------------------------------------
+//
+// A resolver answer names the codecs, and its curated formats are one video per height. The
+// picture and its sound must come from one family (H.264 with AAC, VP9 with Opus) so the merge
+// is a copy into an MP4 or a WebM — never MKV, and never a pair the app's muxer cannot join.
+
+/// A format as the resolver sends it: an id, the codecs, the file type, and what it carries.
+fn rf(
+    id: &str,
+    vcodec: Option<&str>,
+    acodec: Option<&str>,
+    ext: &str,
+    height: Option<u32>,
+) -> rism_video::Format {
+    rism_video::Format {
+        format_id: id.into(),
+        ext: ext.into(),
+        kind: match (vcodec, acodec) {
+            (Some(_), None) => FormatKind::Video,
+            (None, Some(_)) => FormatKind::Audio,
+            _ => FormatKind::Muxed,
+        },
+        vcodec: vcodec.map(str::to_string),
+        acodec: acodec.map(str::to_string),
+        height,
+        fps: Some(30.0),
+        filesize_approx: Some(1_000_000),
+        protocol: "https".into(),
+        url: Some(format!("https://r.test/stream/{id}")),
+        usable: true,
+        ..Default::default()
+    }
+}
+
+use rism_video::choices::compute_choices_pairing as pairing;
+
+fn info_of(formats: Vec<rism_video::Format>) -> VideoInfo {
+    VideoInfo {
+        id: "x".into(),
+        title: "T".into(),
+        duration: Some(600.0),
+        webpage_url: "https://www.youtube.com/watch?v=x".into(),
+        formats,
+        ..Default::default()
+    }
+}
+
+fn at(choices: &[rism_video::Choice], height: u32) -> &rism_video::Choice {
+    choices
+        .iter()
+        .find(|c| c.kind == ChoiceKind::Video && c.height == Some(height))
+        .unwrap_or_else(|| panic!("no {height}p choice"))
+}
+
+const H264: Option<&str> = Some("avc1.640028");
+const VP9: Option<&str> = Some("vp9");
+const AAC: Option<&str> = Some("mp4a.40.2");
+const OPUS: Option<&str> = Some("opus");
+
+#[test]
+fn h264_with_aac_and_vp9_with_opus_pair_up_and_never_fall_back_to_mkv() {
+    // Both families are on offer at 1080p (as YouTube has them): H.264 with the AAC track
+    // into an MP4; VP9 with the Opus track into a WebM.
+    let info = info_of(vec![
+        rf("137", H264, None, "mp4", Some(1080)),
+        rf("248", VP9, None, "webm", Some(1080)),
+        rf("140", None, AAC, "m4a", None),
+        rf("251", None, OPUS, "webm", None),
+    ]);
+    let c = at(&pairing(&info, Container::Mp4), 1080);
+    assert_eq!(c.video_format_id.as_deref(), Some("137"), "MP4 asks for the H.264 picture");
+    assert_eq!(c.audio_format_id.as_deref(), Some("140"), "…with the AAC sound: one family");
+    assert_eq!(c.container, Container::Mp4, "so the merge is a copy into an MP4");
+    for container in [Container::Webm, Container::Mkv] {
+        let c = at(&pairing(&info, container), 1080);
+        assert_eq!(c.video_format_id.as_deref(), Some("248"), "{container:?}");
+        assert_eq!(c.audio_format_id.as_deref(), Some("251"), "{container:?}");
+        assert_eq!(c.container, if container == Container::Mkv { Container::Mkv } else { Container::Webm });
+    }
+}
+
+#[test]
+fn a_picture_whose_family_the_container_cannot_hold_takes_its_own_family_s_container_not_mkv() {
+    // Only VP9 exists at this height. The default container is MP4, which cannot hold VP9:
+    // the pair becomes VP9 + Opus in a WebM (one family, a plain copy) — never VP9 + AAC or
+    // Opus pushed into an "MP4", and never an MKV.
+    let only_vp9 = |audios: Vec<rism_video::Format>| {
+        let mut f = vec![rf("248", VP9, None, "webm", Some(1080))];
+        f.extend(audios);
+        at(&pairing(&info_of(f), Container::Mp4), 1080).clone()
+    };
+    let c = only_vp9(vec![rf("251", None, OPUS, "webm", None), rf("140", None, AAC, "m4a", None)]);
+    assert_eq!(c.audio_format_id.as_deref(), Some("251"), "VP9 goes with Opus, whatever the list order");
+    assert_eq!(c.container, Container::Webm, "one family in its own container");
+    // With the AAC listed first, the same.
+    let c = only_vp9(vec![rf("140", None, AAC, "m4a", None), rf("251", None, OPUS, "webm", None)]);
+    assert_eq!(c.audio_format_id.as_deref(), Some("251"));
+    assert_eq!(c.container, Container::Webm);
+    // Only H.264, asked for a WebM (which cannot hold it): H.264 + AAC into an MP4.
+    let c = at(
+        &pairing(
+            &info_of(vec![
+                rf("137", H264, None, "mp4", Some(1080)),
+                rf("140", None, AAC, "m4a", None),
+                rf("251", None, OPUS, "webm", None),
+            ]),
+            Container::Webm,
+        ),
+        1080,
+    )
+    .clone();
+    assert_eq!(c.video_format_id.as_deref(), Some("137"));
+    assert_eq!(c.audio_format_id.as_deref(), Some("140"));
+    assert_eq!(c.container, Container::Mp4, "the H.264 pair keeps its own container");
+}
+
+#[test]
+fn when_the_requested_family_has_no_sound_the_other_whole_pair_wins_over_mkv() {
+    // H.264 at 1080p but no AAC anywhere; VP9 at 1080p with Opus: the MP4 (the requested
+    // container) would need H.264 + Opus, which is an MKV. The whole same-family pair is
+    // taken instead: VP9 + Opus in a WebM.
+    let c = at(
+        &pairing(
+            &info_of(vec![
+                rf("137", H264, None, "mp4", Some(1080)),
+                rf("248", VP9, None, "webm", Some(1080)),
+                rf("251", None, OPUS, "webm", None),
+            ]),
+            Container::Mp4,
+        ),
+        1080,
+    )
+    .clone();
+    assert_eq!(c.video_format_id.as_deref(), Some("248"), "the picture whose sound exists");
+    assert_eq!(c.audio_format_id.as_deref(), Some("251"));
+    assert_eq!(c.container, Container::Webm);
+}
+
+#[test]
+fn with_no_same_family_pair_anywhere_the_pair_is_still_mkv_and_said_to_be() {
+    // H.264 alone with only Opus as sound: no container of ours holds that pair. It is still
+    // offered (a desktop ffmpeg merges it), as the MKV it is — never labelled an MP4.
+    let c = at(
+        &pairing(
+            &info_of(vec![
+                rf("137", H264, None, "mp4", Some(1080)),
+                rf("251", None, OPUS, "webm", None),
+            ]),
+            Container::Mp4,
+        ),
+        1080,
+    )
+    .clone();
+    assert_eq!(c.audio_format_id.as_deref(), Some("251"));
+    assert_eq!(c.container, Container::Mkv, "an honest MKV, not a broken MP4");
+}
+
+#[test]
+fn sound_only_offers_the_original_track_first_with_no_conversion() {
+    // An AAC (.m4a) track: the original is the first sound-only row and needs no conversion.
+    // MP3 (a real conversion) is still there for whoever asks for it.
+    let choices = pairing(
+        &info_of(vec![
+            rf("137", H264, None, "mp4", Some(1080)),
+            rf("140", None, AAC, "m4a", None),
+        ]),
+        Container::Mp4,
+    );
+    let audio: Vec<_> = choices.iter().filter(|c| c.kind == ChoiceKind::Audio).collect();
+    // What the sheet picks when nothing is chosen: the first row that needs no conversion.
+    let default = rism_video::choices::default_audio(&choices).expect("a sound-only choice");
+    assert_eq!(default.id, "a-m4a", "the original AAC is what a sound-only download saves");
+    assert_eq!(default.audio_format_id.as_deref(), Some("140"));
+    assert!(!default.needs_encode, "the file is saved as it is: no conversion");
+    assert_eq!(default.source_ext.as_deref(), Some("m4a"), "under its real file type");
+    // The conversion rows stay for whoever asks for them, each marked as one.
+    assert!(audio.iter().any(|c| c.audio_format == Some(AudioFormat::Mp3) && c.needs_encode));
+}
+
+#[test]
+fn an_opus_track_is_saved_as_its_own_webm_file_with_no_conversion() {
+    // Only an Opus/WebM track: the original (.webm) is the first sound-only choice, no
+    // conversion, under the file's real type.
+    let choices = pairing(
+        &info_of(vec![
+            rf("248", VP9, None, "webm", Some(1080)),
+            rf("251", None, OPUS, "webm", None),
+        ]),
+        Container::Mp4,
+    );
+    let default = rism_video::choices::default_audio(&choices).expect("a sound-only choice");
+    assert_eq!(default.id, "a-opus", "an Opus page saves its own track");
+    assert_eq!(default.audio_format_id.as_deref(), Some("251"));
+    assert!(!default.needs_encode, "a WebM/Opus track is saved as it is");
+    assert_eq!(default.source_ext.as_deref(), Some("webm"), "under its real file type");
+}
+
+// ---- 0.6: a real answer of the deployed resolver (0.2.0), as the server sent it ---------------
+//
+// `tests/fixtures/resolver_quick_0_2.json` is a real `/quick` answer for a cold-cache YouTube
+// page, with every token and signed link blanked: what is left is the contract's own shape.
+
+fn real_answer() -> rism_video::resolver::ResolveAnswer {
+    serde_json::from_str(&fixture("resolver_quick_0_2.json")).expect("the real answer parses")
+}
+
+#[test]
+fn a_real_answer_of_the_deployed_resolver_parses_and_pairs_up() {
+    use rism_video::resolver::answer_to_video_info;
+    let a = real_answer();
+    assert_eq!(a.site, "youtube");
+    assert_eq!(a.id, "9bZkp7q19f0");
+    assert_eq!(a.duration, Some(252.0));
+    assert!(matches!(a.status(), rism_video::resolver::AnswerStatus::Ready));
+    assert!(!a.is_menu());
+    // The curated list: one H.264 video per height, the AAC track, the Opus track; each video
+    // names the audio the server pairs it with and the container, with no conversion.
+    let f137 = a.formats.iter().find(|f| f.id == "137").expect("the 1080p track");
+    assert_eq!(f137.vcodec.as_deref(), Some("avc1.640028"));
+    assert_eq!(f137.merge_container.as_deref(), Some("mp4"));
+    assert_eq!(f137.merge_needs_conversion, Some(false));
+    assert_eq!(f137.recommended_audio_format_id.as_deref(), Some("140"));
+    assert_eq!(f137.combined_size_approx, Some(111_834_093));
+    assert_eq!(a.recommended_audio.as_ref().map(|r| r.id.as_str()), Some("140"));
+    // The answer as the pipeline reads it: a stream address per format (the tokens were
+    // blanked in the fixture, so each is built from nothing here and the formats are only
+    // listed for the pairing), and the pairs the sheet offers.
+    let info = answer_to_video_info(&a, "https://www.youtube.com/watch?v=9bZkp7q19f0", "https://rism.52hrez.kdns.fr");
+    assert_eq!(info.id, "9bZkp7q19f0");
+    assert_eq!(info.uploader.as_deref(), Some("officialpsy"));
+    assert_eq!(info.formats.iter().filter(|f| f.has_video()).count(), 1, "the fixture keeps one picture (1080p)");
+    let c1080 = info
+        .choices
+        .iter()
+        .find(|c| c.kind == ChoiceKind::Video && c.height == Some(1080))
+        .expect("the 1080p choice");
+    assert_eq!(c1080.video_format_id.as_deref(), Some("137"));
+    assert_eq!(c1080.audio_format_id.as_deref(), Some("140"), "H.264 goes with the AAC track");
+    assert_eq!(c1080.container, Container::Mp4, "one family, into an MP4: never MKV");
+    assert_eq!(c1080.est_size, Some(107_750_453 + 4_083_640), "the pair's size is what the menu shows");
+    // Sound only: the page's AAC track is the default, saved as it is.
+    let sound = rism_video::choices::default_audio(&info.choices).expect("a sound-only choice");
+    assert_eq!(sound.id, "a-m4a");
+    assert!(!sound.needs_encode);
+    assert_eq!(sound.source_ext.as_deref(), Some("m4a"));
+    // And its Opus track is offered as it is too.
+    let opus = info.choices.iter().find(|c| c.id == "a-opus").expect("the Opus choice");
+    assert!(!opus.needs_encode, "an Opus WebM track is saved as it is");
+    assert_eq!(opus.source_ext.as_deref(), Some("webm"));
+}
+
+#[test]
+fn the_same_real_answer_as_a_quick_menu_lists_its_qualities_with_no_address() {
+    use rism_video::resolver::{AnswerStatus, answer_to_menu, answer_to_video_info};
+    let mut a = real_answer();
+    a.status = Some("quick".into());
+    a.job_url = Some("/job/QQUVPVs3h8j5As0a".into());
+    assert_eq!(a.status(), AnswerStatus::Quick);
+    assert_eq!(a.job_path(), Some("/job/QQUVPVs3h8j5As0a"));
+    let page = "https://www.youtube.com/watch?v=9bZkp7q19f0";
+    let menu = answer_to_menu(&a, page, "https://rism.52hrez.kdns.fr");
+    assert!(!menu.choices.is_empty(), "the menu has its qualities the moment the quick answer lands");
+    assert!(menu.formats.iter().all(|f| f.url.is_none()), "…and no address to download from yet");
+    assert!(menu.choices.iter().any(|c| c.kind == ChoiceKind::Video && c.height == Some(1080)));
+    // The same page for a download, until the whole answer lands: nothing to download.
+    assert!(answer_to_video_info(&a, page, "https://rism.52hrez.kdns.fr").formats.is_empty());
+}

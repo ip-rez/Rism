@@ -477,6 +477,8 @@ export interface VideoChoice {
   accelerable: boolean;
   /** Android: finishing this choice needs a re-encode this build cannot do (MP3 from AAC, …). */
   needsEncode?: boolean;
+  /** Sound only: the file type the track really is (`m4a` for AAC, `webm` for Opus). */
+  sourceExt?: string | null;
 }
 
 export interface SubtitleTrack {

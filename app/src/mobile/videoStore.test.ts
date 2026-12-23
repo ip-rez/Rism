@@ -6,6 +6,8 @@ import {
   categoryOf,
   explainVideoError,
   initialVideo,
+  isMenu,
+  pickDefaultAudio,
   pickDefaultChoice,
   qualityRows,
   reduceVideo,
@@ -13,6 +15,7 @@ import {
   type VideoState,
 } from "./videoStore";
 import type { VideoChoice, VideoInfo } from "../lib/api";
+import { detailText } from "./VideoSheet";
 
 const INFO: VideoInfo = {
   id: "aqz-KE-bpKQ",
@@ -215,5 +218,128 @@ describe("video flow", () => {
     // The last tick (100 %) always lands; between, the store updates ~10×/s, not 60×/s.
     expect(changes).toBeLessThanOrEqual(12);
     expect(s.progress).toBe(1);
+  });
+
+  // ---- 0.6: the quick menu first, the whole answer behind it ---------------------------------
+
+  /** The quick menu of the same page: the qualities are listed, none says where its bytes are. */
+  const MENU: VideoInfo = {
+    ...INFO,
+    formats: [{ format_id: "137", url: null }, { format_id: "140", url: null }] as unknown as VideoInfo["formats"],
+    choices: INFO.choices.filter((c) => c.id !== "v360").map((c) => ({ ...c, estSize: undefined, subLabel: "" })),
+  } as VideoInfo;
+  const WHOLE: VideoInfo = { ...INFO, formats: [{ format_id: "137", url: "https://r.test/stream/tok-v" }] } as unknown as VideoInfo;
+
+  it("a quick menu opens the sheet at once as preparing, with the title and its qualities", () => {
+    expect(isMenu(MENU)).toBe(true);
+    expect(isMenu(WHOLE)).toBe(false);
+    expect(isMenu(INFO), "an answer with no formats at all is not a menu").toBe(false);
+    let s = reduceVideo(initialVideo(), { type: "detect", url: URL });
+    s = reduceVideo(s, { type: "detected", info: MENU });
+    expect(s.step).toBe("preparing");
+    expect(s.info?.title).toBe("Big Buck Bunny");
+    expect(s.choice?.id, "the default quality is picked on the menu already").toBe("v2160");
+    expect(s.category).toBe("video");
+  });
+
+  it("the whole answer fills the same sheet in place, keeping the quality picked on the menu", () => {
+    let s = reduceVideo(initialVideo(), { type: "detect", url: URL });
+    s = reduceVideo(s, { type: "detected", info: MENU });
+    // The user picks 1080p while the page is still being prepared.
+    s = reduceVideo(s, { type: "pick", choice: MENU.choices[1] });
+    expect(s.step).toBe("preparing");
+    expect(s.choice?.id).toBe("v1080");
+    // The whole answer lands: the sheet becomes ready, the pick stays, the sizes arrive.
+    s = reduceVideo(s, { type: "resolved", info: WHOLE });
+    expect(s.step).toBe("ready");
+    expect(s.choice?.id).toBe("v1080");
+    expect(qualityRows(s.info!, true).find((r) => r.choice.id === "v1080")?.size).toContain("412");
+    expect(s.category).toBe("video");
+  });
+
+  it("a whole answer for another page, or one nobody is waiting for, changes nothing", () => {
+    let s = reduceVideo(initialVideo(), { type: "detect", url: URL });
+    s = reduceVideo(s, { type: "detected", info: MENU });
+    const other = reduceVideo(s, { type: "resolved", info: { ...WHOLE, webpageUrl: "https://youtu.be/other" } as VideoInfo });
+    expect(other).toBe(s);
+    const idle = reduceVideo(initialVideo(), { type: "resolved", info: WHOLE });
+    expect(idle.step).toBe("idle");
+    const done = reduceVideo({ ...s, step: "done" }, { type: "resolved", info: WHOLE });
+    expect(done.step).toBe("done");
+  });
+
+  it("a quality picked on the menu starts the download at once; it goes on when the answer lands", () => {
+    let s = reduceVideo(initialVideo(), { type: "detect", url: URL });
+    s = reduceVideo(s, { type: "detected", info: MENU });
+    s = reduceVideo(s, { type: "pick", choice: MENU.choices[0] });
+    s = reduceVideo(s, { type: "start" });
+    expect(s.step, "Download works from the menu").toBe("starting");
+    s = reduceVideo(s, { type: "started", itemId: "i1", itemIdList: ["i1"] });
+    expect(s.step).toBe("downloading");
+    // The whole answer arrives while it runs: the sheet stays on the download, with its pick.
+    s = reduceVideo(s, { type: "resolved", info: WHOLE });
+    expect(s.step).toBe("downloading");
+    expect(s.choice?.id).toBe("v2160");
+    // The download's own line ("Preparing the video…") is shown while it runs, and cleared after.
+    s = reduceVideo(s, { type: "detail", text: "Preparing the video…" });
+    expect(s.detail).toBe("Preparing the video…");
+    s = reduceVideo(s, { type: "item", itemId: "i1", status: "completed", path: "/x.mp4", fileName: "x.mp4" });
+    expect(s.step).toBe("done");
+    expect(s.detail).toBeNull();
+  });
+
+  it("sound only defaults to the page's own track — never a conversion — whatever the list order", () => {
+    // MP3 listed first, as the engine lists it: the default sound-only download is the original
+    // AAC (.m4a), and on an Opus page the original .webm.
+    const opus: VideoChoice = { ...INFO.choices[3], id: "a-opus", label: "Opus · 160 kbps", audioFormat: "opus", sourceExt: "webm" };
+    const mp3: VideoChoice = { ...INFO.choices[4], id: "a-mp3" };
+    expect(pickDefaultAudio([mp3, INFO.choices[3]])?.id).toBe("a-m4a");
+    expect(pickDefaultAudio([mp3, opus])?.id).toBe("a-opus");
+    expect(pickDefaultAudio([mp3])?.id, "only a conversion on offer: the first is taken").toBe("a-mp3");
+    expect(pickDefaultAudio([])).toBeNull();
+    const onlySound: VideoInfo = { ...INFO, choices: [mp3, opus] } as VideoInfo;
+    expect(pickDefaultChoice(onlySound, true)?.id).toBe("a-opus");
+    expect(categoryOf(pickDefaultChoice(onlySound, true))).toBe("music");
+  });
+
+  it("the running sheet never shows the core's own words — only its two states, translated", () => {
+    // 0.6: one line under the progress bar. A quick menu's whole answer being waited for, a
+    // fresh link, a missing piece: "getting the video ready"; anything put together: "finishing
+    // up". The bytes downloading say nothing (the bar does), and no raw stage ever shows.
+    for (const raw of ["Resolving formats", "Preparing the video…", "Preparing yt-dlp", "Refreshing the link", "Finding the part", "Fetching a missing piece"]) {
+      expect(detailText(raw), raw).toBe("Getting the video ready…");
+    }
+    for (const raw of ["Muxing with ffmpeg", "Merging video and audio 40%", "Cutting the part", "Moving file", "Post-processing"]) {
+      expect(detailText(raw), raw).toBe("Finishing up");
+    }
+    for (const raw of ["Downloading video", "Downloading sound", "Starting", "yt-dlp: forced"]) {
+      expect(detailText(raw), raw).toBe("");
+    }
+  });
+
+  it("every failure of this phase has its own sentence and a way forward", () => {
+    const cases: Array<[string, VideoErrorKind]> = [
+      ["resolver:busy", "resolver_busy"],
+      ["resolver:preparing", "preparing_timeout"],
+      ["stream:expired: Access to the file was denied by the server (HTTP 403).", "stream_expired"],
+      ["instagram:both_failed: the site's link (HTTP 403) and the server's stream (HTTP 404) both failed", "instagram_both_failed"],
+      ["video:track_incomplete: the server cut the track short twice", "track_incomplete"],
+      ["video:no_space", "no_space"],
+      ["Not enough disk space (8192 MiB needed, 5120 MiB free).", "no_space"],
+      ["Not enough free disk space to put the video together: it needs about 8.0 GB, 5.0 GB is free", "no_space"],
+      ["video:merge_failed", "merge_failed"],
+      ["This quality's picture and sound come as two files in a format this build cannot put together.", "merge_failed"],
+    ];
+    for (const [raw, kind] of cases) {
+      const e = explainVideoError(raw, false);
+      expect(e.kind, raw).toBe(kind);
+      // One person's sentence, never the machinery's words.
+      expect(e.message.length, raw).toBeGreaterThan(20);
+      expect(e.message, raw).not.toMatch(/HTTP|resolver|yt-dlp|cookie|sign in|stream_token|ENOSPC/i);
+      expect(e.detail, `${raw} — the engine's text is kept for the log`).toBe(raw.trim());
+    }
+    // The resolver's family grew by two and they are still distinct sentences.
+    const kinds = new Set(["resolver:unreachable", "resolver:timeout", "resolver:tls", "resolver:refused", "resolver:busy", "resolver:preparing"].map((c) => explainVideoError(c, false).kind));
+    expect(kinds.size).toBe(6);
   });
 });

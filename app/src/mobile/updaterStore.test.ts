@@ -313,6 +313,17 @@ describe("updater state machine", () => {
     expect(cancelled.info?.notes).toContain("HLS: one file");
   });
 
+  it("0.6-beta is offered to a 0.5-beta install, is up to date on itself, and never downgrades", () => {
+    // This phase's guarantee (0.6 over 0.5), both forms, and never the other way.
+    expect(androidVersionNewer("0.6-beta", "0.5-beta")).toBe(true);
+    expect(androidVersionNewer("0.6.0-beta.1", "0.5.0-beta.1")).toBe(true);
+    expect(androidVersionNewer("0.6-beta", "0.6-beta")).toBe(false);
+    expect(androidVersionNewer("0.6.0-beta.1", "0.6-beta")).toBe(false);
+    expect(androidVersionNewer("0.5-beta", "0.6-beta")).toBe(false);
+    expect(androidVersionNewer("0.5.0-beta.7", "0.6.0-beta.1")).toBe(false);
+    expect(androidVersionNewer("0.6-beta.2", "0.6-beta")).toBe(true);
+  });
+
   it("0.5-beta is offered to a 0.4-beta install, is up to date on itself, and never downgrades", () => {
     // The phase's guarantee (0.5 over 0.4), both forms, and never the other way.
     expect(androidVersionNewer("0.5-beta", "0.4-beta")).toBe(true);

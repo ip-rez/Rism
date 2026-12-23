@@ -758,7 +758,17 @@ async fn file_route(
         }
     }
 
-    let (start, end_incl) = range.unwrap_or((0, size.saturating_sub(1)));
+    // A server that only ever has the first `short` bytes: ranges are ignored (the answer is
+    // a plain 200), the headers still promise the whole file, and the body is cut short.
+    if opts.short.is_some() && req.method() != Method::HEAD {
+        range = None;
+        // …and the connection is cut, as a broken CDN's would be.
+        opts.drop_after = opts.short;
+    }
+    let (start, end_incl) = match opts.short.filter(|_| req.method() != Method::HEAD) {
+        Some(short) => (0, short.min(size).saturating_sub(1)),
+        None => range.unwrap_or((0, size.saturating_sub(1))),
+    };
     let len = if size == 0 { 0 } else { end_incl - start + 1 };
     let rate = match opts.slow_conn {
         Some(i) if i == conn.index => opts.slow_rate,

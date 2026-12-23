@@ -1483,5 +1483,18 @@
   "What arrived was kept — try again and it continues from where it stopped.": "已收到的部分已保留 — 请重试，将从停止处继续。",
   "Verify": "校验",
   "The updater, rebuilt": "更新器，重新打造",
-  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "更新 Rism 现在是一段清晰的旅程：安装程序会打开，每次失败都会说明出了什么问题、该怎么做，中断的下载从停止处继续，而且可以暂停。YouTube 和 Instagram 从第一次点按起就由 Rism 自己的读取器读取，无需登录，无需账号。"
+  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "更新 Rism 现在是一段清晰的旅程：安装程序会打开，每次失败都会说明出了什么问题、该怎么做，中断的下载从停止处继续，而且可以暂停。YouTube 和 Instagram 从第一次点按起就由 Rism 自己的读取器读取，无需登录，无需账号。",
+  "Getting the video ready…": "正在准备视频…",
+  "Almost ready…": "马上就好…",
+  "Rism's reader is busy right now. Wait a moment and try again.": "Rism 的读取器正忙。请稍等片刻再试。",
+  "This video took too long to get ready. Try again in a minute.": "这个视频准备得太久了。请一分钟后再试。",
+  "The download link for this video ran out. Retry and Rism gets a fresh one.": "这个视频的下载链接已过期。重试后 Rism 会获取新链接。",
+  "Instagram wouldn't give this file, either way Rism tried. Retry, or try again a little later.": "无论 Rism 尝试哪种方式，Instagram 都不提供此文件。请重试，或稍后再试。",
+  "The video arrived incomplete, so Rism saved nothing. Retry — it continues from what it already has.": "视频到达时不完整，因此 Rism 没有保存任何内容。请重试——它会从已下载的位置继续。",
+  "There isn't enough room on your phone for this file. Free some space and try again.": "手机上没有足够的空间存放此文件。请释放一些空间后重试。",
+  "Rism couldn't put this video's picture and sound together. Pick another quality — 1080p or lower usually works.": "Rism 无法将这个视频的画面和声音合并。请选择其他画质——1080p 或更低通常可以。",
+  "Retry after making room. Your downloads stay as they are.": "腾出空间后请重试。你的下载会保持原样。",
+  "Retry asks for the same video again and continues from what it already has.": "重试会再次请求同一个视频，并从已下载的位置继续。",
+  "A faster quality menu, steadier downloads": "更快的画质菜单和更稳定的下载",
+  "YouTube links open their quality menu right away, with the sizes filling in while you pick. YouTube downloads go through one steady stream and continue from where they stopped, Instagram downloads fall back on their own when a link fails, sound only is saved as it is (M4A for AAC) in Music, picture and sound always come from the same family so no MKV is forced, and a video is only saved when every part of it arrived whole.": "YouTube 链接会立刻打开画质菜单，尺寸会在你选择时补齐。YouTube 下载通过一条稳定的流进行，并从中断处继续；Instagram 下载在链接失效时会自动改走备用方式；仅音频会原样保存（AAC 为 M4A）到音乐；画面和声音始终来自同一族，因此不会强制 MKV；只有当视频的每一部分都完整到达时才会保存。"
 }

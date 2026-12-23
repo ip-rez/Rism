@@ -4,7 +4,7 @@
 // store), so what the user starts here is what they see there.
 import { useEffect, useRef, useState } from "react";
 import { t } from "../lib/i18n";
-import { api, type VideoChoice, type VideoInfo } from "../lib/api";
+import { api, onCoreEvent, type VideoChoice, type VideoInfo } from "../lib/api";
 import type { DownloadItem } from "../lib/types";
 import { useApp } from "../lib/store";
 import { Icon } from "../design/icons";
@@ -14,7 +14,7 @@ import { BottomSheet } from "./BottomSheet";
 import { MobileProgressBar, CompletionCheck } from "./MobilePrimitives";
 import { haptic } from "./haptics";
 import { openDownloadedFile } from "./openFile";
-import { dispatchVideo, qualityRows, useVideo, type VideoState } from "./videoStore";
+import { dispatchVideo, isMenu, qualityRows, useVideo, type VideoState } from "./videoStore";
 
 type State = VideoState;
 
@@ -24,6 +24,8 @@ export function videoTitle(step: State["step"]): string {
     case "detecting":
       return t("Reading the link…");
     case "ready":
+      return t("Choose quality");
+    case "preparing":
       return t("Choose quality");
     case "starting":
     case "downloading":
@@ -88,6 +90,25 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
     };
   }, [s.step, s.url]);
 
+  // 0.6: a YouTube link opens on its quick menu; the whole answer behind it is announced by
+  // the core and fills THIS sheet in place (the quality picked on the menu is kept), with no
+  // new request and no sheet reopening.
+  useEffect(() => {
+    let alive = true;
+    let stop: (() => void) | undefined;
+    void onCoreEvent((e) => {
+      if (!alive || e.type !== "pageResolved" || e.payload.page_url !== useVideo.getState().url) return;
+      if (e.payload.probe.kind === "video") dispatchVideo({ type: "resolved", info: e.payload.probe });
+    }).then((off) => {
+      if (alive) stop = off;
+      else off();
+    });
+    return () => {
+      alive = false;
+      stop?.();
+    };
+  }, []);
+
   // The downloads' life, read from the shared store (the home screen's own source of truth).
   useEffect(() => {
     if (s.itemIds.length === 0 || s.step === "done" || s.step === "error") return;
@@ -111,6 +132,10 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
       dispatchVideo({ type: "item", itemId: list[0].id, status: "paused" });
       return;
     }
+    // The core's own line for the item ("Preparing the video…" while a quick menu's whole
+    // answer is waited for): shown under the progress bar.
+    const detailNow = liveDetail(list, progress);
+    if (detailNow !== s.detail) dispatchVideo({ type: "detail", text: detailNow });
     const live = list.map((i) => progress[i.id]).filter((p): p is NonNullable<typeof p> => !!p);
     const received = list.reduce((n, i) => n + (i.downloaded || 0), 0);
     const sizes = list.map((i) => i.size || 0);
@@ -193,11 +218,31 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
       {s.step === "idle" ? <UrlForm draft={draft} setDraft={setDraft} onGo={detect} inputRef={inputRef} /> : null}
       {s.step === "detecting" ? <Detecting url={s.url} /> : null}
       {s.step === "ready" && s.info ? <PickQuality info={s.info} choice={s.choice} /> : null}
+      {s.step === "preparing" && s.info ? <PickQuality info={s.info} choice={s.choice} preparing /> : null}
       {s.step === "starting" || s.step === "downloading" || s.step === "paused" || s.step === "merging" ? <Running s={s} /> : null}
       {s.step === "done" ? <Done s={s} onOpen={() => void openDone(s)} /> : null}
       {s.step === "error" ? <Failed s={s} /> : null}
     </BottomSheet>
   );
+}
+
+/** The core's own line for a running download, in the sheet's words. */
+export function detailText(detail: string): string {
+  // Only what the user can act on or wait for, in the sheet's own words: the video is being
+  // got ready (a quick menu's whole answer, a fresh link, a missing piece), or it is being put
+  // together. The bytes themselves are the progress bar's; the core's own words never show.
+  if (/resolving|preparing|refreshing|finding|fetching/i.test(detail)) return t("Getting the video ready…");
+  if (/muxing|merging|cutting|extracting|converting|embedding|writing|applying|moving|processing/i.test(detail)) {
+    return t("Finishing up");
+  }
+  return "";
+}
+
+/** What the core says about the items right now, as one line (the first item's). */
+function liveDetail(list: DownloadItem[], progress: Record<string, { detail?: string | null } | undefined>): string | null {
+  const first = list[0];
+  const d = first ? (progress[first.id]?.detail ?? null) : null;
+  return d && d.trim() ? d : null;
 }
 
 function itemPath(i: DownloadItem): string {
@@ -242,6 +287,7 @@ function Actions({
         </div>
       );
     case "ready":
+    case "preparing":
       return (
         <div className="upd-actions">
           <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={act.start} disabled={!s.choice}>
@@ -392,7 +438,7 @@ function Detecting({ url }: { url: string }) {
   );
 }
 
-function PickQuality({ info, choice }: { info: VideoInfo; choice: VideoChoice | null }) {
+function PickQuality({ info, choice, preparing }: { info: VideoInfo; choice: VideoChoice | null; preparing?: boolean }) {
   const rows = qualityRows(info, true);
   const usable = rows.filter((r) => !r.note);
   return (
@@ -401,7 +447,20 @@ function PickQuality({ info, choice }: { info: VideoInfo; choice: VideoChoice | 
         <Thumb src={info.thumbnail} duration={info.duration} />
         <div className="vid-card__body">
           <h3 className="vid-card__title">{info.title}</h3>
-          <p className="vid-card__meta">{[info.uploader, info.duration ? formatClock(info.duration) : null].filter(Boolean).join(" · ")}</p>
+          {/* One line that never changes height: the uploader and the length — or, while the
+              whole answer is on its way, "getting the video ready…" in its place (the length
+              is on the picture meanwhile). It goes when the answer lands and nothing below it
+              moves. */}
+          <p className="vid-card__meta">
+            {preparing ? (
+              <span className="vid-preparing" role="status" aria-live="polite">
+                <span className="vid-preparing__dot" aria-hidden="true" />
+                <span>{isMenu(info) ? t("Getting the video ready…") : t("Almost ready…")}</span>
+              </span>
+            ) : (
+              <span className="vid-card__facts">{[info.uploader, info.duration ? formatClock(info.duration) : null].filter(Boolean).join(" · ")}</span>
+            )}
+          </p>
           <CategoryTag category={choice ? (choice.kind === "audio" ? "music" : "video") : null} />
         </div>
       </div>
@@ -467,6 +526,9 @@ function Running({ s }: { s: State }) {
         </span>
         <span>{s.total ? `${formatBytes(s.received)} / ${formatBytes(s.total)}` : s.received ? formatBytes(s.received) : ""}</span>
       </div>
+      <p className="vid-run__detail" role="status" aria-live="polite">
+        {s.detail && s.step !== "paused" ? detailText(s.detail) : ""}
+      </p>
     </div>
   );
 }
@@ -499,7 +561,11 @@ function Failed({ s }: { s: State }) {
           <p className="upd-error__text">
             {err.kind === "gone" || err.kind === "private" || err.kind === "unsupported"
               ? t("Check the link and try again, or use another one.")
-              : t("Try again in a moment. If it keeps failing, try another link or another network.")}
+              : err.kind === "no_space"
+                ? t("Retry after making room. Your downloads stay as they are.")
+                : err.kind === "merge_failed" || err.kind === "instagram_both_failed" || err.kind === "track_incomplete"
+                  ? t("Retry asks for the same video again and continues from what it already has.")
+                  : t("Try again in a moment. If it keeps failing, try another link or another network.")}
           </p>
         ) : null}
       </div>
