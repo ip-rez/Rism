@@ -487,6 +487,10 @@ pub struct Choice {
     pub audio_bitrate_kbps: Option<u32>,
     /// All referenced formats are plain HTTP(S) files (engine-accelerated path possible).
     pub accelerable: bool,
+    /// Android: finishing this choice needs a re-encode the bundled build cannot do (MP3 from
+    /// an AAC track, …). `false` when the downloaded track already is the target format (a
+    /// plain rename), for video, and on desktop. Computed by the engine, never by the UI.
+    pub needs_encode: bool,
 }
 
 // ---------------------------------------------------------------------------

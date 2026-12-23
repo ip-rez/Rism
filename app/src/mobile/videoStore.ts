@@ -93,8 +93,9 @@ export function categoryOf(choice: VideoChoice | null | undefined): "video" | "m
 export const ANDROID_LIMITS = {
   /** Video and audio come as two files that would have to be merged. */
   needsMerge: (c: VideoChoice) => c.kind === "video" && !c.formatId && !!c.videoFormatId && !!c.audioFormatId,
-  /** Sound only in a format the track is not already in (MP3 from an M4A/Opus track, …). */
-  needsReencode: (c: VideoChoice) => c.kind === "audio" && !!c.audioFormat && !c.formatId,
+  /** Sound only whose target format differs from the downloaded track (MP3 from AAC, …);
+   *  the engine computes it (`Choice.needsEncode`). */
+  needsReencode: (c: VideoChoice) => c.kind === "audio" && !!c.needsEncode,
   usable: (c: VideoChoice) => !ANDROID_LIMITS.needsMerge(c) && !ANDROID_LIMITS.needsReencode(c),
 };
 

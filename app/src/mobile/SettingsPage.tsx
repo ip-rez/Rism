@@ -301,11 +301,11 @@ export function SettingsPage({ onRefresh }: { onRefresh: () => Promise<void> }) 
     setEngineBusy(true);
     setEngineNote(null);
     try {
-      const out = (await api.updateEmbeddedYtdlp()) as { updatedAt?: string; to?: string | null; upToDate?: string | null };
+      // The core serializes UpdateOutcome as { status: "updated"|"upToDate"|"notManaged", … }.
+      const out = (await api.updateEmbeddedYtdlp()) as { status?: string; to?: string | null; version?: string | null };
       const info = await api.videoEngineInfo();
       setEngine(info);
-      if (out?.to) setEngineNote(t("Updated to {version}", { version: out.to }));
-      else if (out?.upToDate) setEngineNote(t("Already the newest version"));
+      if (out?.status === "updated" && out.to) setEngineNote(t("Updated to {version}", { version: out.to }));
       else setEngineNote(t("Already the newest version"));
     } catch (e) {
       setEngineNote(t("The update didn't work. Try again; downloads keep working."));

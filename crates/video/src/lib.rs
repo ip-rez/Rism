@@ -135,7 +135,7 @@ impl VideoService {
         if let Ok(emb) = self.inner.embedded.read()
             && let Some(rt) = emb.as_ref()
         {
-            opts.ytdlp_path = Some(rt.updated_ytdlp.clone().filter(|p| p.is_file()).unwrap_or_else(|| rt.ytdlp.clone()));
+            opts.ytdlp_path = Some(process::effective_ytdlp(&rt));
             opts.js_runtime = rt.js_runtime.clone();
             opts.embedded_runner = Some(rt.runner.clone());
             opts.cookies_file = rt.cookies_file.clone().filter(|p| p.is_file());
@@ -171,10 +171,6 @@ impl VideoService {
     /// desktop manages, verified by the same SHA-256, written to a writable dir where it takes
     /// precedence over the copy bundled in the APK. A failed update leaves the bundled copy
     /// in place, so a download never breaks because an update did.
-    /// Updates the bundled yt-dlp on Android from its GitHub releases: the same release the
-    /// desktop manages, verified by the same SHA-256, written to a writable dir where it
-    /// takes precedence over the copy bundled in the APK. A failed update leaves the bundled
-    /// copy in place, so a download never breaks because an update did not.
     pub async fn update_embedded_ytdlp(&self) -> Result<UpdateOutcome> {
         let Some(rt) = self.embedded_runtime() else {
             return Ok(UpdateOutcome::NotManaged { source: tools::ToolSource::Managed, path: None });
@@ -241,7 +237,7 @@ impl VideoService {
         if let Ok(emb) = self.inner.embedded.read()
             && let Some(rt) = emb.as_ref()
         {
-            o.ytdlp_path = Some(rt.updated_ytdlp.clone().filter(|p| p.is_file()).unwrap_or_else(|| rt.ytdlp.clone()));
+            o.ytdlp_path = Some(process::effective_ytdlp(&rt));
             o.js_runtime = rt.js_runtime.clone();
             o.embedded_runner = Some(rt.runner.clone());
             o.cookies_file = rt.cookies_file.clone().filter(|p| p.is_file());

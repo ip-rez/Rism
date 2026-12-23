@@ -90,6 +90,8 @@ async fn core_with(dir: &Path, probe: &str) -> Core {
         js_runtime: None,
         python_home: dir.join("py"),
         tmp_dir: dir.join("tmp"),
+        updated_ytdlp: None,
+        cookies_file: None,
     });
     // 3. Settings. A settings save re-applies the runtime's yt-dlp path, so order is free.
     core.update_settings(&json!({
