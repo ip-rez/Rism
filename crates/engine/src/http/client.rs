@@ -90,7 +90,6 @@ pub enum TransportFailure {
 /// unreachable server by walking the error's sources for the TLS layer's own error type, so
 /// "its certificate is not trusted" is never reported as "the server is down".
 pub fn classify_transport_error(e: &reqwest::Error) -> TransportFailure {
-    use std::error::Error as _;
     if e.is_timeout() {
         return TransportFailure::Timeout;
     }
@@ -108,7 +107,6 @@ pub fn classify_transport_error(e: &reqwest::Error) -> TransportFailure {
                 && matches!(
                     io.kind(),
                     std::io::ErrorKind::NetworkUnreachable
-                        | std::io::ErrorKind::HostNotFound
                         | std::io::ErrorKind::ConnectionRefused
                         | std::io::ErrorKind::NotConnected
                         | std::io::ErrorKind::AddrNotAvailable
@@ -393,7 +391,7 @@ mod tests {
                 let Ok((stream, _)) = listener.accept().await else { break };
                 let acceptor = acceptor.clone();
                 tokio::spawn(async move {
-                    let Ok(tls) = acceptor.accept(stream).await else { return };
+                    let Ok(mut tls) = acceptor.accept(stream).await else { return };
                     let mut buf = [0u8; 2048];
                     if tokio::io::AsyncReadExt::read(&mut tls, &mut buf).await.is_err() {
                         return;
