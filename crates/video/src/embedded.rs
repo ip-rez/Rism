@@ -243,6 +243,7 @@ pub fn unfinishable_error(job: &PostProcess) -> VideoError {
     // the engine muxer cannot do: it copies media bytes, it does not encode.
     let conversion = job
         .audio_conversion
+        .as_ref()
         .map(|c| c.format.ext())
         .unwrap_or_default();
     if !conversion.is_empty() {
