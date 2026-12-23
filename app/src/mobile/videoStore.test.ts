@@ -9,7 +9,6 @@ import {
   pickDefaultChoice,
   qualityRows,
   reduceVideo,
-  type QualityRow,
   type VideoErrorKind,
   type VideoState,
 } from "./videoStore";
@@ -27,13 +26,18 @@ const INFO: VideoInfo = {
   formats: [],
   subtitles: {},
   choices: [
+    // 2160p and 1080p on YouTube are separate video + audio tracks (they need a merge).
     { id: "v2160", kind: "video", label: "2160p60 · VP9", subLabel: "WEBM · ~712 MB", height: 2160, fps: 60, hdr: false, container: "webm", audioFormatId: "a-opus", videoFormatId: "v2160", accelerable: true },
     { id: "v1080", kind: "video", label: "1080p · H.264", subLabel: "MP4 · ~412 MB", height: 1080, fps: 30, hdr: false, container: "mp4", audioFormatId: "a-m4a", videoFormatId: "v1080", accelerable: true },
-    { id: "v360", kind: "video", label: "360p · H.264", subLabel: "MP4 · ~86 MB", height: 360, fps: 30, hdr: false, container: "mp4", audioFormatId: "a-m4a", videoFormatId: "v360", accelerable: true },
-    { id: "a-m4a", kind: "audio", label: "M4A · 128 kbps", subLabel: "~9 MB", container: "mp4", audioFormat: "m4a", audioFormatId: "a-m4a", accelerable: true },
-    { id: "a-mp3", kind: "audio", label: "MP3 · 320 kbps", subLabel: "~22 MB", container: "mp4", audioFormat: "mp3", audioBitrateKbps: 320, audioFormatId: "a-m4a", accelerable: false },
+    // 360p is one track carrying both picture and sound (YouTube's `18`).
+    { id: "v360", kind: "video", label: "360p · H.264", subLabel: "MP4 · ~86 MB", height: 360, fps: 30, hdr: false, container: "mp4", formatId: "18", accelerable: true },
+    // The sound track IS AAC/M4A: asking for M4A is a rename; asking for MP3 is an encode.
+    { id: "a-m4a", kind: "audio", label: "M4A · 128 kbps", subLabel: "~9 MB", container: "mp4", audioFormat: "m4a", formatId: "140", accelerable: true },
+    { id: "a-mp3", kind: "audio", label: "MP3 · 320 kbps", subLabel: "~22 MB", container: "mp4", audioFormat: "mp3", audioBitrateKbps: 320, audioFormatId: "140", accelerable: false },
   ] as VideoChoice[],
 } as unknown as VideoInfo;
+
+const URL = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
 
 describe("video flow", () => {
   it("starts idle; pasting a link moves to detecting with the link kept", () => {
@@ -44,7 +48,7 @@ describe("video flow", () => {
   });
 
   it("formats found → ready, with a sensible default choice and the category it will land in", () => {
-    let s = reduceVideo(initialVideo(), { type: "detect", url: INFO.webpageUrl });
+    let s = reduceVideo(initialVideo(), { type: "detect", url: URL });
     s = reduceVideo(s, { type: "detected", info: INFO });
     expect(s.step).toBe("ready");
     expect(s.info?.title).toBe("Big Buck Bunny");
@@ -63,8 +67,8 @@ describe("video flow", () => {
     // downloads as it is; "Best" is offered as the top row only when such a choice exists.
     const best = pickDefaultChoice(INFO, true);
     expect(best?.kind).toBe("video");
-    expect(best?.id).toBe("v1080");
-    expect(pickDefaultChoice(INFO, false)?.id).toBe("v2160", "desktop: the best, merged");
+    expect(best?.id).toBe("v360");
+    expect(pickDefaultChoice(INFO, false)?.id).toBe("v2160");
   });
 
   it("quality rows: simplified, resolution + size, video first then sound only", () => {
@@ -116,7 +120,7 @@ describe("video flow", () => {
   });
 
   it("download starts from ready, tracks the item, and finishes with the category it was filed in", () => {
-    let s = reduceVideo(initialVideo(), { type: "detect", url: INFO.webpageUrl });
+    let s = reduceVideo(initialVideo(), { type: "detect", url: URL });
     s = reduceVideo(s, { type: "detected", info: INFO });
     s = reduceVideo(s, { type: "pick", choice: INFO.choices[3] });
     s = reduceVideo(s, { type: "start" });
@@ -142,7 +146,7 @@ describe("video flow", () => {
   });
 
   it("an item that fails says so with the item's own human message and keeps retry", () => {
-    let s = reduceVideo(initialVideo(), { type: "detect", url: INFO.webpageUrl });
+    let s = reduceVideo(initialVideo(), { type: "detect", url: URL });
     s = reduceVideo(s, { type: "detected", info: INFO });
     s = reduceVideo(s, { type: "start" });
     s = reduceVideo(s, { type: "started", itemId: "i1", itemIdList: ["i1"] });
@@ -152,17 +156,20 @@ describe("video flow", () => {
   });
 
   it("Android limits: choices that need a merge or a re-encode are marked, never silently chosen", () => {
-    const row = (c: VideoChoice): QualityRow => ({ choice: c, kind: c.kind, size: "", note: undefined });
-    expect(ANDROID_LIMITS.needsMerge(INFO.choices[0])).toBe(true);
-    expect(ANDROID_LIMITS.needsMerge({ ...INFO.choices[1], formatId: "v1080+aac" } as VideoChoice)).toBe(false);
-    expect(ANDROID_LIMITS.needsReencode(INFO.choices[4])).toBe(true);
-    expect(ANDROID_LIMITS.needsReencode(INFO.choices[3])).toBe(false);
-    expect(ANDROID_LIMITS.usable(INFO.choices[1])).toBe(true);
-    void row;
+    const [v2160, v1080, v360, am4a, amp3] = INFO.choices;
+    expect(ANDROID_LIMITS.needsMerge(v2160)).toBe(true);
+    expect(ANDROID_LIMITS.needsMerge(v1080)).toBe(true);
+    expect(ANDROID_LIMITS.needsMerge(v360)).toBe(false);
+    expect(ANDROID_LIMITS.needsReencode(amp3)).toBe(true);
+    expect(ANDROID_LIMITS.needsReencode(am4a)).toBe(false);
+    expect(ANDROID_LIMITS.usable(v360)).toBe(true);
+    expect(ANDROID_LIMITS.usable(am4a)).toBe(true);
+    // 1080p: separate tracks.
+    expect(ANDROID_LIMITS.usable(v1080)).toBe(false);
   });
 
   it("throttled progress: 60 updates in a second move the state at most a few times", () => {
-    let s: VideoState = reduceVideo(initialVideo(), { type: "detect", url: INFO.webpageUrl });
+    let s: VideoState = reduceVideo(initialVideo(), { type: "detect", url: URL });
     s = reduceVideo(s, { type: "detected", info: INFO });
     s = reduceVideo(s, { type: "start" });
     s = reduceVideo(s, { type: "started", itemId: "i1", itemIdList: ["i1"] });

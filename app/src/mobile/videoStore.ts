@@ -42,6 +42,8 @@ export interface VideoState {
   doneName: string | null;
   /** When the store last took a progress update (ms): the throttle's clock. */
   lastProgressAt: number;
+  /** This build runs the bundled runtime and ships no ffmpeg (Android). */
+  embedded: boolean;
 }
 
 export type VideoAction =
@@ -53,8 +55,10 @@ export type VideoAction =
   | { type: "started"; itemId: string; itemIdList: string[] }
   | { type: "progress"; itemId: string; received: number; total: number; speed: number; eta: number; now?: number }
   | { type: "item"; itemId: string; status: "active" | "paused" | "completed" | "error"; path?: string; fileName?: string; message?: string }
+  | { type: "phase"; step: "merging" | "downloading" }
   | { type: "retry" }
   | { type: "cancel" }
+  | { type: "reset" }
   | { type: "close" };
 
 export const initialVideo = (): VideoState => ({
@@ -74,6 +78,8 @@ export const initialVideo = (): VideoState => ({
   donePath: null,
   doneName: null,
   lastProgressAt: 0,
+  // The mobile UI ships only in the Android APK, and that build runs the bundled runtime.
+  embedded: true,
 });
 
 /** The category a choice lands in: sound only is Music, a video is Video. */
@@ -173,8 +179,12 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
   switch (a.type) {
     case "detect":
       return { ...initialVideo(), step: "detecting", url: a.url };
-    case "detected":
-      return { ...s, step: "ready", info: a.info, error: null, errorKind: null };
+    case "detected": {
+      // The default quality is picked here (the best one this build can finish), so the sheet
+      // never shows a choice the download would then refuse.
+      const choice = pickDefaultChoice(a.info, s.embedded);
+      return { ...s, step: "ready", info: a.info, choice, category: categoryOf(choice), error: null, errorKind: null };
+    }
     case "failed":
       return { ...s, step: "error", error: explainVideoError(a.raw, a.offline), errorKind: explainVideoError(a.raw, a.offline).kind };
     case "pick":
@@ -201,8 +211,16 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
         return { ...s, step: "error", error: err, errorKind: err.kind };
       }
       return { ...s, step: a.status === "paused" ? "paused" : "downloading" };
+    case "phase":
+      // "Finishing up" (the item is processing) and back; only while a download is in flight.
+      if (s.step !== "downloading" && s.step !== "paused" && s.step !== "merging") return s;
+      return { ...s, step: a.step === "merging" ? "merging" : s.progress == null ? "downloading" : "downloading" };
     case "retry":
       return s.step === "error" && s.url ? { ...initialVideo(), step: "detecting", url: s.url } : s;
+    case "reset":
+      // The sheet opened for a new link: a finished or failed flow starts over; a download in
+      // flight is left alone (the home screen still shows it).
+      return s.step === "downloading" || s.step === "paused" || s.step === "merging" || s.step === "starting" ? s : initialVideo();
     case "cancel":
     case "close":
       return { ...initialVideo(), url: a.type === "cancel" ? "" : s.url };

@@ -12,6 +12,7 @@ import type { DownloadItem } from "../lib/types";
 import { attempt, toast } from "../lib/ui";
 import { AddUrlSheet } from "./AddUrlSheet";
 import { TorrentSheet } from "./TorrentSheet";
+import { VideoSheet } from "./VideoSheet";
 import { BatchSheet } from "./BatchSheet";
 import { CardActionsSheet } from "./CardActionsSheet";
 import { CrashLogSheet } from "./CrashLogSheet";
@@ -217,6 +218,21 @@ export function MobileApp() {
       unlisten?.();
     };
   }, [ready, openTorrentSource]);
+
+  // A link to a video page (typed, pasted, shared from another app): the core recognises it
+  // and asks for the quality sheet, the way it asks for the torrent sheet.
+  useEffect(() => {
+    if (!ready) return;
+    let unlisten: (() => void) | null = null;
+    void onCoreEvent((ev) => {
+      if (ev.type === "videoRequested" && ev.payload.pageUrl) {
+        openSheet({ kind: "video", initialUrl: ev.payload.pageUrl });
+      }
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => unlisten?.();
+  }, [ready, openSheet]);
 
   // Completion toast + Open action, failure toast, and foreground notification Pause/Cancel actions.
   useEffect(() => {
@@ -546,6 +562,17 @@ export function MobileApp() {
                         className="m-menu__item"
                         onClick={() => {
                           setMenuOpen(false);
+                          openSheet({ kind: "video" });
+                        }}
+                      >
+                        <Icon name="video" size={18} />
+                        <span>{t("Download video or music")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="m-menu__item"
+                        onClick={() => {
+                          setMenuOpen(false);
                           openSheet({ kind: "batch" });
                         }}
                       >
@@ -648,6 +675,11 @@ export function MobileApp() {
             useMobileUi.getState().setFilterStatus("all");
             if (itemId) useMobileUi.getState().setLastAddedId(itemId);
           }}
+        />
+        <VideoSheet
+          open={sheet?.kind === "video"}
+          initialUrl={sheet?.kind === "video" ? sheet.initialUrl : undefined}
+          onClose={closeSheet}
         />
         <AddUrlSheet
           open={sheet?.kind === "addUrl"}
