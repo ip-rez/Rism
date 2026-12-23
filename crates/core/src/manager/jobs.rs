@@ -68,6 +68,12 @@ pub struct PeerInfo {
 /// Runs of pieces in a torrent's file map.
 const PIECE_RUNS: usize = 160;
 
+/// What a video job says on Android when the bundled yt-dlp runtime is not there yet: the
+/// payload is still being unpacked on this device's very first launch, or the APK was built
+/// without it. Said in words a person can act on, never as a raw tool error.
+pub(crate) const NO_EMBEDDED_RUNTIME: &str =
+    "The video engine isn't ready on this device yet. Wait a moment and try again; if it keeps happening, reinstall Rism.";
+
 pub(crate) struct JobOutcome {
     pub id: String,
     pub result: JobResult,
@@ -1041,11 +1047,19 @@ impl VideoJob {
             .unwrap_or_default();
         let video = &core.0.video;
 
-        // Tools first (downloads yt-dlp/deno on first use).
-        self.set(|s| s.detail = Some("Preparing yt-dlp".into()));
-        prepare_video_tools(core)
-            .await
-            .context("installing yt-dlp")?;
+        // Tools first. Desktop downloads yt-dlp/deno on first use; Android runs the runtime
+        // bundled in the APK, which is unpacked in the background on the very first launch.
+        if video.is_embedded() || cfg!(target_os = "android") {
+            self.set(|s| s.detail = Some("Preparing the video engine".into()));
+            if !video.wait_embedded_ready(std::time::Duration::from_secs(20)).await {
+                return Err(anyhow!(NO_EMBEDDED_RUNTIME));
+            }
+        } else {
+            self.set(|s| s.detail = Some("Preparing yt-dlp".into()));
+            prepare_video_tools(core)
+                .await
+                .context("installing yt-dlp")?;
+        }
         if self.cancel.is_cancelled() {
             return Err(anyhow!("stopped"));
         }
@@ -1082,8 +1096,54 @@ impl VideoJob {
             .and_then(|v| serde_json::from_value(v).ok());
         let choice = pick_choice(&info.choices, stored_choice.as_ref(), &settings)
             .ok_or_else(|| anyhow!("No downloadable format (DRM-protected or unsupported)"))?;
+        // The category follows the FINAL FILE's type (Rez's rule): a video goes to Video, sound
+        // only to Music — whatever the site, whatever the address. Decided here, once the
+        // choice is known and before anything is written, so the file lands in its folder.
+        // The name itself stays the one `adopt_name` made from the template; only the
+        // extension follows the format actually downloaded.
+        let kind = super::media_sort::MediaKind::of_choice(choice.kind);
+        let ext = super::media_sort::final_ext(&choice);
+        let stem = Path::new(&item.file_name)
+            .file_stem()
+            .map(|x| x.to_string_lossy().into_owned())
+            .unwrap_or_else(|| item.file_name.clone());
+        let final_name = format!("{stem}.{ext}");
+        let categories = core.0.state.lock().categories.clone();
+        let category = super::media_sort::media_category(&categories, kind, &final_name);
+        // A folder the user picked by hand is kept; the category's own folder follows the category.
+        let picked_dir = core.resolve_save_dir(&settings, &item.category) != item.save_dir;
+        let save_dir = if picked_dir {
+            item.save_dir.clone()
+        } else {
+            core.resolve_save_dir(&settings, &category)
+        };
+        let item = if category != item.category || final_name != item.file_name || save_dir != item.save_dir {
+            match core.update_item(
+                &item.id,
+                crate::manager::ItemPatch {
+                    category: Some(category.clone()),
+                    file_name: Some(final_name.clone()),
+                    save_dir: Some(save_dir.clone()),
+                    ..Default::default()
+                },
+            ) {
+                Ok(updated) => updated,
+                Err(e) => {
+                    tracing::warn!("could not re-file the video under {category}: {e:#}");
+                    item.clone()
+                }
+            }
+        } else {
+            item.clone()
+        };
+        let item = &item;
 
-        let plan = if settings.video.accelerate {
+        // On Android the engine downloads every stream itself and no ffmpeg is shipped, so
+        // there is no "hand it all to yt-dlp" fallback: the plan is the accelerated one, and a
+        // job that needs ffmpeg (a separate video + audio track to merge) is refused honestly.
+        let plan = if video.is_embedded() {
+            video.plan(&info, &choice, &opts, &ctx)
+        } else if settings.video.accelerate {
             video.plan(&info, &choice, &opts, &ctx)
         } else {
             Plan::YtDlp(video.plan_ytdlp_forced(&info, &choice, &opts, &ctx))
@@ -1094,7 +1154,7 @@ impl VideoJob {
                 // Not enough room to put the video together: yt-dlp would download it all again
                 // and fill the disk (#49).
                 Err(e) if e.downcast_ref::<NotEnoughSpace>().is_some() => Err(e),
-                Err(e) if self.stop.lock().is_none() => {
+                Err(e) if self.stop.lock().is_none() && !video.is_embedded() => {
                     tracing::warn!(
                         "accelerated video download failed ({e:#}); falling back to yt-dlp"
                     );
@@ -1110,6 +1170,10 @@ impl VideoJob {
                 }
                 Err(e) => Err(e),
             },
+            Plan::YtDlp(job) if video.is_embedded() => {
+                let _ = job;
+                Err(anyhow!(NO_EMBEDDED_RUNTIME))
+            }
             Plan::YtDlp(job) => self.run_ytdlp(core, job).await,
         }
     }

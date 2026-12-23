@@ -13,6 +13,7 @@
 //! The crate has no dependency on `rism-engine` / `rism-core`.
 
 pub mod choices;
+pub mod embedded;
 pub mod error;
 pub mod ffmpeg;
 pub mod index;
@@ -75,9 +76,28 @@ fn without_page_cookies(
 struct Inner {
     tools_dir: PathBuf,
     opts: RwLock<VideoOptions>,
+    /// Android only: the bundled Python interpreter and QuickJS inside the APK. Kept apart
+    /// from `opts` so `set_options` (every settings save) never clears what the device gave.
+    embedded: RwLock<Option<EmbeddedRuntime>>,
+    /// Set once the bundled runtime is configured (or decided absent); jobs wait on it.
+    embedded_ready: tokio::sync::Notify,
     versions: tools::VersionCache,
     /// Serializes installs/updates.
     install_lock: tokio::sync::Mutex<()>,
+}
+
+/// The yt-dlp runtime shipped inside an Android APK: a Python launcher that runs the yt-dlp
+/// zipimport script, and QuickJS for YouTube's JS challenges. Both live in `nativeLibraryDir`
+/// (the only place Android 10+ allows exec() from); the Python home sits in app files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EmbeddedRuntime {
+    pub runner: PathBuf,
+    pub ytdlp: PathBuf,
+    pub js_runtime: Option<(String, PathBuf)>,
+    /// `PYTHONHOME` — the extracted `usr` tree with the stdlib and support libraries.
+    pub python_home: PathBuf,
+    /// Writable temp/cache dir (`TMPDIR`) for yt-dlp and QuickJS.
+    pub tmp_dir: PathBuf,
 }
 
 /// Entry point used by the app core. Cheap to clone.
@@ -94,24 +114,74 @@ impl VideoService {
             inner: Arc::new(Inner {
                 tools_dir,
                 opts: RwLock::new(opts),
+                embedded: RwLock::new(None),
+                embedded_ready: tokio::sync::Notify::new(),
                 versions: tools::VersionCache::default(),
                 install_lock: tokio::sync::Mutex::new(()),
             }),
         }
     }
 
-    pub fn set_options(&self, opts: VideoOptions) {
+    pub fn set_options(&self, mut opts: VideoOptions) {
+        if let Ok(emb) = self.inner.embedded.read()
+            && let Some(rt) = emb.as_ref()
+        {
+            opts.ytdlp_path = Some(rt.ytdlp.clone());
+            opts.js_runtime = rt.js_runtime.clone();
+            opts.embedded_runner = Some(rt.runner.clone());
+        }
         if let Ok(mut o) = self.inner.opts.write() {
             *o = opts;
         }
     }
 
+    /// Configures the bundled Android runtime (Python + yt-dlp + QuickJS inside the APK).
+    pub fn set_embedded_runtime(&self, rt: EmbeddedRuntime) {
+        process::set_embedded_runtime(Some(rt.clone()));
+        if let Ok(mut emb) = self.inner.embedded.write() {
+            *emb = Some(rt.clone());
+        }
+        let o = self.options();
+        self.set_options(o);
+        self.inner.embedded_ready.notify_waiters();
+    }
+
+    /// Says there is no bundled runtime to wait for (a build without the payload): wakes the
+    /// jobs that were waiting for one.
+    pub fn set_embedded_absent(&self) {
+        self.inner.embedded_ready.notify_waiters();
+    }
+
+    /// Whether this build runs yt-dlp through the bundled interpreter (Android).
+    pub fn is_embedded(&self) -> bool {
+        self.inner.embedded.read().map(|e| e.is_some()).unwrap_or(false)
+    }
+
+    /// Lets a job wait (briefly) for the bundled runtime to be configured: on the very first
+    /// launch the archive is still being unpacked while the UI is already up. Returns false
+    /// if it is not ready within `timeout` (the job then fails with "tool missing", honestly).
+    pub async fn wait_embedded_ready(&self, timeout: std::time::Duration) -> bool {
+        if self.is_embedded() {
+            return true;
+        }
+        let _ = tokio::time::timeout(timeout, self.inner.embedded_ready.notified()).await;
+        self.is_embedded()
+    }
+
+    pub fn embedded_runtime(&self) -> Option<EmbeddedRuntime> {
+        self.inner.embedded.read().ok().and_then(|e| e.clone())
+    }
+
     pub fn options(&self) -> VideoOptions {
-        self.inner
-            .opts
-            .read()
-            .map(|o| o.clone())
-            .unwrap_or_default()
+        let mut o = self.inner.opts.read().map(|o| o.clone()).unwrap_or_default();
+        if let Ok(emb) = self.inner.embedded.read()
+            && let Some(rt) = emb.as_ref()
+        {
+            o.ytdlp_path = Some(rt.ytdlp.clone());
+            o.js_runtime = rt.js_runtime.clone();
+            o.embedded_runner = Some(rt.runner.clone());
+        }
+        o
     }
 
     pub fn tools_dir(&self) -> &Path {
@@ -127,11 +197,12 @@ impl VideoService {
         let old = ytdlp.as_deref().is_some_and(|y| {
             !tools::version_knows_js_runtimes(self.inner.versions.known(y).as_deref())
         });
+        let embedded = self.embedded_runtime().is_some();
         ToolPaths {
             ytdlp,
-            ffmpeg: r(Tool::Ffmpeg),
-            ffprobe: r(Tool::Ffprobe),
-            deno: r(Tool::Deno).filter(|_| !old),
+            ffmpeg: if embedded { None } else { r(Tool::Ffmpeg) },
+            ffprobe: if embedded { None } else { r(Tool::Ffprobe) },
+            deno: if embedded { None } else { r(Tool::Deno).filter(|_| !old) },
         }
     }
 
@@ -666,6 +737,17 @@ impl VideoService {
         progress: Option<UnboundedSender<YtProgress>>,
         cancel: CancellationToken,
     ) -> Result<PathBuf> {
+        // Android ships no ffmpeg: a single finished track (muxed video or unconverted audio)
+        // is simply moved into place; anything that needs remuxing is refused honestly.
+        if self.is_embedded() {
+            if !embedded::can_finish_without_ffmpeg(job) {
+                return Err(VideoError::Other(
+                    "This quality has separate video and audio tracks. Pick a combined quality or Audio only."
+                        .into(),
+                ));
+            }
+            return embedded::finish_without_ffmpeg(job);
+        }
         let ffmpeg = self.require(Tool::Ffmpeg)?;
         let client = tools::http_client(&self.options(), true)?;
         ffmpeg::postprocess(&ffmpeg, &client, job, progress.as_ref(), &cancel).await

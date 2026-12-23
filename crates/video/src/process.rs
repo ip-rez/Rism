@@ -15,9 +15,50 @@ use crate::tools::Tool;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// Process-wide Android runtime (one per app process). Set once by the mobile shell before
+/// any video job starts; read by [`command`] so every yt-dlp call runs through the bundled
+/// Python interpreter with `PYTHONHOME`, `LD_LIBRARY_PATH` and `SSL_CERT_FILE` set.
+static EMBEDDED: std::sync::RwLock<Option<crate::EmbeddedRuntime>> = std::sync::RwLock::new(None);
+
+pub(crate) fn set_embedded_runtime(rt: Option<crate::EmbeddedRuntime>) {
+    if let Ok(mut g) = EMBEDDED.write() {
+        *g = rt;
+    }
+}
+
+/// The embedded runtime, if the shell configured one.
+pub(crate) fn embedded_runtime() -> Option<crate::EmbeddedRuntime> {
+    EMBEDDED.read().ok().and_then(|g| g.clone())
+}
+
 /// A command preconfigured for a background tool: no console window, UTF-8
 /// Python I/O, null stdin, piped stdout/stderr, killed when dropped.
+///
+/// On Android, yt-dlp is a Python zipimport script shipped in `nativeLibraryDir`: it cannot
+/// be exec'd directly, so the command runs the bundled Python launcher with `program` as its
+/// first argument and the extracted stdlib/support libraries in its environment.
 pub(crate) fn command(program: &Path) -> Command {
+    #[cfg(target_os = "android")]
+    if let Some(rt) = embedded_runtime()
+        && program == rt.ytdlp
+    {
+        let mut cmd = Command::new(&rt.runner);
+        cmd.arg(program)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .env("PYTHONHOME", &rt.python_home)
+            .env("PYTHONUTF8", "1")
+            .env("PYTHONIOENCODING", "utf-8")
+            .env("LD_LIBRARY_PATH", rt.python_home.join("lib"))
+            .env("SSL_CERT_FILE", rt.python_home.join("etc/tls/cert.pem"))
+            .env("HOME", rt.python_home.parent().unwrap_or(&rt.python_home))
+            .env("TMPDIR", &rt.tmp_dir)
+            .env("PATH", rt.runner.parent().unwrap_or(&rt.runner))
+            .env("TERM", "dumb");
+        return cmd;
+    }
     let mut cmd = Command::new(program);
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
