@@ -17,8 +17,11 @@
 //! * cancelling the read ends the wait at once and leaves nothing behind;
 //! * a page the resolver does not serve is never sent to it (and is still read locally).
 //!
-//! The local yt-dlp stand-in below writes a marker file if it is EVER run; the tests assert
-//! the marker does not exist, independently of the core's own probe counter.
+//! What proves "zero local probes" is the core's own per-Core counter (`local_probe_count`)
+//! next to the resolver's request count. The local yt-dlp stand-in also leaves a marker file
+//! when it runs; that marker is a second witness where it applies, but the embedded runtime
+//! is process-wide, so under parallel test threads another test's stand-in may be the one
+//! configured — the counter is the evidence, the marker a bonus.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -436,11 +439,14 @@ async fn a_page_the_resolver_does_not_serve_is_never_sent_to_it() {
     let core = core_with(&dir, &marker).await;
     core.set_resolver_transport(transport);
 
-    // Another site: the device's own reader (the stand-in), never the resolver.
+    // Another site: the device's own reader (the stand-in), never the resolver. The embedded
+    // runtime is process-wide, so under the default parallel test threads another test's
+    // stand-in may be the one that runs — which local reader it was is not this test's
+    // question. That the LOCAL path ran is: the core counts it.
     let _ = core.probe_video_for_window("https://example.test/watch/1").await;
     assert_eq!(calls.load(Ordering::SeqCst), 0, "nothing but the allowed sites is sent");
     assert!(
-        marker.exists(),
+        core.local_probe_count() > 0,
         "other sites are still read locally, as before"
     );
 }
