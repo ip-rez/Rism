@@ -1506,5 +1506,7 @@
   "Resume continues from where it stopped.": "«অব্যাহত» থেমে যাওয়া জায়গা থেকেই চালাবে।",
   "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "ফাইল অসম্পূর্ণ, তাই ইনস্টল হয়নি। আবার চেষ্টা করুন, থেমে যাওয়া জায়গা থেকেই চলবে।",
   "What arrived was kept — try again and it continues from where it stopped.": "যা এসেছে তা রাখা হয়েছে — আবার চেষ্টা করুন, থেমে যাওয়া জায়গা থেকেই চলবে।",
-  "Verify": "যাচাই"
+  "Verify": "যাচাই",
+  "The updater, rebuilt": "আপডেটার, নতুন করে তৈরি",
+  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "Rism আপডেট এখন একটি স্পষ্ট পথ: ইনস্টলার খোলে, প্রতিটি ব্যর্থতা বলে কী হয়েছে ও কী করতে হবে, বিচ্ছিন্ন ডাউনলোড থেমে যাওয়া জায়গা থেকে চলে, আর এটি বিরত দেওয়া যায়। YouTube ও Instagram প্রথম ট্যাপ থেকেই Rism-এর নিজের রিডার পড়ে — কোনো লগ-ইন নেই, কোনো অ্যাকাউন্ট নেই।"
 }

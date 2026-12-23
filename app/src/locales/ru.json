@@ -1556,5 +1556,7 @@
   "Resume continues from where it stopped.": "«Продолжить» возобновит загрузку с места остановки.",
   "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "Файл неполный и не был установлен. Попробуйте снова, и загрузка продолжится с места остановки.",
   "What arrived was kept — try again and it continues from where it stopped.": "То, что успело прийти, сохранено — попробуйте снова, и загрузка продолжится с места остановки.",
-  "Verify": "Проверка"
+  "Verify": "Проверка",
+  "The updater, rebuilt": "Модуль обновления переработан",
+  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "Обновление Rism теперь понятный путь: установщик открывается, каждая ошибка говорит, что случилось и что делать, прерванная загрузка продолжается с места остановки, её можно приостановить. YouTube и Instagram читает собственный модуль Rism с первого касания, без входа и без аккаунта."
 }

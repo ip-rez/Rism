@@ -1481,5 +1481,7 @@
   "Resume continues from where it stopped.": "«Lanjutkan» melanjutkan dari posisi berhenti.",
   "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "Berkas tidak lengkap sehingga tidak dipasang. Coba lagi dan akan dilanjutkan dari posisi berhenti.",
   "What arrived was kept — try again and it continues from where it stopped.": "Yang sudah terunduh tetap disimpan — coba lagi dan akan dilanjutkan dari posisi berhenti.",
-  "Verify": "Verifikasi"
+  "Verify": "Verifikasi",
+  "The updater, rebuilt": "Pembaru, dibangun ulang",
+  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "Memperbarui Rism kini perjalanan yang jelas: pemasang terbuka, setiap kegagalan mengatakan apa yang terjadi dan apa yang harus dilakukan, unduhan yang terputus melanjutkan dari posisi berhenti, dan bisa dijeda. YouTube dan Instagram dibaca pembaca Rism sendiri sejak ketukan pertama, tanpa masuk akun, tanpa akun."
 }

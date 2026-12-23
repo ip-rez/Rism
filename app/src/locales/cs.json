@@ -1556,5 +1556,7 @@
   "Resume continues from where it stopped.": "„Pokračovat“ naváže tam, kde skončilo.",
   "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "Soubor je neúplný, proto nebyl nainstalován. Zkuste to znovu a pokračuje se tam, kde skončilo.",
   "What arrived was kept — try again and it continues from where it stopped.": "To, co dorazilo, bylo zachováno — zkuste to znovu a pokračuje se tam, kde skončilo.",
-  "Verify": "Ověření"
+  "Verify": "Ověření",
+  "The updater, rebuilt": "Aktualizátor přepracován",
+  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "Aktualizace Rism je teď jasná cesta: instalátor se otevře, každé selhání řekne, co se stalo a co dělat, přerušené stahování pokračuje tam, kde skončilo, a lze ho pozastavit. YouTube a Instagram čte Rismův vlastní čtecí modul od prvního klepnutí — bez přihlášení, bez účtu."
 }

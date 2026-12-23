@@ -187,7 +187,7 @@ pub fn resolver_base() -> Result<String> {
 /// it — everything the resolver needs stays on the server.
 ///
 /// The TLS roots are the engine's ([`rism_engine::https_builder`]): a bare
-/// `reqwest::Client::builder()` builds the platform verifier, which panics on Android's first
+/// A bare `reqwest::Client` builder builds the platform verifier, which panics on Android's first
 /// handshake (see `rism_engine::app_tls_config`). This client is built on a worker thread,
 /// before the first request, and must never be able to take the process down.
 pub fn resolver_client() -> std::result::Result<reqwest::Client, ResolveError> {

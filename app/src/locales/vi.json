@@ -1481,5 +1481,7 @@
   "Resume continues from where it stopped.": "«Tiếp tục» sẽ tiếp tục từ chỗ dừng.",
   "The file is incomplete, so it was not installed. Try again and it picks up where it stopped.": "Tệp chưa đầy đủ nên chưa được cài. Thử lại, nó sẽ tiếp tục từ chỗ dừng.",
   "What arrived was kept — try again and it continues from where it stopped.": "Phần đã tải được giữ lại — hãy thử lại, nó sẽ tiếp tục từ chỗ dừng.",
-  "Verify": "Xác minh"
+  "Verify": "Xác minh",
+  "The updater, rebuilt": "Trình cập nhật, dựng lại",
+  "Updating Rism is a clear journey now: the installer opens, every failure says what went wrong and what to do, a cut download continues from where it stopped, and it can be paused. YouTube and Instagram are read by Rism's own resolver from the first tap — no sign-in, no account.": "Cập nhật Rism giờ là một hành trình rõ ràng: trình cài đặt mở ra, mỗi lỗi đều nói điều gì đã xảy ra và cần làm gì, tải xuống bị ngắt tiếp tục từ chỗ dừng và có thể tạm dừng. YouTube và Instagram được chính trình đọc của Rism đọc từ lần chạm đầu tiên, không cần đăng nhập, không cần tài khoản."
 }
