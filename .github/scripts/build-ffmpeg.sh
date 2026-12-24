@@ -8,11 +8,11 @@
 #   Opus (libopus), M4A/AAC (the built-in aac encoder).
 #
 # The configure set below is the CONTRACT and is shared, verbatim, between the Android
-# builds and the host smoke build at the end of this script: ffmpeg's own CLI always
+# builds and the host argv-proof build at the end of this script: ffmpeg's own CLI always
 # passes `-progress pipe:1` (the pipe protocol), reads the app's `.rismmeta.txt` through
 # the ffmetadata demuxer, and builds an abuffer→…→abuffersink graph that auto-inserts
 # aformat/aresample — all five must be enabled or EVERY conversion dies at option
-# parsing, on a binary that looks perfectly fine in `file(1)`. The smoke build proves
+# parsing, on a binary that looks perfectly fine in `file(1)`. The argv proof proves
 # that set by running all four conversions with the app's exact argv on the builder
 # (the Android binaries themselves cannot exec on a glibc host); the ELF checks below
 # prove the cross-linking.
@@ -68,7 +68,7 @@ mkrepro() { find "$1" -exec touch -h -d "@1262304000" {} + 2>/dev/null || true; 
 
 # The configure set both builds share (see the header): the app's argv needs the pipe
 # protocol (`-progress pipe:1`), the ffmetadata demuxer (title/artist tags), the WAV
-# demuxer + pcm decoder (the smoke's input and a useful plain-file fallback), the
+# demuxer + pcm decoder (the argv proof's input and a useful plain-file fallback), the
 # aac/mp3/flac/ogg/matroska demuxers and their parsers, the four chips' encoders, and
 # the filtergraph the CLI always builds (abuffer/abuffersink/aformat/aresample).
 ffmpeg_enable_set() {
@@ -171,21 +171,21 @@ PY
   du -h "$DEST/$ABI/librism_ffmpeg.so" | awk -v a="$ABI" '{printf "  %-12s %s\n", a, $1}'
 done
 
-# ---- Host smoke: prove the configure set with the APP'S OWN ARGV --------------------
+# ---- Host argv proof: prove the configure set with the APP'S OWN ARGV --------------------
 # The Android binaries cannot exec on this builder (bionic libc), so the risky half —
 # the configure set — is proved by a host build with the IDENTICAL enable set, then all
 # four chips are converted with exactly the flags the app passes (including
 # `-progress pipe:1` and an ffmetadata input). A set that breaks one chip fails HERE,
 # before the APK is packed.
-echo "== host smoke: the app's argv against all four chips =="
-SMOKE="$WORK/host-smoke"; rm -rf "$SMOKE"; mkdir -p "$SMOKE/src"
-tb="$SMOKE/ffmpeg.tarball"; fetch_src ffmpeg "$tb"
-extract_src ffmpeg "$tb" "$SMOKE/src/ffmpeg"
+echo "== host argv proof: the app's argv against all four chips =="
+PROOF="$WORK/host-argv-proof"; rm -rf "$PROOF"; mkdir -p "$PROOF/src"
+tb="$PROOF/ffmpeg.tarball"; fetch_src ffmpeg "$tb"
+extract_src ffmpeg "$tb" "$PROOF/src/ffmpeg"
 (
-  cd "$SMOKE/src/ffmpeg"
+  cd "$PROOF/src/ffmpeg"
   ./configure \
     --target-os=linux --arch=x86_64 \
-    --prefix="$SMOKE/install" \
+    --prefix="$PROOF/install" \
     --enable-static --disable-shared --enable-small --disable-debug --disable-doc \
     --disable-programs --disable-everything --disable-autodetect \
     $(ffmpeg_enable_set) \
@@ -197,8 +197,8 @@ extract_src ffmpeg "$tb" "$SMOKE/src/ffmpeg"
   make -j"$(nproc)" >/dev/null
   make install >/dev/null
 )
-FF="$SMOKE/install/bin/ffmpeg"
-T="$SMOKE/run"; mkdir -p "$T"; cd "$T"
+FF="$PROOF/install/bin/ffmpeg"
+T="$PROOF/run"; mkdir -p "$T"; cd "$T"
 # A real 2 s WAV from python's stdlib — no runner-tooling dependency.
 python3 - <<'PY'
 import math, struct, wave
@@ -209,7 +209,7 @@ with wave.open("in.wav", "w") as w:
         frames += struct.pack("<h", int(12000 * math.sin(2 * math.pi * 440 * i / 44100)))
     w.writeframes(bytes(frames))
 PY
-printf ';FFMETADATA1\ntitle=Smoke\nartist=Rism CI\n' > m.txt
+printf ';FFMETADATA1\ntitle=Argv Proof\nartist=Rism CI\n' > m.txt
 # The app's argv shape: -progress pipe:1, the ffmetadata input, mapped metadata.
 A="-hide_banner -nostdin -y -loglevel error -nostats -progress pipe:1 -i in.wav -f ffmetadata -i m.txt -map 0:a:0 -map_metadata 1"
 "$FF" $A -c:a libmp3lame -b:a 320k -id3v2_version 3 -f mp3 out.mp3 >progress.log 2>&1 \
@@ -226,7 +226,7 @@ head -c 3 out.mp3 | grep -q "ID3" || { echo "FAIL: MP3 output has no ID3"; exit 
 head -c 12 out.m4a | od -An -c | grep -q "f   t   y   p" || { echo "FAIL: M4A output is not an MP4"; exit 1; }
 # The -progress pipe:1 blocks really arrive on stdout (run_ffmpeg parses them for the UI).
 grep -q "progress=" progress.log || { echo "FAIL: no -progress blocks on stdout"; exit 1; }
-echo "  smoke ok: mp3 flac opus m4a, all with the app's argv, progress blocks seen"
+echo "  argv proof ok: mp3 flac opus m4a, all with the app's argv, progress blocks seen"
 
 echo "== audio converter sizes =="
 for d in "$DEST"/*; do
