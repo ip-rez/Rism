@@ -109,7 +109,6 @@ pub struct EmbeddedRuntime {
     /// The minimal audio-only ffmpeg (0.7), also a plain file with an `.so` name in
     /// `nativeLibraryDir`: the phone-side converter behind Audio · Convert. `None` on a
     /// build without it (and on desktop, where the system ffmpeg is used instead).
-    #[serde(default)]
     pub ffmpeg: Option<PathBuf>,
     /// Where an update downloaded from inside the app is written (a writable dir). `None`
     /// means only the bundled copy exists.
