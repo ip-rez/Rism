@@ -333,35 +333,37 @@ pub enum FormatSource {
 /// * Either: a format with only one of the two links downloads from the one it has.
 pub fn format_source(site: &str, f: &ResolverFormat, base: &str) -> Option<FormatSource> {
     let http = |u: &str| u.starts_with("https://") || u.starts_with("http://");
-    // The server's stream: the address the server says is the stream (`download_url` when it
-    // is one — the deployed server sends the same absolute `stream_url` in both), else
-    // `stream_url`, else one built from the token.
     // The stream's address: the server's own `stream_url`, else one on our resolver named as
     // the download, else one built from the token.
-    let stream = f
+    let stream: Option<String> = f
         .stream_url
         .as_deref()
         .or(f.download_url.as_deref().filter(|u| is_stream_address(u, base)))
         .filter(|u| http(u))
-        .or_else(|| f.stream_token.as_deref().map(|t| stream_url(base, t)))
-        .map(str::to_string);
+        .map(str::to_string)
+        .or_else(|| f.stream_token.as_deref().map(|t| stream_url(base, t)));
     // The site's own link: only when the server does not say a phone cannot use it.
-    let direct = f
+    let direct: Option<String> = f
         .direct_url
         .as_deref()
         .filter(|_| f.direct_usable != Some(false))
         .filter(|u| http(u))
         .map(str::to_string);
-    // What the server tells a phone to download, when it says.
-    let download = f.download_url.as_deref().filter(|u| http(u)).map(str::to_string);
-    let is_stream = |u: &str| stream.as_deref() == Some(u);
+    // What the server tells a phone to download, when it says, and whether that is the stream.
+    let download: Option<(bool, String)> = f
+        .download_url
+        .as_deref()
+        .filter(|u| http(u))
+        .map(|u| (is_stream_address(u, base) || stream.as_deref() == Some(u), u.to_string()));
     match site {
         // YouTube: the stream, first and only — whatever `download_url` says when it is not
         // the stream (a CDN link there is bound to the server's address: a phone gets 403).
         "youtube" => stream.map(FormatSource::Stream),
         _ => match download {
-            Some(u) if is_stream(&u) => Some(FormatSource::Stream(u)),
-            Some(url) => Some(FormatSource::Direct { url, fallback: stream }),
+            // The server chose the stream: that is what is downloaded.
+            Some((true, url)) => Some(FormatSource::Stream(url)),
+            // The server chose the site's link: it goes first, the stream is the fallback.
+            Some((false, url)) => Some(FormatSource::Direct { url, fallback: stream }),
             None => match (direct, stream) {
                 (Some(url), fallback) => Some(FormatSource::Direct { url, fallback }),
                 (None, Some(url)) => Some(FormatSource::Stream(url)),

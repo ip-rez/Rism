@@ -1,9 +1,9 @@
 mod common;
 
 use common::{fixture, video};
-use rism_video::choices::{AudioCodec, VideoCodec, compute_choices, human_size};
+use rism_video::choices::{AudioCodec, VideoCodec, compute_choices, compute_choices_pairing as pairing, human_size};
 use rism_video::model::parse_probe_json;
-use rism_video::{AudioFormat, ChoiceKind, Container, FormatKind, Probe};
+use rism_video::{AudioFormat, ChoiceKind, Container, FormatKind, Probe, VideoInfo};
 
 #[test]
 fn parses_real_youtube_fixture() {
@@ -392,7 +392,6 @@ fn rf(
     }
 }
 
-use rism_video::choices::compute_choices_pairing as pairing;
 
 fn info_of(formats: Vec<rism_video::Format>) -> VideoInfo {
     VideoInfo {
