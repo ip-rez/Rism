@@ -565,7 +565,6 @@ fn real_answer() -> rism_video::resolver::ResolveAnswer {
 
 #[test]
 fn a_real_answer_of_the_deployed_resolver_parses_and_pairs_up() {
-    use rism_video::resolver::answer_to_video_info;
     let a = real_answer();
     assert_eq!(a.site, "youtube");
     assert_eq!(a.id, "9bZkp7q19f0");
@@ -581,10 +580,10 @@ fn a_real_answer_of_the_deployed_resolver_parses_and_pairs_up() {
     assert_eq!(f137.recommended_audio_format_id.as_deref(), Some("140"));
     assert_eq!(f137.combined_size_approx, Some(111_834_093));
     assert_eq!(a.recommended_audio.as_ref().map(|r| r.id.as_str()), Some("140"));
-    // The answer as the pipeline reads it: a stream address per format (the tokens were
-    // blanked in the fixture, so each is built from nothing here and the formats are only
-    // listed for the pairing), and the pairs the sheet offers.
-    let info = answer_to_video_info(&a, "https://www.youtube.com/watch?v=9bZkp7q19f0", "https://rism.52hrez.kdns.fr");
+    // The answer as the sheet reads it. (Every token and link is blanked in the fixture, so a
+    // download would wait for a whole answer; the pairing and the sound rows are what is read
+    // here, and they do not depend on the addresses.)
+    let info = rism_video::resolver::answer_to_menu(&a, "https://www.youtube.com/watch?v=9bZkp7q19f0", "https://rism.52hrez.kdns.fr");
     assert_eq!(info.id, "9bZkp7q19f0");
     assert_eq!(info.uploader.as_deref(), Some("officialpsy"));
     assert_eq!(info.formats.iter().filter(|f| f.has_video()).count(), 1, "the fixture keeps one picture (1080p)");
