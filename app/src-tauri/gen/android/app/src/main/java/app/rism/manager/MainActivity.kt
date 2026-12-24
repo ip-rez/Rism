@@ -1374,6 +1374,14 @@ class MainActivity : TauriActivity() {
     try {
       webView.setBackgroundColor(Color.TRANSPARENT)
       webView.overScrollMode = View.OVER_SCROLL_NEVER
+      // 0.8 (bug 1, Rez's 0.7 test): the app must never be pinch-zoomed — the whole UI was
+      // enlarged and cut, and the Add URL button fell off the screen. Rism is an app-sized
+      // viewport, not a page to zoom. `setSupportZoom(false)` turns off the gesture AND the
+      // on-screen controls (WebSettings: "on-screen zoom controls and gestures"). The TEXT
+      // zoom is left alone: the system's font scale (an accessibility setting) still applies.
+      // …and whatever zoom an earlier session left behind starts over at the page's own size
+      // (the page's size, not the text's: the text zoom above is untouched).
+      WebViewContract.applyTo(webView)
       webViewRef = WeakReference(webView)
       applyWebViewAlgorithmicDarkening()
       ViewCompat.requestApplyInsets(webView)

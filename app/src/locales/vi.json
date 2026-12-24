@@ -1506,5 +1506,22 @@
   "Sound in two rows, converted on the phone": "Âm thanh hai hàng, chuyển đổi trên điện thoại",
   "Sound only is two choices now: the track exactly as the page has it (Audio · Original), or Audio · Convert with MP3, FLAC, Opus and M4A in the same sheet — each with its size before you download, your format remembered, and the conversion really run on your phone. A sound track with the default settings saves cleanly again.": "Chỉ âm thanh giờ có hai lựa chọn: bản ghi đúng như trang web có (Âm thanh gốc), hoặc Chuyển đổi âm thanh với MP3, FLAC, Opus và M4A trong cùng bảng — mỗi loại có kích thước trước khi tải, định dạng của bạn được ghi nhớ, và việc chuyển đổi thực sự chạy trên điện thoại của bạn. Bản ghi âm với cài đặt mặc định lại lưu sạch sẽ.",
   "Convert to {fmt} is not possible for this track": "Không thể chuyển bản ghi này sang {fmt}",
-  "Convert chip {fmt}, about {size}": "Nút chuyển đổi {fmt}, khoảng {size}"
+  "Convert chip {fmt}, about {size}": "Nút chuyển đổi {fmt}, khoảng {size}",
+  "Nothing to delete.": "Không có gì để xóa.",
+  "This download is finished. Remove it from the list?": "Tải xuống này đã hoàn tất. Xóa khỏi danh sách?",
+  "This download is paused, not finished. Remove it from the list?": "Tải xuống này đang tạm dừng và chưa hoàn tất. Xóa khỏi danh sách?",
+  "This download failed. Remove it from the list?": "Tải xuống này đã thất bại. Xóa khỏi danh sách?",
+  "This download is in progress. It will be stopped and removed from the list.": "Tải xuống này đang chạy. Nó sẽ bị dừng và xóa khỏi danh sách.",
+  "This download is not finished yet. Remove it from the list?": "Tải xuống này chưa hoàn tất. Xóa khỏi danh sách?",
+  "{count} of them are in progress and will be stopped.": {
+    "one": "{count} trong số đó đang chạy và sẽ bị dừng.",
+    "other": "{count} trong số đó đang chạy và sẽ bị dừng."
+  },
+  "None of them are finished yet.": "Chưa có mục nào hoàn tất.",
+  "Unfinished downloads have no complete file to delete. Their partial data is cleared.": "Các tải xuống chưa hoàn tất không có tệp hoàn chỉnh để xóa; chỉ dữ liệu một phần của chúng bị xóa.",
+  "Leave this off to keep the files. Turn it on to delete them from your phone too.": "Giữ tắt để giữ các tệp. Bật để xóa chúng khỏi điện thoại.",
+  "Large file": "Tệp lớn",
+  "Offer links from the clipboard": "Đề xuất liên kết từ bảng nhớ tạm",
+  "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "Bật: khi mở «Thêm liên kết», liên kết trong bảng nhớ tạm được đề xuất. Không có gì được đọc cho đến khi bạn chạm vào.",
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Tắt: Rism không bao giờ nhìn vào bảng nhớ tạm của bạn trừ khi bạn chạm vào «Bảng nhớ tạm»."
 }

@@ -1506,5 +1506,22 @@
   "Sound in two rows, converted on the phone": "2 行のオーディオ、スマホで変換",
   "Sound only is two choices now: the track exactly as the page has it (Audio · Original), or Audio · Convert with MP3, FLAC, Opus and M4A in the same sheet — each with its size before you download, your format remembered, and the conversion really run on your phone. A sound track with the default settings saves cleanly again.": "音声のみは 2 つの選択になりました。ページが持つままのトラック（オリジナル音声）、または同じシートに MP3・FLAC・Opus・M4A を備えたオーディオ変換 — ダウンロード前に各サイズを表示、選んだ形式は記憶され、変換は実際にスマホ上で実行されます。既定の設定でも音声トラックは再びきれいに保存されます。",
   "Convert to {fmt} is not possible for this track": "このトラックを {fmt} に変換することはできません",
-  "Convert chip {fmt}, about {size}": "変換チップ {fmt}、約 {size}"
+  "Convert chip {fmt}, about {size}": "変換チップ {fmt}、約 {size}",
+  "Nothing to delete.": "削除するものはありません。",
+  "This download is finished. Remove it from the list?": "このダウンロードは完了しています。リストから削除しますか？",
+  "This download is paused, not finished. Remove it from the list?": "このダウンロードは一時停止中で、完了していません。リストから削除しますか？",
+  "This download failed. Remove it from the list?": "このダウンロードは失敗しました。リストから削除しますか？",
+  "This download is in progress. It will be stopped and removed from the list.": "このダウンロードは進行中です。停止してリストから削除されます。",
+  "This download is not finished yet. Remove it from the list?": "このダウンロードはまだ完了していません。リストから削除しますか？",
+  "{count} of them are in progress and will be stopped.": {
+    "one": "うち{count}件は進行中で、停止されます。",
+    "other": "うち{count}件は進行中で、停止されます。"
+  },
+  "None of them are finished yet.": "まだ完了したものはありません。",
+  "Unfinished downloads have no complete file to delete. Their partial data is cleared.": "未完了のダウンロードには削除する完全なファイルがありません。部分データのみ消去されます。",
+  "Leave this off to keep the files. Turn it on to delete them from your phone too.": "ファイルを残すにはオフのままにしてください。電話からも削除するにはオンにします。",
+  "Large file": "大きいファイル",
+  "Offer links from the clipboard": "クリップボードのリンクを提案する",
+  "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "オン: 「リンクを追加」を開くと、クリップボードのリンクが提案されます。タップするまで何も読み取られません。",
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "オフ: 「クリップボード」をタップしない限り、Rism はクリップボードを見ません。"
 }

@@ -1555,5 +1555,22 @@
   "Sound in two rows, converted on the phone": "Som em duas linhas, convertido no telefone",
   "Sound only is two choices now: the track exactly as the page has it (Audio · Original), or Audio · Convert with MP3, FLAC, Opus and M4A in the same sheet — each with its size before you download, your format remembered, and the conversion really run on your phone. A sound track with the default settings saves cleanly again.": "Apenas som tem agora duas escolhas: a faixa exatamente como o site a tem (Áudio · original), ou Converter áudio com MP3, FLAC, Opus e M4A na mesma folha — cada um com o seu tamanho antes de descarregar, o seu formato memorizado, e a conversão executada mesmo no seu telefone. Uma faixa de áudio com as definições predefinidas volta a guardar-se limamente.",
   "Convert to {fmt} is not possible for this track": "Não é possível converter esta faixa para {fmt}",
-  "Convert chip {fmt}, about {size}": "Ficha de conversão {fmt}, cerca de {size}"
+  "Convert chip {fmt}, about {size}": "Ficha de conversão {fmt}, cerca de {size}",
+  "Nothing to delete.": "Nada para excluir.",
+  "This download is finished. Remove it from the list?": "Este download foi concluído. Remover da lista?",
+  "This download is paused, not finished. Remove it from the list?": "Este download está pausado e não foi concluído. Remover da lista?",
+  "This download failed. Remove it from the list?": "Este download falhou. Remover da lista?",
+  "This download is in progress. It will be stopped and removed from the list.": "Este download está em andamento. Ele será interrompido e removido da lista.",
+  "This download is not finished yet. Remove it from the list?": "Este download ainda não foi concluído. Remover da lista?",
+  "{count} of them are in progress and will be stopped.": {
+    "one": "{count} deles está em andamento e será interrompido.",
+    "other": "{count} deles estão em andamento e serão interrompidos."
+  },
+  "None of them are finished yet.": "Nenhum deles foi concluído ainda.",
+  "Unfinished downloads have no complete file to delete. Their partial data is cleared.": "Downloads inacabados não têm um arquivo completo para excluir; apenas seus dados parciais são apagados.",
+  "Leave this off to keep the files. Turn it on to delete them from your phone too.": "Deixe desligado para manter os arquivos. Ligue para excluí-los também do telefone.",
+  "Large file": "Arquivo grande",
+  "Offer links from the clipboard": "Oferecer links da área de transferência",
+  "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "Ligado: ao abrir «Adicionar endereço», o link da área de transferência é oferecido. Nada é lido até você tocá-lo.",
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Desligado: o Rism nunca olha sua área de transferência a menos que toque em «Área de transferência»."
 }

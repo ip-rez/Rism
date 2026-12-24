@@ -98,5 +98,9 @@
   "{count} downloads start again from the beginning, and the new files replace the ones on disk.": {
     "one": "{count} download starts again from the beginning, and the new file replaces the one on disk.",
     "other": "{count} downloads start again from the beginning, and the new files replace the ones on disk."
+  },
+  "{count} of them are in progress and will be stopped.": {
+    "one": "{count} of them is in progress and will be stopped.",
+    "other": "{count} of them are in progress and will be stopped."
   }
 }

@@ -13,6 +13,7 @@ import type { CaptureInfo, Category, DownloadItem, Queue, StartMode } from "../l
 import { humanizeError, toast } from "../lib/ui";
 import { readClipboardText } from "../lib/win";
 import { BottomSheet } from "./BottomSheet";
+import { suggestClipboardLink } from "./clipboardPolicy";
 import { haptic } from "./haptics";
 import { openDownloadedFile } from "./openFile";
 import { useMobileUi } from "./mobileStore";
@@ -49,6 +50,7 @@ export function AddUrlSheet({
   const [conflict, setConflict] = useState<"rename" | "overwrite">("rename");
   const [error, setError] = useState<string | null>(null);
   const [pasting, setPasting] = useState(false);
+  const [clipSuggestion, setClipSuggestion] = useState<string | null>(null);
   // HLS/DASH: the manifest's qualities and the one picked (null: the default, best <= 1080p).
   const [variants, setVariants] = useState<StreamVariant[]>([]);
   const [variantsLoading, setVariantsLoading] = useState(false);
@@ -57,6 +59,7 @@ export function AddUrlSheet({
   const captureIdRef = useRef<string | null>(null);
   const userEditedNameRef = useRef(false);
   const probedUrlRef = useRef<string>("");
+  const openSeq = useRef(0);
 
   useEffect(() => {
     captureIdRef.current = capture?.id ?? null;
@@ -213,9 +216,21 @@ export function AddUrlSheet({
     setConflict("rename");
     setError(null);
     setMode(settings?.downloads.autoStart === false ? "later" : "now");
+    setClipSuggestion(null);
+    if (!seed) {
+      const forThisOpen = openSeq.current + 1;
+      openSeq.current = forThisOpen;
+      void suggestClipboardLink(readClipboardText).then((link) => {
+        if (link && openSeq.current === forThisOpen) setClipSuggestion(link);
+      });
+    }
     if (seed && seed !== probedUrlRef.current) {
       void probeUrl(seed);
     }
+    return () => {
+      // Closed, or opened for another link: a suggestion that lands late is dropped.
+      openSeq.current += 1;
+    };
   }, [open, initialUrl, settings?.downloads.autoStart, probeUrl]);
 
   // Live duplicate check by exact URL (works immediately before probe even finishes)
@@ -435,6 +450,22 @@ export function AddUrlSheet({
             <span>{t("Clipboard")}</span>
           </button>
         </div>
+        {clipSuggestion && !url.trim() ? (
+          <button
+            type="button"
+            className="m-chip m-clip-suggest"
+            onClick={() => {
+              haptic("light");
+              const next = clipSuggestion;
+              setClipSuggestion(null);
+              setUrl(next);
+              void probeUrl(next);
+            }}
+          >
+            <Icon name="clipboard" size={14} aria-hidden="true" />
+            <span className="m-truncate">{clipSuggestion}</span>
+          </button>
+        ) : null}
       </div>
 
       {showDuplicate && existingMatch ? (

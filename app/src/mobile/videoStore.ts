@@ -11,6 +11,7 @@
 import { t } from "../lib/i18n";
 import { create } from "zustand";
 import type { VideoChoice, VideoInfo } from "../lib/api";
+import type { DownloadItem, Progress } from "../lib/types";
 
 export type VideoStep = "idle" | "detecting" | "preparing" | "ready" | "starting" | "downloading" | "paused" | "merging" | "done" | "error";
 
@@ -55,6 +56,9 @@ export interface VideoState {
   choice: VideoChoice | null;
   /** 0.7: the Audio · Convert chip in effect, or null for Audio · Original. */
   convertFormat: ConvertFormat | null;
+  /** 0.8: whether Download can start now — only once the page's whole answer is here. Read
+   *  with the step, from this one state: a menu lists its qualities but has no bytes yet. */
+  canStart: boolean;
   /** The category the file will be filed in: `video` or `music`. */
   category: "video" | "music" | null;
   /** The ids of the downloads this flow started (one, or a playlist's). */
@@ -86,6 +90,8 @@ export type VideoAction =
   | { type: "pick"; choice: VideoChoice }
   /** Audio · Convert: the chip's format (0.7); null is Audio · Original. */
   | { type: "pickConvert"; fmt: ConvertFormat | null }
+  /** 0.8: the whole answer behind a quick menu did not land in time (the sheet's own clock). */
+  | { type: "preparing_expired" }
   | { type: "start" }
   | { type: "started"; itemId: string; itemIdList: string[] }
   | { type: "progress"; itemId: string; received: number; total: number; speed: number; eta: number; now?: number }
@@ -103,6 +109,7 @@ export const initialVideo = (): VideoState => ({
   info: null,
   choice: null,
   convertFormat: null,
+  canStart: false,
   category: null,
   itemIds: [],
   progress: null,
@@ -137,6 +144,8 @@ export const ANDROID_LIMITS = {
    *  the engine computes it (`Choice.needsEncode`). */
   needsReencode: (c: VideoChoice) => c.kind === "audio" && !!c.needsEncode,
   usable: (c: VideoChoice) => !ANDROID_LIMITS.needsReencode(c),
+  /** 0.8 (bug 13): a file big enough to be asked about before it is taken by default. */
+  large: (c: VideoChoice): boolean => (c.estSize ?? 0) > SAFE_DEFAULT_MAX_BYTES,
   /** Why a row is not offered as-is, in the picker's words — with the working alternative. */
   note: (c: VideoChoice): string | undefined =>
     ANDROID_LIMITS.needsReencode(c) ? t("Needs a conversion this build can't do — pick the original format or a video quality") : undefined,
@@ -289,14 +298,68 @@ export function chipEstimate(
   return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb >= 100 ? mb.toFixed(0) : mb.toFixed(1)} MB`;
 }
 
-/** The default choice: the best video (merged by the app when the tracks come separately).
- *  Sound only when there is no video at all (a music page). `None` when nothing is usable. */
+/** 0.8 (bug 13): the default quality never goes past 1080p…
+ *  (Rez's 0.7 test: 2160p60 at 4.14 GB was selected from the first moment). */
+export const SAFE_DEFAULT_HEIGHT = 1080;
+/** …nor past about a gigabyte: the tallest file under both caps is the one selected. */
+export const SAFE_DEFAULT_MAX_BYTES = 1_000_000_000;
+
+/** The default choice (0.8): the best video at or under [`SAFE_DEFAULT_HEIGHT`] and
+ *  [`SAFE_DEFAULT_MAX_BYTES`] (merged by the app when the tracks come separately); when every
+ *  video is over a cap, the smallest of them — never nothing. Sound only when there is no
+ *  video at all (a music page). `None` when nothing is usable. */
 export function pickDefaultChoice(info: VideoInfo, embedded: boolean): VideoChoice | null {
   const choices = info.choices ?? [];
   const usable = embedded ? choices.filter(ANDROID_LIMITS.usable) : choices;
-  const video = usable.filter((c) => c.kind === "video").sort((a, b) => (b.height ?? 0) - (a.height ?? 0))[0];
+  const videos = usable.filter((c) => c.kind === "video");
+  const safe = videos
+    .filter((c) => (c.height ?? 0) <= SAFE_DEFAULT_HEIGHT && !ANDROID_LIMITS.large(c))
+    .sort((a, b) => (b.height ?? 0) - (a.height ?? 0));
+  const video = safe[0] ?? videos.sort((a, b) => (a.estSize ?? 0) - (b.estSize ?? 0))[0];
   if (video) return video;
   return pickDefaultAudio(usable);
+}
+
+/** 0.8 (bug 3): THE one description of what the sheet will download, built from the state
+ *  every time. The selected row, the pressed chip, the button's name and the engine's plan
+ *  all read this, so they can never disagree. `mode` is `video` while a video quality is the
+ *  pick (sound has no say then, whatever chip is remembered), `original` for the Audio ·
+ *  Original row, `convert` for the Convert row. `buttonFormat` is what the button names
+ *  (`null`: "Download"); `planFormat` rides to the engine as `audioFormat` (`null`: no
+ *  override, the track is saved as it is); `extension` is the file the download saves. */
+export function audioSelection(
+  s: Pick<VideoState, "choice" | "convertFormat">,
+  info: VideoInfo | null,
+): { mode: "video" | "original" | "convert"; buttonFormat: ConvertFormat | null; planFormat: ConvertFormat | null; extension: string | null } {
+  const choice = s.choice;
+  // The chip is in effect only while a sound row is the pick: any row pick clears it, so a
+  // chip that is still armed here means the user tapped it (Convert is the selection).
+  const fmt = s.convertFormat;
+  const page: VideoInfo = info ?? ({ choices: choice ? [choice] : [] } as unknown as VideoInfo);
+  const original = audioTwoRows(page, true)?.originalChoice ?? null;
+  if (!fmt || !original) {
+    if (!choice || choice.kind !== "audio") return { mode: "video", buttonFormat: null, planFormat: null, extension: null };
+    const source = (choice.sourceExt ?? "").toLowerCase();
+    return { mode: "original", buttonFormat: null, planFormat: null, extension: source || choice.audioFormat || null };
+  }
+  // The chip that IS the original's file type saves that same file: no format to name.
+  const sameFile = chipIsOriginalFormat(original, fmt);
+  return {
+    mode: "convert",
+    // The button always names the chip the user pressed (0.8: "Convert + chip = Download
+    // <chip>"); for the original's own file type the engine is asked for nothing — the track
+    // is saved as it is, never re-encoded.
+    buttonFormat: fmt,
+    planFormat: sameFile ? null : fmt,
+    extension: sameFile ? (original.sourceExt ?? null) || fmt : fmt,
+  };
+}
+
+/** 0.8 (bug 3): the output options the engine plans from — the audio selection's format, or
+ *  nothing (Audio · Original and every video quality send no override at all). */
+export function planOptions(s: Pick<VideoState, "choice" | "convertFormat">, info: VideoInfo | null): { audioFormat?: ConvertFormat } {
+  const planFormat = audioSelection(s, info).planFormat;
+  return planFormat ? { audioFormat: planFormat } : {};
 }
 
 /** The same quality in a fresh list of choices (by id), so a pick made on the quick menu
@@ -371,6 +434,35 @@ export function explainVideoError(raw: string, offline: boolean): VideoError {
 /** How often the store takes a progress update (ms). The last one (100 %) always lands. */
 export const PROGRESS_EVERY_MS = 100;
 
+/** 0.8 (bug 4): what the sheet shows for the downloads it started — ONE reading of the
+ *  items and their live progress, so the percent, the bytes, the speed and the time left can
+ *  never disagree. 0.7 summed `item.size` only: a video item has its size on the live
+ *  progress (`Progress.size`), so the total was 0, the fraction never moved and the bar sat
+ *  indeterminate at "0 %" while the card below said "13.9 of 101 MB". A track whose size is
+ *  really unknown (neither says) is `fraction: null`, with the bytes it has. */
+export function aggregateRun(
+  itemIds: string[],
+  items: Record<string, Pick<DownloadItem, "id" | "downloaded" | "size"> | undefined>,
+  progress: Record<string, Pick<Progress, "id" | "downloaded" | "size" | "speed" | "etaSecs"> | undefined>,
+): { received: number; total: number; fraction: number | null; speed: number; eta: number } {
+  let received = 0;
+  let total: number | null = 0;
+  let speed = 0;
+  let eta = 0;
+  for (const id of itemIds) {
+    const item = items[id];
+    const live = progress?.[id];
+    if (!item) continue;
+    received += live?.downloaded ?? item.downloaded ?? 0;
+    const size = live?.size ?? item.size ?? null;
+    if (size == null || size <= 0) total = null;
+    else if (total != null) total += size;
+    speed += live?.speed ?? 0;
+    eta += live?.etaSecs ?? 0;
+  }
+  return { received, total: total ?? 0, fraction: total == null || total <= 0 ? null : Math.min(1, received / total), speed, eta };
+}
+
 /** The steps a download goes through once it started. */
 const RUNNING: ReadonlySet<VideoStep> = new Set(["starting", "downloading", "paused", "merging"]);
 
@@ -384,7 +476,7 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
       // once, marked as still being prepared; a whole answer opens it ready.
       const choice = pickDefaultChoice(a.info, s.embedded);
       const menu = isMenu(a.info);
-      return { ...s, step: menu ? "preparing" : "ready", info: a.info, choice, category: categoryOf(choice), error: null, errorKind: null };
+      return { ...s, step: menu ? "preparing" : "ready", canStart: !menu, info: a.info, choice, category: categoryOf(choice), error: null, errorKind: null };
     }
     case "resolved": {
       // Only for the page this sheet is on, and only while the menu is what it shows (or a
@@ -395,24 +487,36 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
       const picked = sameChoice(a.info.choices ?? [], s.choice);
       const choice = picked ?? pickDefaultChoice(a.info, s.embedded);
       const wasPreparing = s.step === "preparing";
-      return { ...s, step: wasPreparing ? "ready" : s.step, info: a.info, choice, category: categoryOf(choice) };
+      return { ...s, step: wasPreparing ? "ready" : s.step, canStart: true, info: a.info, choice, category: categoryOf(choice) };
+    }
+    case "preparing_expired": {
+      // 0.8 (bug 6): the whole answer never landed. The sheet says so, with a way forward,
+      // instead of "Getting the video ready…" for ever beside a Download that cannot start.
+      if (s.step !== "preparing") return s;
+      const err = explainVideoError("resolver:preparing", false);
+      return { ...s, step: "error", error: err, errorKind: err.kind };
     }
     case "failed":
       return { ...s, step: "error", error: explainVideoError(a.raw, a.offline), errorKind: explainVideoError(a.raw, a.offline).kind };
     case "pick":
-      // An audio pick of the ORIGINAL row clears the Convert chip (0.7): the two rows are
-      // mutually exclusive radios. A video pick leaves the chip alone (it applies to audio
-      // only and is remembered for the next sound-only sheet).
-      if (a.choice.kind === "audio" && s.convertFormat) {
-        return s.step === "ready" || s.step === "preparing" ? { ...s, choice: a.choice, convertFormat: null, category: categoryOf(a.choice) } : s;
-      }
-      return s.step === "ready" || s.step === "preparing" ? { ...s, choice: a.choice, category: categoryOf(a.choice) } : s;
+      // 0.8 (bug 3): picking a row is picking the row — no chip is in effect from then on,
+      // be it the Original row or a video quality. (A video pick used to leave the chip
+      // armed: 144p then showed "Download MP3".) Tapping a chip re-arms it; its format stays
+      // in Settings for the next sound-only sheet.
+      if (s.step !== "ready" && s.step !== "preparing") return s;
+      return { ...s, choice: a.choice, convertFormat: null, category: categoryOf(a.choice) };
     case "pickConvert":
       if (s.step !== "ready" && s.step !== "preparing") return s;
-      return { ...s, convertFormat: a.fmt, category: a.fmt ? "music" : s.category };
+      // 0.8: a chip is a sound-only choice; it selects the sound (the Original row's track).
+      return {
+        ...s,
+        convertFormat: a.fmt,
+        choice: a.fmt && s.info ? (audioTwoRows(s.info, s.embedded)?.originalChoice ?? s.choice) : s.choice,
+        category: a.fmt ? "music" : s.category,
+      };
     case "start":
       // From the menu too: the download waits for the whole answer by itself and goes on.
-      return (s.step === "ready" || s.step === "preparing") && s.choice ? { ...s, step: "starting", progress: null, received: 0, total: 0, speed: 0, eta: 0, detail: null } : s;
+      return s.step === "ready" && s.canStart && s.choice ? { ...s, step: "starting", progress: null, received: 0, total: 0, speed: 0, eta: 0, detail: null } : s;
     case "started":
       return { ...s, step: "downloading", itemIds: a.itemIdList, progress: 0 };
     case "progress": {
@@ -421,7 +525,14 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
       const now = a.now ?? Date.now();
       // Throttled: the WebView re-renders at most ~10×/s; the final tick is never dropped.
       if (!done && now - s.lastProgressAt < PROGRESS_EVERY_MS) return s;
-      const progress = a.total > 0 ? Math.min(1, Math.max(s.progress ?? 0, a.received / a.total)) : s.progress;
+      // 0.8 (bug 4): the fraction is the bytes' own, monotonic; a size that is unknown keeps
+      // the bar indeterminate (null) instead of freezing an earlier, smaller reading.
+      const progress =
+        a.total > 0
+          ? Math.min(1, Math.max(s.progress ?? 0, a.received / a.total))
+          : (s.progress ?? 0) > 0 && s.total > 0
+            ? s.progress
+            : null;
       return { ...s, step: "downloading", progress, received: a.received, total: a.total, speed: a.speed, eta: a.eta, lastProgressAt: now };
     }
     case "item":

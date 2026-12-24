@@ -717,8 +717,10 @@ async fn a_fresh_instagram_link_takes_the_same_path_and_sound_only_lands_in_musi
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_resolver_failure_is_the_error_the_user_sees_and_a_retry_asks_the_resolver_again() {
     use rism_video::resolver::ResolveError;
+    // 0.8 (bug 5): a TIMEOUT is not in this list — the read asks once more by itself
+    // (`a_first_read_that_times_out_is_asked_once_more_by_itself`). Every other failure is
+    // final for this read: the resolver really said no, and asking again says it again.
     for (code, error) in [
-        ("resolver:timeout", ResolveError::Timeout),
         ("resolver:unreachable", ResolveError::Unreachable),
         ("resolver:tls", ResolveError::Tls),
         ("resolver:server", ResolveError::Server(503)),
@@ -759,6 +761,57 @@ async fn a_resolver_failure_is_the_error_the_user_sees_and_a_retry_asks_the_reso
         let _ = core.probe_video_for_window(YT).await.unwrap();
         assert_eq!(calls.load(Ordering::SeqCst), 2, "a whole answer is not fetched twice for one link");
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_first_read_that_times_out_is_asked_once_more_by_itself() {
+    use rism_video::resolver::ResolveError;
+    // 0.8 (bug 5, Rez's 0.7 test): the FIRST link sat ~12 s on "Reading the link…" and
+    // failed with "the reader took too long"; Retry answered at once. The first /quick of a
+    // page the server has not extracted yet starts that extraction, and the client gave up
+    // at its own 12 s ceiling — one request, no second ask. Now a timeout is asked once more
+    // by the read itself (the second ask finds the page ready); nothing else is retried.
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("slow");
+    std::fs::create_dir_all(&dir).unwrap();
+    let marker = dir.join("LOCAL-PROBE-RAN");
+    let (_, calls, seen, transport) = Scripted::new(vec![
+        Step::Fail(ResolveError::Timeout),
+        Step::Answer(whole_answer("https://rism.test/stream/tok", "https://rr1.googlevideo.com/x", 4096)),
+    ]);
+    let core = core_with(&dir, &marker).await;
+    core.set_resolver_transport(transport);
+
+    let probe = core.probe_video_for_window(YT).await.expect("the second ask answers");
+    assert_eq!(calls.load(Ordering::SeqCst), 2, "a timeout is asked exactly once more");
+    let seen = seen.lock().unwrap();
+    assert!(
+        matches!(seen[0], ResolverRequest::Quick { .. }) && matches!(seen[1], ResolverRequest::Quick { .. }),
+        "both asks are the resolver's /quick for the page: {:?}",
+        *seen
+    );
+    drop(seen);
+    assert!(!probe["choices"].as_array().unwrap().is_empty());
+    assert_eq!(core.local_probe_count(), 0, "the device's own yt-dlp still never runs");
+    assert!(!marker.exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_read_that_times_out_twice_is_still_the_readers_timeout() {
+    use rism_video::resolver::ResolveError;
+    // …and once more only: a resolver that never answers is said as what it is, after two
+    // asks, never a loop.
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("dead");
+    std::fs::create_dir_all(&dir).unwrap();
+    let marker = dir.join("LOCAL-PROBE-RAN");
+    let (_, calls, _, transport) = Scripted::new(vec![Step::Fail(ResolveError::Timeout)]);
+    let core = core_with(&dir, &marker).await;
+    core.set_resolver_transport(transport);
+    let err = core.probe_video_for_window(YT).await.expect_err("still a failure");
+    assert_eq!(err.to_string(), "resolver:timeout");
+    assert_eq!(calls.load(Ordering::SeqCst), 2, "one more ask, then the truth");
+    assert_eq!(core.local_probe_count(), 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -37,7 +37,9 @@ describe("update sheet", () => {
     // The step itself says whether it is verifying (one field, not two to keep in step).
     expect(viewOf(s)).toMatchObject({ step: "downloading", progress: 0.1 });
     s = reduceUpdater(s, { type: "progress", received: 100, total: 100 });
-    expect(viewOf(s)).toMatchObject({ step: "verifying", progress: 1 });
+    // 0.8 (bug 7): the last byte is still the download (at 100 %); the sheet reads
+    // "verifying" off the progress until the core confirms the APK.
+    expect(viewOf(s)).toMatchObject({ step: "downloading", progress: 1 });
     s = reduceUpdater(s, { type: "downloaded", path: "/x.apk" });
     expect(viewOf(s)?.step).toBe("ready");
     s = reduceUpdater(s, { type: "install" });
@@ -239,9 +241,12 @@ describe("what the first real renders showed (fa/en × light/dark)", () => {
     }
   });
   // The footer is a flex row: the actions must take all of it (a lone "Retry" was 115px wide).
+  // 0.8 (bug 2): the actions are ONE row of a fixed height in every state — the first button
+  // takes the space (alone: all of it), a second sits beside it.
   it("the actions take the whole footer, and their block is in the stylesheet", () => {
     expect(css).toMatch(/\.m-sheet__footer > \.upd-actions\s*\{\s*flex: 1 1 100%/);
-    expect(css).toMatch(/\.upd-actions > \.m-btn\s*\{\s*width: 100%/);
+    expect(css).toMatch(/\.upd-actions\s*\{[^}]*flex-direction: row[^}]*min-height: 48px/);
+    expect(css).toMatch(/\.upd-actions > \.m-btn\s*\{[^}]*flex: 1 1 0/);
   });
   // Persian showed `beta-0.5`, `MB 26.0` and an untranslated "Verify".
   it("figures are isolated left-to-right runs and the rail stops are Persian", () => {

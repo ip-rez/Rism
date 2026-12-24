@@ -209,11 +209,14 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
         received: Math.max(s.received, a.received),
         total: a.total || s.total,
         progress: progress === null ? null : Math.max(s.progress ?? 0, progress),
+        // 0.8 (bug 7): the speed is the sheet's own smoothed reading; the time left is
+        // derived from it and the bytes that remain, never taken from the device's guess.
         speed: a.speed ?? 0,
         eta: a.eta ?? 0,
       };
-      // All the bytes are in: the APK is being checked while the command is still running.
-      return progress === 1 ? { ...next, step: "verifying" } : next;
+      // 0.8 (bug 2): all the bytes in is still the download (at 100 %) until the core says
+      // the APK is verified (`downloaded`). The sheet reads "verifying" off the progress.
+      return next;
     }
     case "downloaded":
       // The core verified the APK (this app, signed alike) before saying so: it is ready.

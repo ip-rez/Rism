@@ -10,20 +10,25 @@ import { useApp } from "../lib/store";
 import { Icon } from "../design/icons";
 import { formatBytes, formatClock, formatSpeed } from "../lib/format";
 import { readClipboardText } from "../lib/win";
-import { patchSettings } from "../lib/actions";
 import { BottomSheet } from "./BottomSheet";
+import { suggestClipboardLink } from "./clipboardPolicy";
 import { MobileProgressBar, CompletionCheck } from "./MobilePrimitives";
 import { haptic } from "./haptics";
 import { openDownloadedFile } from "./openFile";
 import {
+  ANDROID_LIMITS,
+  aggregateRun,
   CONVERT_FORMATS,
   audioTwoRows,
+  audioSelection,
   chipAvailable,
   chipEstimate,
   chipIsOriginalFormat,
   dispatchVideo,
   isMenu,
+  planOptions,
   qualityRows,
+  PREPARING_TIMEOUT_MS,
   storedConvertFormat,
   useVideo,
   type ConvertFormat,
@@ -61,25 +66,16 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
   const s = useVideo();
   const items = useApp((st) => st.items);
   const progress = useApp((st) => st.progress);
-  const settingsAudio = useApp((st) => st.settings?.video.audioFormat);
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const [clipSuggestion, setClipSuggestion] = useState<string | null>(null);
+  const clipSeq = useRef(0);
 
-  // 0.7 two-way memory: the sheet's Convert chip starts from Settings › Audio format (the
-  // remembered "last time" and the existing setting are one thing), and a chip picked here
-  // is stored back so Settings and the next sheet agree.
-  useEffect(() => {
-    if (!open) return;
-    const stored = storedConvertFormat(settingsAudio);
-    if (stored !== useVideo.getState().convertFormat) dispatchVideo({ type: "pickConvert", fmt: stored });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the seed reads the setting once per open
-  }, [open, settingsAudio]);
-  useEffect(() => {
-    if (!open) return;
-    const fmt = useVideo.getState().convertFormat;
-    if (fmt && settingsAudio !== fmt) void patchSettings({ video: { audioFormat: fmt } });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- write-back only on a real chip change
-  }, [s.convertFormat, open]);
+  // 0.8 (bug 3): the chip is armed in ONE place — the user's tap. 0.7 re-seeded it from
+  // Settings › Audio format on every render (the setting's default is "m4a") and wrote it
+  // back on every change, so the chip fought the row the user picked: Original was selected
+  // and the button read "Download MP3" (or M4A), and the engine was asked to convert. The
+  // remembered format still names the chip a tap starts from; nothing rides on its own.
 
   // A link handed over by Add URL (the core recognised a video page): read it at once.
   useEffect(() => {
@@ -90,7 +86,18 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
     } else {
       setDraft("");
       dispatchVideo({ type: "reset" });
+      // 0.8 (bug 12): with the clipboard setting on, its link is offered (a tap reads it);
+      // never read or pasted by itself.
+      const seq = clipSeq.current + 1;
+      clipSeq.current = seq;
+      void suggestClipboardLink(readClipboardText).then((link) => {
+        if (link && clipSeq.current === seq) setClipSuggestion(link);
+        else if (clipSeq.current === seq) setClipSuggestion(null);
+      });
     }
+    return () => {
+      clipSeq.current += 1;
+    };
   }, [open, initialUrl]);
 
   // The page: its formats, or a failure in a person's words. A YouTube or Instagram link is
@@ -167,22 +174,35 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
     // answer is waited for): shown under the progress bar.
     const detailNow = liveDetail(list, progress);
     if (detailNow !== s.detail) dispatchVideo({ type: "detail", text: detailNow });
-    const live = list.map((i) => progress[i.id]).filter((p): p is NonNullable<typeof p> => !!p);
-    const received = list.reduce((n, i) => n + (i.downloaded || 0), 0);
-    const sizes = list.map((i) => i.size || 0);
-    const total = sizes.every((x) => x > 0) ? sizes.reduce((n, x) => n + x, 0) : 0;
+    // 0.8 (bug 4): one reading of the items and their live progress (the size is on the
+    // progress for a video item) — the same numbers the card shows.
+    const agg = aggregateRun(
+      list.map((i) => i.id),
+      Object.fromEntries(list.map((i) => [i.id, i])),
+      progress,
+    );
     dispatchVideo({
       type: "progress",
       itemId: list[0].id,
-      received,
-      total,
-      speed: live.reduce((n, p) => n + (p.speed || 0), 0),
-      eta: live.reduce((n, p) => n + (p.etaSecs || 0), 0),
+      received: agg.received,
+      total: agg.total,
+      speed: agg.speed,
+      eta: agg.eta,
     });
   }, [s.itemIds, items, progress, s.step]);
 
-  const detect = () => {
-    const url = draft.trim();
+  // 0.8 (bug 6): "Getting the video ready…" does not stay for ever. The whole answer behind
+  // a quick menu has a ceiling (the core polls up to a minute, then stops quietly); when it
+  // passes, the sheet says the page took too long and offers Retry — instead of an enabled
+  // Download beside a message that never goes. The timer ends with the state it was set for.
+  useEffect(() => {
+    if (s.step !== "preparing") return;
+    const timer = window.setTimeout(() => dispatchVideo({ type: "preparing_expired" }), PREPARING_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [s.step, s.url]);
+
+  const detectFor = (raw: string) => {
+    const url = raw.trim();
     if (!url) return;
     haptic("light");
     if (!/^https?:\/\/\S+$/i.test(url)) {
@@ -193,19 +213,17 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
     }
     dispatchVideo({ type: "detect", url });
   };
+  const detect = () => detectFor(draft);
 
   const start = async () => {
     if (!s.choice || !s.url) return;
     haptic("light");
     dispatchVideo({ type: "start" });
     try {
-      // Audio · Convert (0.7): the chip's format rides as an OutputOptions override — the
-      // engine plans the conversion from the same audio choice. Audio · Original sends no
-      // override at all (what 0.6 sent).
-      const options =
-        s.convertFormat && s.choice.kind === "audio"
-          ? { audioFormat: s.convertFormat }
-          : {};
+      // 0.8 (bug 3): the plan reads the same selection the button names (`audioSelection`):
+      // Audio · Convert sends its chip as the OutputOptions override; Audio · Original and
+      // every video quality send none (the track is saved as it is).
+      const options = planOptions(s, s.info);
       const count = await api.confirmVideo({
         captureId: "",
         pageUrl: s.url,
@@ -253,7 +271,21 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
       onClose={close}
       footer={<Actions s={s} act={act} onRetry={() => s.url && dispatchVideo({ type: "detect", url: s.url })} onDetect={detect} draft={draft} />}
     >
-      {s.step === "idle" ? <UrlForm draft={draft} setDraft={setDraft} onGo={detect} inputRef={inputRef} /> : null}
+      {s.step === "idle" ? (
+        <UrlForm
+          draft={draft}
+          setDraft={setDraft}
+          onGo={detect}
+          inputRef={inputRef}
+          clipSuggestion={clipSuggestion}
+          onTakeClip={(link) => {
+            haptic("light");
+            setClipSuggestion(null);
+            setDraft(link);
+            detectFor(link);
+          }}
+        />
+      ) : null}
       {s.step === "detecting" ? <Detecting url={s.url} /> : null}
       {s.step === "ready" && s.info ? <PickQuality info={s.info} choice={s.choice} /> : null}
       {s.step === "preparing" && s.info ? <PickQuality info={s.info} choice={s.choice} preparing /> : null}
@@ -328,12 +360,17 @@ function Actions({
     case "preparing":
       return (
         <div className="upd-actions">
-          <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={act.start} disabled={!s.choice}>
+          {/* 0.8 (bug 6): the button is enabled exactly when the download can start (the whole
+              answer is here) — the same fact the "getting ready" message is read from. */}
+          <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={act.start} disabled={!s.canStart || !s.choice}>
             <Icon name="download" size={18} />
-            {/* Audio · Convert names the format on the button (0.7): "Download MP3". */}
-            {s.choice?.kind === "audio" && s.convertFormat
-              ? t("Download {fmt}", { fmt: s.convertFormat.toUpperCase() })
-              : t("Download")}
+            {/* 0.8 (bug 3): the button names what the sheet will download, from the one
+                selection: Audio · Convert names its chip ("Download MP3"); Audio · Original
+                and every video quality say "Download". */}
+            {(() => {
+              const sel = audioSelection(s, s.info);
+              return sel.buttonFormat ? t("Download {fmt}", { fmt: sel.buttonFormat.toUpperCase() }) : t("Download");
+            })()}
           </button>
           <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={act.remove}>
             {t("Cancel")}
@@ -388,7 +425,22 @@ function Actions({
   }
 }
 
-function UrlForm({ draft, setDraft, onGo, inputRef }: { draft: string; setDraft: (v: string) => void; onGo: () => void; inputRef: React.RefObject<HTMLInputElement | null> }) {
+function UrlForm({
+  draft,
+  setDraft,
+  onGo,
+  inputRef,
+  clipSuggestion,
+  onTakeClip,
+}: {
+  draft: string;
+  setDraft: (v: string) => void;
+  onGo: () => void;
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  /** 0.8 (bug 12): the clipboard's link, offered only while the setting is on. */
+  clipSuggestion?: string | null;
+  onTakeClip?: (link: string) => void;
+}) {
   return (
     <div className="vid-form">
       <label className="m-field" htmlFor="vid-url">
@@ -430,6 +482,16 @@ function UrlForm({ draft, setDraft, onGo, inputRef }: { draft: string; setDraft:
           </button>
         </div>
       </label>
+      {clipSuggestion && !draft.trim() ? (
+        <button
+          type="button"
+          className="m-chip m-clip-suggest"
+          onClick={() => onTakeClip?.(clipSuggestion)}
+        >
+          <Icon name="clipboard" size={14} aria-hidden="true" />
+          <span className="m-truncate">{clipSuggestion}</span>
+        </button>
+      ) : null}
       <p className="m-row__desc">{t("Paste the link and pick a quality. Rism does the rest — no account, nothing to set up.")}</p>
     </div>
   );
@@ -446,18 +508,32 @@ function CategoryTag({ category }: { category: "video" | "music" | null }) {
   );
 }
 
-/** The thumbnail on a fixed-size box, so nothing moves while it loads. */
+/** 0.8 (bug 14): the thumbnail on a fixed-size box, so nothing moves while it loads. The
+ *  placeholder is there from the first frame and the picture fades in OVER it when it has
+ *  really decoded (`onLoad`) — never a blank box that pops, never a layout shift. */
 function Thumb({ src, duration }: { src?: string | null; duration?: number | null }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+    setLoaded(false);
+  }, [src]);
   return (
     <div className="vid-thumb">
+      {/* The placeholder stays under the picture: it is what shows while the picture loads. */}
+      <span className="vid-thumb__ph" aria-hidden="true">
+        <Icon name="video" size={26} />
+      </span>
       {src && !failed ? (
-        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
-      ) : (
-        <span className="vid-thumb__ph" aria-hidden="true">
-          <Icon name="video" size={26} />
-        </span>
-      )}
+        <img
+          src={src}
+          alt=""
+          decoding="async"
+          className={loaded ? "is-loaded" : undefined}
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+        />
+      ) : null}
       {duration ? <span className="vid-thumb__dur m-tnum">{formatClock(duration)}</span> : null}
     </div>
   );
@@ -488,7 +564,10 @@ function PickQuality({ info, choice, preparing }: { info: VideoInfo; choice: Vid
   // four audio rows are folded away here.
   const audio = audioTwoRows(info, true);
   const audioRows = rows.filter((r) => r.kind !== "audio");
-  const convertActive = !!audio?.originalChoice && choice?.kind === "audio" && choiceNeedsConvert(choice, audio.originalChoice);
+  // 0.8 (bug 3): the Convert row is selected exactly when the one selection says "convert"
+  // (`audioSelection`) — never "the pick is not the original row's id", which is false the
+  // moment a chip is tapped (a chip selects the original's track to convert).
+  const convertActive = audioSelection({ choice, convertFormat }, info).mode === "convert";
   return (
     <div className="vid-pick">
       <div className="vid-card">
@@ -521,13 +600,15 @@ function PickQuality({ info, choice, preparing }: { info: VideoInfo; choice: Vid
       <div className="vid-rows" role="radiogroup" aria-label={t("Quality")}>
         {audioRows.map((r) => {
           const selected = choice?.id === r.choice.id;
+          // 0.8 (bug 13): a file over the safe cap says so on its row, before it can be taken.
+          const large = ANDROID_LIMITS.large(r.choice);
           return (
             <button
               key={r.choice.id}
               type="button"
               role="radio"
               aria-checked={selected}
-              className={`vid-row${selected ? " is-selected" : ""}${r.note ? " is-disabled" : ""}`}
+              className={`vid-row${selected ? " is-selected" : ""}${r.note ? " is-disabled" : ""}${large ? " is-large" : ""}`}
               disabled={!!r.note}
               onClick={() => {
                 haptic("light");
@@ -542,21 +623,32 @@ function PickQuality({ info, choice, preparing }: { info: VideoInfo; choice: Vid
                 </span>
                 {r.note ? <span className="vid-row__note">{r.note}</span> : null}
               </span>
-              {r.size ? <span className="vid-row__size m-tnum">{r.size}</span> : null}
+              {r.size ? (
+                <span className="vid-row__size m-tnum">
+                  {large ? (
+                    <span className="vid-row__warn" role="img" aria-label={t("Large file")}>
+                      <Icon name="warning" size={13} aria-hidden="true" />
+                    </span>
+                  ) : null}
+                  {r.size}
+                </span>
+              ) : null}
             </button>
           );
         })}
         {audio ? (
-          <AudioRows info={info} audio={audio} convertActive={convertActive} convertFormat={convertFormat} choice={choice} />
+          <AudioRows
+            info={info}
+            audio={audio}
+            convertActive={convertActive}
+            convertFormat={convertFormat}
+            choice={choice}
+            remembered={storedConvertFormat(useApp.getState().settings?.video.audioFormat) ?? "mp3"}
+          />
         ) : null}
       </div>
     </div>
   );
-}
-
-/** Whether an audio pick means "convert to the chip's format" rather than the original row. */
-function choiceNeedsConvert(picked: VideoChoice, original: VideoChoice): boolean {
-  return picked.id !== original.id;
 }
 
 /** The two audio rows (0.7): Original, then Convert with its four chips inside the same
@@ -568,25 +660,29 @@ function AudioRows({
   convertActive,
   convertFormat,
   choice,
+  remembered,
 }: {
   info: VideoInfo;
   audio: NonNullable<ReturnType<typeof audioTwoRows>>;
   convertActive: boolean;
   convertFormat: ConvertFormat | null;
   choice: VideoChoice | null;
+  /** The chip a tap on the Convert row starts from (the format remembered in Settings). */
+  remembered: ConvertFormat;
 }) {
   const original = audio.originalChoice;
-  // The remembered chip when none is in effect yet: the first one that is neither the
-  // original save nor an unavailable conversion (Opus → M4A), so the row click always
-  // lands somewhere honest.
-  const defaultChip = CONVERT_FORMATS.find(
-    (f) => !chipIsOriginalFormat(original, f) && chipAvailable(original, f),
-  );
+  // The remembered chip, when it can be had for this track (never an unavailable conversion,
+  // Opus → M4A); else the first one that is a real conversion, so the row click always lands
+  // somewhere honest.
+  const defaultChip =
+    chipAvailable(original, remembered) ? remembered : CONVERT_FORMATS.find((f) => chipAvailable(original, f)) ?? "mp3";
+  // 0.8 (bug 3): the Original row is selected exactly when sound is the pick and no chip is
+  // armed; the Convert row when a chip is. One rule, read by both rows.
+  const originalActive = choice?.kind === "audio" && !convertActive;
   const selectConvert = (fmt: ConvertFormat) => {
     if (!original) return;
     haptic("light");
     dispatchVideo({ type: "pickConvert", fmt });
-    if (choice?.id !== original.id) dispatchVideo({ type: "pick", choice: original });
   };
   return (
     <>
@@ -594,8 +690,8 @@ function AudioRows({
         <button
           type="button"
           role="radio"
-          aria-checked={!convertActive && choice?.id === original.id}
-          className={`vid-row${!convertActive && choice?.id === original.id ? " is-selected" : ""}`}
+          aria-checked={originalActive}
+          className={`vid-row${originalActive ? " is-selected" : ""}`}
           onClick={() => {
             haptic("light");
             if (original) dispatchVideo({ type: "pick", choice: original });
@@ -644,7 +740,7 @@ function AudioRows({
                 <button
                   key={f}
                   type="button"
-                  className={`m-chip vid-chip${!available ? " is-disabled" : ""}`}
+                  className={`m-chip vid-chip${!available ? " is-disabled" : ""}${selected ? " is-pressed" : ""}`}
                   aria-pressed={selected}
                   disabled={!available}
                   aria-label={

@@ -120,6 +120,9 @@ jobs:
           # Media auto-sorting (video → Video, sound only → Music, by the final file's type), the
           # updater's version rules and its cached-check notes: the phone bugs of 0.2-beta lived here.
           cargo test --manifest-path Cargo.toml -p rism-core --lib media_sort:: -- --nocapture
+          # 0.8 (bug 11): on the phone a file is named by its title alone — the default
+          # template's raw video id is dropped; the user's own template is left as it is.
+          cargo test --manifest-path Cargo.toml -p rism-core --lib settings::tests::the_phone_file_name_drops_the_raw_video_id -- --nocapture
           # The archive extraction and the no-ffmpeg post path of the bundled Android runtime.
           cargo test --manifest-path Cargo.toml -p rism-video --lib embedded:: -- --nocapture
           # End to end: a video lands in Video and sound only in Music, with the title and the
@@ -224,8 +227,13 @@ jobs:
           # which the Tauri CLI writes while building (before it, Gradle cannot configure —
           # CI run #29). InstallContract is the pure decision behind MainActivity.installApk / installOutcome;
           # its unit tests run on the JVM (no emulator): the launch codes are never "error", the
-          # APK check, what became of a launch, the exception → code mapping.
-          ./gradlew :app:testArm64ReleaseUnitTest --tests 'app.rism.manager.InstallContractTest' --console=plain -q
+          # APK check, what became of a launch, the exception → code mapping. WebViewContract
+          # (0.8, bug 1) is the zoom policy MainActivity.onWebViewCreate applies: zoom gestures
+          # off, the system's text size never forced back.
+          ./gradlew :app:testArm64ReleaseUnitTest \
+            --tests 'app.rism.manager.InstallContractTest' \
+            --tests 'app.rism.manager.WebViewContractTest' \
+            --console=plain -q
 
       # The APK's own lib/<abi>/ entries are the truth, not the Gradle flavor name: each APK
       # must carry exactly one ABI with librism_app.so in it, the right package id, and be
@@ -271,17 +279,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_DIR: ${{ runner.temp }}/release
-          TAG: v0.7.0-beta.1
+          TAG: v0.8.0-beta.1
           COMMIT_SHA: ${{ github.sha }}
           RUN_NUM: ${{ github.run_number }}
-          VERSION_DISPLAY: 0.7-beta
+          VERSION_DISPLAY: 0.8-beta
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           mkdir -p "$RELEASE_DIR"
           # Each verified APK is copied under the name the in-app updater parses:
-          # `Rism-<version>-<abi>.apk` (Rism-0.7-beta-arm64-v8a.apk for this beta line).
+          # `Rism-<version>-<abi>.apk` (Rism-0.8-beta-arm64-v8a.apk for this beta line).
           # Sizes go into the release notes (`abi<TAB>MB` per line). apks.tsv is written in app/.
-          VERSION_DISPLAY="0.7-beta"
+          VERSION_DISPLAY="0.8-beta"
           : > "$RELEASE_DIR/sizes.tsv"
           while IFS=$'\t' read -r abi bytes path; do
             cp "$path" "$RELEASE_DIR/Rism-${VERSION_DISPLAY}-${abi}.apk"
@@ -289,49 +297,41 @@ jobs:
           done < apks.tsv
           ls -lh "$RELEASE_DIR"/*.apk
           python3 - << 'PY'
-          import os, pathlib, subprocess
-          tag = os.environ["TAG"]
-          version_display = os.environ["VERSION_DISPLAY"]
-          short = os.environ["COMMIT_SHA"][:7]
-          msg = subprocess.check_output(["git", "log", "-1", "--pretty=%s"], text=True).strip()
-          run_num = os.environ["RUN_NUM"]
-          run_url = os.environ["RUN_URL"]
-          bt = chr(96)
+          import os, pathlib
+          # The sizes go to the build log (the report reads them from there), not to the note.
           sizes = [l.split("\t") for l in pathlib.Path(os.environ["RELEASE_DIR"], "sizes.tsv").read_text().splitlines() if l]
-          size_lines = "\n".join(f"- **{abi}**: **{mb} MB** ({bt}Rism-{version_display}-{abi}.apk{bt})" for abi, mb in sizes)
-          # What is new in this release, in the user's words. Truthful: what changed in the
-          # code, and nothing about a phone it has not been tried on.
+          print("APK sizes (MB): " + ", ".join(f"{abi}={mb}" for abi, mb in sizes))
+          # What is new in this release (0.8): in the user's words, short, and nothing a person
+          # cannot act on — no commit, build, package or size talk in this part (the updater
+          # sheet shows exactly this section). Truthful: what changed in the code, and no claim
+          # about a phone it has not been tried on.
           whats_new = (
               "## What's new\n\n"
-              "- **Sound, in two rows.** The sound-only choices are now two: Audio · Original (the track "
-              "exactly as the page has it, its codec and size beside the row) and Audio · Convert — with "
-              "MP3, FLAC, Opus and M4A right inside the same sheet, each with its approximate size before "
-              "you download. Your format is remembered for the next time, and the download button says "
-              "what you get (Download MP3).\n"
-              "- **Real conversion on your phone.** The four formats are converted on the device by a "
-              "small audio-only converter shipped inside the app — no server, no waiting room. Its build "
-              "is verified in CI with the app's own exact commands, and on the phone a cancelled "
-              "conversion leaves nothing half-done behind; the converted file is checked before it is "
-              "called done.\n"
-              "- **Sound saving fixed.** With the default settings (cover art and chapters on), saving a "
-              "sound track used to fail at the last step with a wrong message. Now the track itself saves "
-              "cleanly, and anything this build cannot do is said before anything is downloaded.\n\n"
-              "Updating from 0.6-beta: open Rism and update from inside the app — this release is a normal "
-              "one, so the updater in 0.6-beta sees it.\n\n"
+              "- **The app no longer zooms.** Pinching cannot enlarge the whole screen and cut off "
+              "the buttons any more. Your phone's text size setting still applies.\n"
+              "- **The audio button says what you get.** Audio · Original downloads the track as it "
+              "is; Audio · Convert (MP3, FLAC, Opus, M4A) downloads exactly the format you picked. "
+              "The selected row and chip are clearly marked.\n"
+              "- **A sensible quality is selected for you** — not the largest file. Large files are "
+              "marked before you take them.\n"
+              "- **The download screen shows real numbers.** Percent, downloaded size, speed and time "
+              "left now match the list, with a proper progress bar.\n"
+              "- **A smoother update.** The update screen keeps its shape from start to finish, its "
+              "speed and time left stay steady, and after installing, Rism tells you what is new.\n"
+              "- **Reading a link is more reliable.** A slow first read is tried again on its own, "
+              "and if a video is still getting ready the screen says so instead of waiting silently.\n"
+              "- **Your clipboard stays yours.** Rism offers a copied link only if you turn that on "
+              "in Settings, and never reads it without a tap. Messages no longer cover buttons.\n"
+              "- **Clearer names and messages.** File names no longer carry the video's code, the "
+              "title and header read correctly in Persian, and Delete says exactly what it will "
+              "remove.\n\n"
+              "Updating from 0.7-beta: open Rism and update from inside the app — this is a normal "
+              "release, so the updater in 0.7-beta sees it.\n\n"
           )
-          notes = (
-              f"## Rism {version_display} ({tag})\n\n"
-              f"Automated signed release APKs built from {bt}{short}{bt} on {bt}android-port{bt}.\n\n"
-              f"{whats_new}"
-              f"- **Version**: {version_display}\n"
-              f"- **Commit**: {msg} ({bt}{short}{bt})\n"
-              f"- **Package ID**: {bt}app.rism.manager{bt}\n"
-              f"- **APKs** (one per ABI, stripped Thin LTO + R8 minified, each under the 50 MB target):\n\n"
-              f"{size_lines}\n"
-              f"- **Download folder**: auto-creates writable {bt}Rism/{bt} with auto-categorization ({bt}APK{bt}, {bt}Video{bt}, {bt}Music{bt}, {bt}Images{bt}, {bt}Compressed{bt}, {bt}Documents{bt}, {bt}Programs{bt}, {bt}Other{bt})\n"
-              f"- **Workflow run**: [#{run_num}]({run_url})\n\n"
-              f"{bt}arm64-v8a{bt} is the build for modern phones; {bt}armeabi-v7a{bt} for older 32-bit devices; {bt}x86_64{bt} for emulators and Chromebooks.\n"
-          )
+          # The note IS the What's new. The 0.7 updater on a phone shows this whole body under
+          # its "Show all", so there is no commit, build, package or size talk anywhere in it:
+          # the APKs are the release's own assets, listed under the note on GitHub.
+          notes = whats_new
           pathlib.Path(os.environ["RELEASE_DIR"], "notes.md").write_text(notes, encoding="utf-8")
           PY
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then

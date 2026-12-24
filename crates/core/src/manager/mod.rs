@@ -267,6 +267,10 @@ impl Core {
             .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
             .map(|s| s.map_accent_and_sound(crate::legacy::map_accent, crate::legacy::map_complete_sound))
             .unwrap_or_default();
+        // 0.8 (bug 11): the phone names a file by its title alone (the raw video id is not
+        // put in its name). Applied in memory on every start; written back only when another
+        // setting is saved, like the id remaps above.
+        let settings: Settings = settings.with_phone_file_template(cfg!(target_os = "android"));
 
         let mut categories = db.categories()?;
         if categories.is_empty() {

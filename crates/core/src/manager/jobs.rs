@@ -3157,9 +3157,25 @@ async fn read_resolver_page(
         if let Some(menu) = fresh_menu(core, page_url) {
             return Ok(menu);
         }
-        tokio::select! {
-            r = ask_resolver(core, super::ResolverRequest::Quick { url: page_url.to_string() }) => r,
-            _ = cancel.cancelled() => return Err(PageReadError::Cancelled),
+        // 0.8 (bug 5): a TIMEOUT is asked once more, by the read itself. The first `/quick`
+        // for a page the server has not extracted yet starts that extraction; the request
+        // gives up at its own ceiling (12 s) while the server is still working — and 0.7
+        // then failed the link, though Retry (the same ask, a moment later) answered at once.
+        // One more ask finds the page ready. Only a timeout: any other failure is the
+        // resolver's own answer, and asking again would only hear it again.
+        let mut asks = 0u32;
+        loop {
+            asks += 1;
+            let reply = tokio::select! {
+                r = ask_resolver(core, super::ResolverRequest::Quick { url: page_url.to_string() }) => r,
+                _ = cancel.cancelled() => return Err(PageReadError::Cancelled),
+            };
+            match reply {
+                Err(PageReadError::Resolver(ResolveError::Timeout)) if asks < 2 => {
+                    tracing::info!("resolver: {page_url}: the quick menu timed out; asking once more");
+                }
+                other => break other,
+            }
         }
     }?;
     match reply {

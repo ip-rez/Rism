@@ -17,7 +17,7 @@ import { BatchSheet } from "./BatchSheet";
 import { CardActionsSheet } from "./CardActionsSheet";
 import { CrashLogSheet } from "./CrashLogSheet";
 import { UpdateSheet } from "./UpdateSheet";
-import { UpdateBanner, autoCheck, forgetInstalled } from "./UpdateBanner";
+import { UpdateBanner, autoCheck, forgetInstalled, setRunningVersion } from "./UpdateBanner";
 import { dispatch as dispatchUpdate } from "./updaterStore";
 import { CategoriesPage } from "./CategoriesPage";
 import { DownloadsPage } from "./DownloadsPage";
@@ -64,7 +64,6 @@ export function MobileApp() {
   const openSheet = useMobileUi((s) => s.openSheet);
   const closeSheet = useMobileUi((s) => s.closeSheet);
 
-  const [pendingShareUrl, setPendingShareUrl] = useState<string | undefined>(undefined);
   const [menuOpen, setMenuOpen] = useState(false);
   const [permStates, setPermStates] = useState<AndroidPermissionStates | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -78,11 +77,19 @@ export function MobileApp() {
   }, [showOnboarding]);
 
   // A new version's first start: a short welcome with what is new, once (the release that
-  // was installed is remembered just before the installer opened).
+  // was installed is remembered just before the installer opened). 0.8 (bug 9): the store's
+  // `installed` state alone never showed it — the sheet opens from the sheet state, not from
+  // the updater's — so the welcome is opened here, once the app is up. The running version
+  // decides whether this really is the new release (a cancelled install left its note on the
+  // old one).
   useEffect(() => {
-    const installed = forgetInstalled();
-    if (installed) dispatchUpdate({ type: "installed", info: installed });
-  }, []);
+    if (!ready || !version) return;
+    setRunningVersion(version);
+    const installed = forgetInstalled(version);
+    if (!installed) return;
+    dispatchUpdate({ type: "installed", info: installed });
+    openSheet({ kind: "update" });
+  }, [ready, version, openSheet]);
 
   // Looks for a newer version by itself, once a day, quietly (a found update shows as a
   // banner on the home screen, never a dialog).
@@ -102,7 +109,6 @@ export function MobileApp() {
       const trimmed = rawUrl.trim().replace(/^"(.*)"$/, "$1");
       if (!trimmed || !looksLikeUrl(trimmed)) return;
       setTab("downloads");
-      setPendingShareUrl(trimmed);
       openSheet({ kind: "addUrl", initialUrl: trimmed });
     },
     [setTab, openSheet],
@@ -691,9 +697,11 @@ export function MobileApp() {
         />
         <AddUrlSheet
           open={sheet?.kind === "addUrl"}
-          initialUrl={sheet?.kind === "addUrl" ? sheet.initialUrl : pendingShareUrl}
+          // 0.8 (bug 12): ONLY a link this open was made for. A link shared earlier used to
+          // stay here as a fallback, so the next Add URL — opened with nothing — pasted and
+          // read the OLD link by itself ("it read my clipboard").
+          initialUrl={sheet?.kind === "addUrl" ? sheet.initialUrl : undefined}
           onClose={() => {
-            setPendingShareUrl(undefined);
             closeSheet();
           }}
           onAdded={(itemId) => {

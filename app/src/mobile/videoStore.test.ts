@@ -71,13 +71,14 @@ describe("video flow", () => {
     expect(audio.category).toBe("music");
   });
 
-  it("the default choice is the best video; separate tracks are fine (the app merges them)", () => {
-    // 0.4: the app puts separate video + audio together with its own muxer, so 2160p (the
-    // tallest) is the default, exactly as on a desktop.
+  it("the default choice is the best SAFE video; separate tracks are fine (the app merges them)", () => {
+    // 0.8 (bug 13): 2160p here is ~712 MB — under the size cap — but over the 1080p cap, so
+    // 1080p is the default (the phone test found 2160p60 at 4.14 GB pre-selected). Separate
+    // video + audio are still merged by the app's own muxer.
     const best = pickDefaultChoice(INFO, true);
     expect(best?.kind).toBe("video");
-    expect(best?.id).toBe("v2160");
-    expect(pickDefaultChoice(INFO, false)?.id).toBe("v2160");
+    expect(best?.id).toBe("v1080");
+    expect(pickDefaultChoice(INFO, false)?.id).toBe("v1080");
   });
 
   it("quality rows: simplified, resolution + size, video first then sound only", () => {
@@ -244,7 +245,7 @@ describe("video flow", () => {
     s = reduceVideo(s, { type: "detected", info: MENU });
     expect(s.step).toBe("preparing");
     expect(s.info?.title).toBe("Big Buck Bunny");
-    expect(s.choice?.id, "the default quality is picked on the menu already").toBe("v2160");
+    expect(s.choice?.id, "the default quality is picked on the menu already").toBe("v1080");
     expect(s.category).toBe("video");
   });
 
@@ -274,16 +275,17 @@ describe("video flow", () => {
     expect(done.step).toBe("done");
   });
 
-  it("a quality picked on the menu starts the download at once; it goes on when the answer lands", () => {
+  it("0.8 (bug 6): a quality picked on the menu waits for the answer; then it starts and goes on", () => {
     let s = reduceVideo(initialVideo(), { type: "detect", url: URL });
     s = reduceVideo(s, { type: "detected", info: MENU });
     s = reduceVideo(s, { type: "pick", choice: MENU.choices[0] });
-    s = reduceVideo(s, { type: "start" });
-    expect(s.step, "Download works from the menu").toBe("starting");
-    s = reduceVideo(s, { type: "started", itemId: "i1", itemIdList: ["i1"] });
-    expect(s.step).toBe("downloading");
-    // The whole answer arrives while it runs: the sheet stays on the download, with its pick.
+    // Only the menu is here: Download cannot start yet (no address to download from).
+    expect(reduceVideo(s, { type: "start" }).step, "Download does not start on a menu").toBe("preparing");
     s = reduceVideo(s, { type: "resolved", info: WHOLE });
+    s = reduceVideo(s, { type: "pick", choice: WHOLE.choices[0] });
+    s = reduceVideo(s, { type: "start" });
+    expect(s.step).toBe("starting");
+    s = reduceVideo(s, { type: "started", itemId: "i1", itemIdList: ["i1"] });
     expect(s.step).toBe("downloading");
     expect(s.choice?.id).toBe("v2160");
     // The download's own line ("Preparing the video…") is shown while it runs, and cleared after.
@@ -373,7 +375,7 @@ describe("video flow", () => {
     expect(chipIsOriginalFormat(mp4Aac, "m4a")).toBe(true);
   });
 
-  it("0.7: picking the Original row clears the chip; picking a chip selects Convert", () => {
+  it("0.7 → 0.8: picking any row clears the chip; picking a chip selects Convert", () => {
     const m4a = INFO.choices.find((c) => c.id === "a-m4a")!;
     let s = reduceVideo(initialVideo(), { type: "detect", url: URL });
     s = reduceVideo(s, { type: "detected", info: INFO });
@@ -382,14 +384,16 @@ describe("video flow", () => {
     s = reduceVideo(s, { type: "pickConvert", fmt: "mp3" });
     expect(s.convertFormat).toBe("mp3");
     expect(s.category).toBe("music");
+    expect(s.choice?.id, "a chip selects the sound").toBe("a-m4a");
     // Back to the Original row: the chip is cleared, the two rows stay exclusive.
     s = reduceVideo(s, { type: "pick", choice: m4a });
     expect(s.convertFormat).toBeNull();
-    // A video pick leaves the chip alone (it applies to sound only).
+    // 0.8 (bug 3): a video pick clears the chip too — it applies to sound only, and a chip
+    // left armed made 144p show "Download MP3".
     s = reduceVideo(s, { type: "pickConvert", fmt: "flac" });
     const v1080 = INFO.choices.find((c) => c.id === "v1080")!;
     s = reduceVideo(s, { type: "pick", choice: v1080 });
-    expect(s.convertFormat).toBe("flac");
+    expect(s.convertFormat).toBeNull();
     expect(s.category).toBe("video");
   });
 

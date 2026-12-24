@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { t } from "../lib/i18n";
 import { api, onAppEvent } from "../lib/api";
 import { BottomSheet } from "./BottomSheet";
-import { UpdateActions, UpdateBody, RELEASES_URL, type UpdaterView } from "./UpdateBody";
+import { UpdateActions, UpdateBody, RELEASES_URL, deriveEta, type UpdaterView } from "./UpdateBody";
 import { dispatch, updaterStepLabel, useUpdater, type UpdaterState } from "./updaterStore";
 import { openUrl } from "../lib/links";
 import { haptic } from "./haptics";
@@ -19,7 +19,38 @@ export const INSTALL_WAIT_MS = 120_000;
 /** After this long without a progress event, the speed reads as zero (the line may be stalled). */
 const SPEED_STALE_MS = 4_000;
 
-/** The speed and the time left, from two progress events. Pure: the tests feed it pairs. */
+/** 0.8 (bug 7): the speed read over a WINDOW of the samples, not two of them. One interval
+ *  between two reports says nothing about a line (a chunk boundary makes it 20× too fast or
+ *  too slow): the bytes of the last ~3 s are divided by their own time. Pure: the tests
+ *  feed it the samples. */
+export interface Smoothed {
+  /** The samples still in the window: `[at ms, received bytes]`, oldest first. */
+  window: Array<[number, number]>;
+  /** The smoothed rate, bytes a second (0 until the window spans at least 500 ms). */
+  speed: number;
+}
+
+/** How much of the recent samples the speed is read over. */
+export const SPEED_WINDOW_MS = 3_000;
+/** The first reading waits for this much time, so one burst is never "the speed". */
+const SPEED_MIN_SPAN_MS = 500;
+
+export function smoothedRate(prev: Smoothed | null, received: number, at: number): Smoothed {
+  // A new download (or a resume): the bytes on disk are a starting point, not a burst.
+  if (!prev || received < prev.window[prev.window.length - 1]?.[1]) {
+    return { window: [[at, received]], speed: 0 };
+  }
+  const window = ([...prev.window, [at, received]] as Array<[number, number]>).filter(
+    ([t]) => at - t <= SPEED_WINDOW_MS,
+  );
+  const first = window[0];
+  const span = (at - first[0]) / 1000;
+  const speed = span >= SPEED_MIN_SPAN_MS / 1000 ? (received - first[1]) / span : 0;
+  return { window, speed };
+}
+
+/** The speed and the time left, from two progress events. Pure: the tests feed it pairs.
+ *  (Kept for the pairs it is tested with; the sheet reads [`smoothedRate`].) */
 export function rateFrom(
   prev: { at: number; received: number } | null,
   now: { at: number; received: number },
@@ -107,21 +138,23 @@ export function UpdateSheet({ open, onClose }: { open: boolean; onClose: () => v
   useBodyScrollFade(open, state.step);
 
   // The download's progress comes from the device as it goes (even when the sheet is closed
-  // and the download continues behind the home banner). The speed and the time left are read
-  // from each pair of events; a resume starts the pair over.
-  const last = useRef<{ at: number; received: number } | null>(null);
+  // and the download continues behind the home banner). 0.8 (bug 7): the speed is read over
+  // a window of the samples (`smoothedRate`), never off the last two — the pair-reading made
+  // it swing between 92 KB/s and 39 MB/s on a steady line, and the time left with it. A new
+  // download or a resume starts the window over.
+  const smooth = useRef<Smoothed | null>(null);
   useEffect(() => {
     let off: (() => void) | undefined;
     let alive = true;
     let stale = 0;
     void onAppEvent<[number, number]>("update-progress", ([received, total]) => {
-      const now = { at: performance.now(), received };
-      const { speed, eta } = rateFrom(last.current, now, total);
-      last.current = now;
-      dispatch({ type: "progress", received, total, speed, eta });
+      const s = smoothedRate(smooth.current, received, performance.now());
+      smooth.current = s;
+      const eta = deriveEta(received, total, s.speed);
+      dispatch({ type: "progress", received, total, speed: s.speed, eta: eta ?? undefined });
       // No event for a while: the speed is not "the last one for ever".
       window.clearTimeout(stale);
-      if (speed > 0) stale = window.setTimeout(() => dispatch({ type: "progress", received, total, speed: 0, eta: 0 }), SPEED_STALE_MS);
+      if (s.speed > 0) stale = window.setTimeout(() => dispatch({ type: "progress", received, total, speed: 0, eta: 0 }), SPEED_STALE_MS);
     }).then((unlisten) => {
       if (alive) off = unlisten;
       else unlisten();
@@ -134,11 +167,11 @@ export function UpdateSheet({ open, onClose }: { open: boolean; onClose: () => v
   }, []);
   useEffect(() => {
     // A new download (a start or a resume) measures its speed from its own first event.
-    if (state.step === "downloading" && state.received === 0) last.current = null;
+    if (state.step === "downloading" && state.received === 0) smooth.current = null;
   }, [state.step, state.received]);
 
   const download = async () => {
-    last.current = null;
+    smooth.current = null;
     dispatch({ type: "download" });
     try {
       const path = await api.downloadUpdate();

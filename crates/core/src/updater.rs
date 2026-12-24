@@ -260,10 +260,38 @@ pub fn find_update(release: &Release, current: &str, abi: Abi) -> Option<Update>
     let asset = pick_asset(release, abi)?;
     Some(Update {
         version: release.tag_name.trim_start_matches('v').to_string(),
-        notes: release.body.clone().unwrap_or_default(),
+        notes: whats_new(release.body.as_deref()),
         published_at: release.published_at.clone(),
         asset: asset.clone(),
     })
+}
+
+/// 0.8 (bug 8): the part of a release note the UPDATE SHEET shows — `## What's new` up to
+/// the next heading, and nothing else. The release body also carries the build facts (the
+/// commit, the package id, per-ABI sizes, the workflow run): 0.7 showed all of it in the
+/// sheet under "What's new". A body with no such heading is shown whole (a release written
+/// before this rule, as 0.7's, whose note opens with the user's part).
+pub fn whats_new(body: Option<&str>) -> String {
+    let body = body.unwrap_or("").trim();
+    if body.is_empty() {
+        return String::new();
+    }
+    let all: Vec<&str> = body.lines().collect();
+    let start = match all.iter().position(|l| l.trim().eq_ignore_ascii_case("## what's new")) {
+        Some(i) => i,
+        None => return body.to_string(),
+    };
+    let rest = &all[start + 1..];
+    let end = rest
+        .iter()
+        .position(|l| l.trim_start().starts_with('#'))
+        .unwrap_or(rest.len());
+    std::iter::once(all[start])
+        .chain(rest[..end].iter().copied())
+        .map(|l| format!("{l}\n"))
+        .collect::<String>()
+        .trim()
+        .to_string()
 }
 
 /// The bytes a size claim says: GitHub gives `digest: "sha256:<hex>"` on newer assets.
@@ -741,6 +769,30 @@ mod tests {
         assert_eq!(u.version, "1.3.4-android.88");
         assert!(u.notes.contains("HLS fix"));
         assert_eq!(u.published_at.as_deref(), Some("2026-12-21T16:00:00Z"));
+    }
+
+    #[test]
+    fn the_sheet_shows_the_whats_new_section_and_never_the_build_facts() {
+        // 0.8 (bug 8, Rez's 0.7 test): the release body carried the commit, the package id
+        // and the per-ABI sizes under "What's new". The sheet now gets the user's part alone.
+        let body = "## What's new\n\n- **No more zooming.** Pinching cannot enlarge the app.\n- **A steadier update.**\n\nUpdating from 0.7-beta: update from inside the app.\n\n## Technical details\n\n- **Commit**: fix(ci): a1b2c3d\n- **Package ID**: `app.rism.manager`\n- **APKs** (stripped Thin LTO + R8 minified): 28.1 MB\n";
+        let shown = whats_new(Some(body));
+        assert!(shown.starts_with("## What's new"));
+        assert!(shown.contains("No more zooming"));
+        assert!(shown.contains("Updating from 0.7-beta"));
+        assert!(!shown.contains("Commit"), "no commit talk: {shown}");
+        assert!(!shown.contains("Package ID"), "no package talk: {shown}");
+        assert!(!shown.contains("R8"), "no build talk: {shown}");
+        assert!(!shown.contains("Technical details"));
+        // A body written before this rule (0.7's: the user's part, no such heading) is shown whole.
+        let old = "- **Sound, in two rows.**\n- HLS fix\n";
+        assert_eq!(whats_new(Some(old)), old.trim());
+        // …and no body is no notes.
+        assert_eq!(whats_new(None), "");
+        assert_eq!(whats_new(Some("   ")), "");
+        // The section runs to the NEXT heading of any level.
+        let till_h3 = "## What's new\n- a\n### Notes\nmore";
+        assert_eq!(whats_new(Some(till_h3)), "## What's new\n- a");
     }
 
     #[test]
