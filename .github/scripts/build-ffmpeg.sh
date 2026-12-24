@@ -27,6 +27,11 @@
 set -euo pipefail
 
 WORK="${1:?work dir}"; DEST="${2:?dest jniLibs dir}"; shift 2
+# Both are resolved ABSOLUTE: the build subshells `cd` into each source tree, and a
+# relative DEST would then be resolved from inside it (CI #48's copy failure — the
+# mkdir had run from the caller's cwd, the cp from ffmpeg's own source dir).
+WORK="$(mkdir -p "$WORK" && cd "$WORK" && pwd)"
+DEST="$(mkdir -p "$DEST" && cd "$DEST" && pwd)"
 if [ "$#" -gt 0 ]; then ARCHS=("$@"); else ARCHS=(x86_64 aarch64 arm); fi
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LOCK="$HERE/media-runtime.lock.json"
