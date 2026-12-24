@@ -426,12 +426,14 @@ fn h264_with_aac_and_vp9_with_opus_pair_up_and_never_fall_back_to_mkv() {
         rf("140", None, AAC, "m4a", None),
         rf("251", None, OPUS, "webm", None),
     ]);
-    let c = at(&pairing(&info, Container::Mp4), 1080);
+    let choices = pairing(&info, Container::Mp4);
+    let c = at(&choices, 1080);
     assert_eq!(c.video_format_id.as_deref(), Some("137"), "MP4 asks for the H.264 picture");
     assert_eq!(c.audio_format_id.as_deref(), Some("140"), "…with the AAC sound: one family");
     assert_eq!(c.container, Container::Mp4, "so the merge is a copy into an MP4");
     for container in [Container::Webm, Container::Mkv] {
-        let c = at(&pairing(&info, container), 1080);
+        let choices = pairing(&info, container);
+        let c = at(&choices, 1080);
         assert_eq!(c.video_format_id.as_deref(), Some("248"), "{container:?}");
         assert_eq!(c.audio_format_id.as_deref(), Some("251"), "{container:?}");
         assert_eq!(c.container, if container == Container::Mkv { Container::Mkv } else { Container::Webm });
@@ -446,7 +448,8 @@ fn a_picture_whose_family_the_container_cannot_hold_takes_its_own_family_s_conta
     let only_vp9 = |audios: Vec<rism_video::Format>| {
         let mut f = vec![rf("248", VP9, None, "webm", Some(1080))];
         f.extend(audios);
-        at(&pairing(&info_of(f), Container::Mp4), 1080).clone()
+        let choices = pairing(&info_of(f), Container::Mp4);
+        at(&choices, 1080).clone()
     };
     let c = only_vp9(vec![rf("251", None, OPUS, "webm", None), rf("140", None, AAC, "m4a", None)]);
     assert_eq!(c.audio_format_id.as_deref(), Some("251"), "VP9 goes with Opus, whatever the list order");
@@ -456,18 +459,15 @@ fn a_picture_whose_family_the_container_cannot_hold_takes_its_own_family_s_conta
     assert_eq!(c.audio_format_id.as_deref(), Some("251"));
     assert_eq!(c.container, Container::Webm);
     // Only H.264, asked for a WebM (which cannot hold it): H.264 + AAC into an MP4.
-    let c = at(
-        &pairing(
-            &info_of(vec![
-                rf("137", H264, None, "mp4", Some(1080)),
-                rf("140", None, AAC, "m4a", None),
-                rf("251", None, OPUS, "webm", None),
-            ]),
-            Container::Webm,
-        ),
-        1080,
-    )
-    .clone();
+    let choices = pairing(
+        &info_of(vec![
+            rf("137", H264, None, "mp4", Some(1080)),
+            rf("140", None, AAC, "m4a", None),
+            rf("251", None, OPUS, "webm", None),
+        ]),
+        Container::Webm,
+    );
+    let c = at(&choices, 1080).clone();
     assert_eq!(c.video_format_id.as_deref(), Some("137"));
     assert_eq!(c.audio_format_id.as_deref(), Some("140"));
     assert_eq!(c.container, Container::Mp4, "the H.264 pair keeps its own container");
@@ -478,18 +478,15 @@ fn when_the_requested_family_has_no_sound_the_other_whole_pair_wins_over_mkv() {
     // H.264 at 1080p but no AAC anywhere; VP9 at 1080p with Opus: the MP4 (the requested
     // container) would need H.264 + Opus, which is an MKV. The whole same-family pair is
     // taken instead: VP9 + Opus in a WebM.
-    let c = at(
-        &pairing(
-            &info_of(vec![
-                rf("137", H264, None, "mp4", Some(1080)),
-                rf("248", VP9, None, "webm", Some(1080)),
-                rf("251", None, OPUS, "webm", None),
-            ]),
-            Container::Mp4,
-        ),
-        1080,
-    )
-    .clone();
+    let choices = pairing(
+        &info_of(vec![
+            rf("137", H264, None, "mp4", Some(1080)),
+            rf("248", VP9, None, "webm", Some(1080)),
+            rf("251", None, OPUS, "webm", None),
+        ]),
+        Container::Mp4,
+    );
+    let c = at(&choices, 1080).clone();
     assert_eq!(c.video_format_id.as_deref(), Some("248"), "the picture whose sound exists");
     assert_eq!(c.audio_format_id.as_deref(), Some("251"));
     assert_eq!(c.container, Container::Webm);
@@ -499,17 +496,14 @@ fn when_the_requested_family_has_no_sound_the_other_whole_pair_wins_over_mkv() {
 fn with_no_same_family_pair_anywhere_the_pair_is_still_mkv_and_said_to_be() {
     // H.264 alone with only Opus as sound: no container of ours holds that pair. It is still
     // offered (a desktop ffmpeg merges it), as the MKV it is — never labelled an MP4.
-    let c = at(
-        &pairing(
-            &info_of(vec![
-                rf("137", H264, None, "mp4", Some(1080)),
-                rf("251", None, OPUS, "webm", None),
-            ]),
-            Container::Mp4,
-        ),
-        1080,
-    )
-    .clone();
+    let choices = pairing(
+        &info_of(vec![
+            rf("137", H264, None, "mp4", Some(1080)),
+            rf("251", None, OPUS, "webm", None),
+        ]),
+        Container::Mp4,
+    );
+    let c = at(&choices, 1080).clone();
     assert_eq!(c.audio_format_id.as_deref(), Some("251"));
     assert_eq!(c.container, Container::Mkv, "an honest MKV, not a broken MP4");
 }
