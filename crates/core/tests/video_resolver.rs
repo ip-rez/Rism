@@ -681,7 +681,10 @@ async fn a_fresh_instagram_link_takes_the_same_path_and_sound_only_lands_in_musi
 
     let probe = core.probe_video_for_window(IG).await.unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 1);
-    assert!(matches!(seen.lock().unwrap()[0], ResolverRequest::Quick { url } if url == IG), "the page itself is sent to /quick");
+    assert!(
+        matches!(seen.lock().unwrap()[0], ResolverRequest::Quick { ref url } if url == IG),
+        "the page itself is sent to /quick"
+    );
     // Sound only: the original AAC track (`.m4a`, no conversion) is what a sound-only download
     // saves by default — the sheet's own default picks the row that needs no conversion.
     let audio = probe["choices"]

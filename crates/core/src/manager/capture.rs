@@ -3576,7 +3576,9 @@ mod file_name_tests {
         ];
 
         for (name, expected_cat, expected_subdir, size) in cases {
-            let url = server.url(&format!("/file/{name}?size={size}&throttle=256K"));
+            // Slow enough to see several progress ticks (they come every 250 ms): a file that
+            // is whole in a quarter of a second can finish before the first one (CI run #35).
+            let url = server.url(&format!("/file/{name}?size={size}&throttle=32K"));
             let info = core.capture(
                 NewItem {
                     url,
