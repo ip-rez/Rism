@@ -1088,16 +1088,30 @@ mod tests {
             Some(FormatSource::Stream("https://r.test/stream/tok-v".into())),
             "the token is what is downloaded from"
         );
-        // And through `answer_to_video_info` the URL a stream is given is the stream's.
+        // And through `answer_to_video_info` the URL a stream is given is the stream's. (The
+        // page has its sound track too: a page with no sound anywhere offers no video-only
+        // quality at all — the guard of 0.5 — which is not this test's question.)
+        let sound: ResolverFormat = serde_json::from_value(serde_json::json!({
+            "id": "140", "label": "Audio 130k", "ext": "m4a", "acodec": "mp4a.40.2",
+            "has_video": false, "has_audio": true, "filesize_approx": 4083640,
+            "direct_url": "https://rr1---sn-x.googlevideo.com/videoplayback?sig=server-bound",
+            "direct_usable": false, "stream_token": "tok-a",
+            "stream_url": "https://r.test/stream/tok-a", "download_via": "stream"
+        }))
+        .unwrap();
         let a = ResolveAnswer {
             ok: true,
             site: "youtube".into(),
-            formats: vec![f],
+            formats: vec![f, sound],
             ..Default::default()
         };
         let info = answer_to_video_info(&a, "https://www.youtube.com/watch?v=1", BASE);
-        assert_eq!(info.formats[0].url.as_deref(), Some("https://r.test/stream/tok-v"));
-        assert!(!info.formats[0].url.as_deref().unwrap().contains("googlevideo"));
+        let video = info.formats.iter().find(|x| x.format_id == "137").expect("the picture is offered");
+        assert_eq!(video.url.as_deref(), Some("https://r.test/stream/tok-v"));
+        assert!(!video.url.as_deref().unwrap().contains("googlevideo"));
+        for format in &info.formats {
+            assert!(!format.url.as_deref().unwrap_or("").contains("googlevideo"), "no YouTube format is downloaded from the CDN: {:?}", format.url);
+        }
     }
 
     #[test]
