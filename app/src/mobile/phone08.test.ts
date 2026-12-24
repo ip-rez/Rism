@@ -18,7 +18,6 @@ import { deleteDialogCopy } from "./StatsAndDeleteSheets";
 
 declare const process: { getBuiltinModule(id: "node:fs"): { readFileSync(path: URL, encoding: "utf8"): string } };
 const kt = () => process.getBuiltinModule("node:fs").readFileSync(new URL("../../src-tauri/gen/android/app/src/main/java/app/rism/manager/MainActivity.kt", import.meta.url), "utf8");
-const html = () => process.getBuiltinModule("node:fs").readFileSync(new URL("../../index.html", import.meta.url), "utf8");
 
 describe("0.8 · bug 1 — the whole app can never be pinch-zoomed", () => {
   const contract = () =>
@@ -31,20 +30,17 @@ describe("0.8 · bug 1 — the whole app can never be pinch-zoomed", () => {
     // the JVM test covers), and the policy turns zoom off at the WebView itself.
     // Anchored as a code line: a call left behind in a comment must not satisfy this.
     expect(onCreate).toMatch(/^\s*WebViewContract\.applyTo\(webView\)\s*$/m);
-    const policy = contract().slice(contract().indexOf("fun applyZoomPolicy("), contract().indexOf("const val PAGE_SCALE_PERCENT"));
+    const policy = contract().slice(contract().indexOf("fun applyViewportPolicy("), contract().indexOf("fun applyTo("));
     expect(policy).toContain("settings.setZoomSupported(false)");
     // …and the one place the policy meets Android's WebView turns that into the platform's
     // own switch (`setSupportZoom`: gesture AND on-screen controls, per WebSettings).
     expect(contract()).toContain("webView.settings.setSupportZoom(supported)");
     // Accessibility: the text zoom (the system font scale) is left to the system — never 100.
     expect(contract()).not.toMatch(/setTextZoom\(/);
-    // …and a zoom left behind by an earlier session starts over at the page's own size.
-    expect(contract()).toContain("setInitialScale(PAGE_SCALE_PERCENT)");
-    // The viewport never forbids scaling to the browser (that would break accessibility
-    // text zoom): the app-sized viewport is kept as it is.
-    expect(html()).toContain("width=device-width, initial-scale=1.0");
-    expect(html()).not.toMatch(/user-scalable\s*=\s*no/i);
-    expect(html()).not.toMatch(/maximum-scale\s*=\s*1/i);
+    // 0.9 corrected what 0.8 pinned here: `setInitialScale(100)` was the regression (Chromium
+    // divides it by the dip scale; the page landed at 0.308 on a 1220 px canvas), and the
+    // viewport meta now locks the page scale from the web side. The 0.9 contract is in
+    // phone09.test.ts; this file keeps only what 0.8 got right.
   });
 });
 
