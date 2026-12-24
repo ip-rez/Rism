@@ -1229,7 +1229,11 @@ mod tests {
     #[test]
     fn the_bundled_converter_takes_the_apps_real_inputs_to_the_four_chips() {
         use crate::model::AudioFormat;
-        let ff = Some(PathBuf::from("/n/lib/librism_ffmpeg.so"));
+        // A converter path that REALLY exists (the gate checks presence — the phone's
+        // nativeLibraryDir copy is there, and a missing one must refuse honestly).
+        let tmp = tempfile::tempdir().unwrap();
+        let ff = Some(tmp.path().join("librism_ffmpeg.so"));
+        std::fs::write(ff.as_ref().unwrap(), b"elf-bytes").unwrap();
         // AAC (M4A) and Opus (WebM) are the app's real sources; MP3/FLAC/Opus/M4A the chips.
         for (fmt, src, codec) in [
             (AudioFormat::Mp3, "m4a", "mp4a.40.2"),
@@ -1262,7 +1266,7 @@ mod tests {
         // A converter path that is not on disk is no converter.
         assert!(!bundled_converter_can_convert(
             &conv_job(AudioFormat::Mp3, "m4a", Some("mp4a.40.2")),
-            Some(&PathBuf::from("/missing/librism_ffmpeg.so"))
+            Some(&tmp.path().join("missing.so"))
         ));
         // Video re-encodes stay with the honest refusal: the converter is sound-only.
         let mut video = conv_job(AudioFormat::Mp3, "m4a", Some("mp4a.40.2"));
@@ -1273,7 +1277,10 @@ mod tests {
     #[test]
     fn the_gate_passes_what_the_device_can_finish_and_nothing_else() {
         use crate::model::AudioFormat;
-        let ff = Some(PathBuf::from("/n/lib/librism_ffmpeg.so"));
+        // The converter file exists (the gate checks presence, as the phone does).
+        let tmp = tempfile::tempdir().unwrap();
+        let ff = Some(tmp.path().join("librism_ffmpeg.so"));
+        std::fs::write(ff.as_ref().unwrap(), b"elf-bytes").unwrap();
         // The 0.4/0.6 merge shape — one separate video + one separate audio track, no
         // conversion: the engine muxer's own input. The gate must pass it (0.6's 1080p+
         // downloads ARE this shape; refusing it broke them before anything downloaded).
