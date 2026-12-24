@@ -45,6 +45,14 @@ src_of() { # src_of <name> -> prints "url sha256"
   $PY -c "import json,sys; e=json.load(open(sys.argv[1]))['_audio-convert']['sources'][sys.argv[2]]; print(e['url'], e['sha256'])" "$LOCK" "$1"
 }
 
+ext_of() { # ext_of <url> -> the tarball's real extension (.tar.xz / .tar.gz)
+  case "$1" in
+    *.tar.xz) echo ".tar.xz" ;;
+    *.tar.gz) echo ".tar.gz" ;;
+    *) echo "" ;;
+  esac
+}
+
 fetch_src() { # fetch_src <name> <dest-tarball>
   local name="$1" dest="$2"
   read -r url want < <(src_of "$name")
@@ -112,7 +120,8 @@ for ARCH in "${ARCHS[@]}"; do
   local_prefix="$W/prefix"; mkdir -p "$local_prefix"
 
   for name in ogg vorbis opus lame flac; do
-    tb="$W/$name.tarball"; fetch_src "$name" "$tb"
+    read -r url _ < <(src_of "$name")
+    tb="$W/$name$(ext_of "$url").tarball"; fetch_src "$name" "$tb"
     src="$W/src/$name"; extract_src "$name" "$tb" "$src"
     case "$name" in
       ogg)    build_lib "$name" "$src" "$local_prefix" "$ARCH" --disable-curl ;;
@@ -127,7 +136,8 @@ for ARCH in "${ARCHS[@]}"; do
     echo "  $name ok"
   done
 
-  tb="$W/ffmpeg.tarball"; fetch_src ffmpeg "$tb"
+  read -r url _ < <(src_of ffmpeg)
+  tb="$W/ffmpeg$(ext_of "$url").tarball"; fetch_src ffmpeg "$tb"
   fsrc="$W/src/ffmpeg"; extract_src ffmpeg "$tb" "$fsrc"
   triple="$(triple_of "$ARCH")"; api="$(api_of "$ARCH")"
   bin="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -142,7 +152,8 @@ for ARCH in "${ARCHS[@]}"; do
       --cc="$cc" --cxx="${cc}++" --strip="$strip_bin" --pkg-config=pkg-config \
       --prefix="$W/install" \
       --enable-static --disable-shared --enable-small --disable-debug --disable-doc \
-      --disable-programs --disable-everything --disable-autodetect \
+      --disable-ffprobe --disable-ffplay --disable-everything --disable-autodetect \
+      --disable-x86asm \
       $(ffmpeg_enable_set) \
       --enable-libmp3lame --enable-libopus --enable-libvorbis \
       --extra-cflags="-Os -ffunction-sections -fdata-sections -fPIC -I$local_prefix/include" \
@@ -179,7 +190,8 @@ done
 # before the APK is packed.
 echo "== host argv proof: the app's argv against all four chips =="
 PROOF="$WORK/host-argv-proof"; rm -rf "$PROOF"; mkdir -p "$PROOF/src"
-tb="$PROOF/ffmpeg.tarball"; fetch_src ffmpeg "$tb"
+read -r url _ < <(src_of ffmpeg)
+tb="$PROOF/ffmpeg$(ext_of "$url").tarball"; fetch_src ffmpeg "$tb"
 extract_src ffmpeg "$tb" "$PROOF/src/ffmpeg"
 (
   cd "$PROOF/src/ffmpeg"
@@ -187,7 +199,8 @@ extract_src ffmpeg "$tb" "$PROOF/src/ffmpeg"
     --target-os=linux --arch=x86_64 \
     --prefix="$PROOF/install" \
     --enable-static --disable-shared --enable-small --disable-debug --disable-doc \
-    --disable-programs --disable-everything --disable-autodetect \
+    --disable-ffprobe --disable-ffplay --disable-everything --disable-autodetect \
+    --disable-x86asm \
     $(ffmpeg_enable_set) \
     --enable-libmp3lame --enable-libopus --enable-libvorbis \
     --extra-cflags="-Os" \
