@@ -228,8 +228,9 @@ jobs:
           # CI run #29). InstallContract is the pure decision behind MainActivity.installApk / installOutcome;
           # its unit tests run on the JVM (no emulator): the launch codes are never "error", the
           # APK check, what became of a launch, the exception → code mapping. WebViewContract
-          # (0.8, bug 1) is the zoom policy MainActivity.onWebViewCreate applies: zoom gestures
-          # off, the system's text size never forced back.
+          # (0.8 bug 1, 0.9) is what MainActivity.onWebViewCreate applies: no page-scale override,
+          # every zoom switch off, the system's text size never forced back, and the insets
+          # carried into every document as fractional CSS pixels.
           ./gradlew :app:testArm64ReleaseUnitTest \
             --tests 'app.rism.manager.InstallContractTest' \
             --tests 'app.rism.manager.WebViewContractTest' \
@@ -279,14 +280,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_DIR: ${{ runner.temp }}/release
-          TAG: v0.8.0-beta.1
-          VERSION_DISPLAY: 0.8-beta
+          TAG: v0.9.0-beta.1
+          VERSION_DISPLAY: 0.9-beta
         run: |
           mkdir -p "$RELEASE_DIR"
           # Each verified APK is copied under the name the in-app updater parses:
-          # `Rism-<version>-<abi>.apk` (Rism-0.8-beta-arm64-v8a.apk for this beta line).
+          # `Rism-<version>-<abi>.apk` (Rism-0.9-beta-arm64-v8a.apk for this beta line).
           # Sizes go into the release notes (`abi<TAB>MB` per line). apks.tsv is written in app/.
-          VERSION_DISPLAY="0.8-beta"
+          VERSION_DISPLAY="0.9-beta"
           : > "$RELEASE_DIR/sizes.tsv"
           while IFS=$'\t' read -r abi bytes path; do
             cp "$path" "$RELEASE_DIR/Rism-${VERSION_DISPLAY}-${abi}.apk"
@@ -298,34 +299,21 @@ jobs:
           # The sizes go to the build log (the report reads them from there), not to the note.
           sizes = [l.split("\t") for l in pathlib.Path(os.environ["RELEASE_DIR"], "sizes.tsv").read_text().splitlines() if l]
           print("APK sizes (MB): " + ", ".join(f"{abi}={mb}" for abi, mb in sizes))
-          # What is new in this release (0.8): in the user's words, short, and nothing a person
+          # What is new in this release (0.9): in the user's words, short, and nothing a person
           # cannot act on — no commit, build, package or size talk in this part (the updater
           # sheet shows exactly this section). Truthful: what changed in the code, and no claim
           # about a phone it has not been tried on.
           whats_new = (
               "## What's new\n\n"
-              "- **The app no longer zooms.** Pinching cannot enlarge the whole screen and cut off "
-              "the buttons any more. Your phone's text size setting still applies.\n"
-              "- **The audio button says what you get.** Audio · Original downloads the track as it "
-              "is; Audio · Convert (MP3, FLAC, Opus, M4A) downloads exactly the format you picked. "
-              "The selected row and chip are clearly marked.\n"
-              "- **A sensible quality is selected for you** — not the largest file. Large files are "
-              "marked before you take them.\n"
-              "- **The download screen shows real numbers.** Percent, downloaded size, speed and time "
-              "left now match the list, with a proper progress bar.\n"
-              "- **A smoother update.** The update screen keeps its shape from start to finish, its "
-              "speed and time left stay steady, and after installing, Rism tells you what is new.\n"
-              "- **Reading a link is more reliable.** A slow first read is tried again on its own, "
-              "and if a video is still getting ready the screen says so instead of waiting silently.\n"
-              "- **Your clipboard stays yours.** Rism offers a copied link only if you turn that on "
-              "in Settings, and never reads it without a tap. Messages no longer cover buttons.\n"
-              "- **Clearer names and messages.** File names no longer carry the video's code, the "
-              "title and header read correctly in Persian, and Delete says exactly what it will "
-              "remove.\n\n"
-              "Updating from 0.7-beta: open Rism and update from inside the app — this is a normal "
-              "release, so the updater in 0.7-beta sees it.\n\n"
+              "- **The screen is at its real size again.** Text and buttons are no longer enlarged "
+              "or shrunk, and pinching cannot zoom the whole app.\n"
+              "- **The header and the bottom bar are fully visible.** The title sits under the "
+              "clock, and Downloads, Queues, Categories and Settings sit above the gesture area.\n"
+              "- **Nothing is cut off on small phones.** The first-launch screens and the status "
+              "filter fit a narrow or short screen.\n\n"
+              "Your phone's text size setting still applies.\n\n"
           )
-          # The note IS the What's new. The 0.7 updater on a phone shows this whole body under
+          # The note IS the What's new. The 0.8 updater on a phone shows this whole body under
           # its "Show all", so there is no commit, build, package or size talk anywhere in it:
           # the APKs are the release's own assets, listed under the note on GitHub.
           notes = whats_new

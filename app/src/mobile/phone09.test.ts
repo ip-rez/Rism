@@ -10,10 +10,62 @@ const kt = read("../../src-tauri/gen/android/app/src/main/java/app/rism/manager/
 const contract = read("../../src-tauri/gen/android/app/src/main/java/app/rism/manager/WebViewContract.kt");
 const html = read("../../index.html");
 const css = read("./mobile.css");
+const cargoToml = read("../../../Cargo.toml");
+const pkg = read("../../package.json");
+const tauriConf = read("../../src-tauri/tauri.conf.json");
+const tauriAndroid = read("../../src-tauri/tauri.android.conf.json");
+const ci = read("../../../.github/workflows/android-ci.yml");
+const readme = read("../../../README.md");
 
 /** A Kotlin block from its signature to the next top-level member, comments dropped. */
 const kotlinBlock = (src: string, from: string, to: string) => src.slice(src.indexOf(from), src.indexOf(to));
 const code = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+
+describe("0.9 · one source for the version", () => {
+  const version = () => cargoToml().match(/^version = "([^"]+)"/m)![1];
+  const display = (v: string) => v.replace(/\.0-beta\.1$/, "-beta");
+
+  it("every file that names the version names the workspace's", () => {
+    // Cargo.toml is the one source (0.8's rule). The Tauri configs and package.json follow it;
+    // a drift here is an APK whose updater refuses its own next release.
+    const v = version();
+    expect(v).toMatch(/^\d+\.\d+\.0-beta\.1$/);
+    expect(JSON.parse(pkg()).version).toBe(v);
+    expect(JSON.parse(tauriConf()).version).toBe(v);
+    expect(JSON.parse(tauriAndroid()).version).toBe(v);
+    expect(JSON.parse(tauriAndroid()).bundle.android.versionCode % 1000).toBe(1);
+  });
+
+  it("the versionCode went one step up from the previous beta's, and never back", () => {
+    // The documented ladder (Cargo.toml): 0.4-beta = 2003001 … 0.8-beta = 2007001 — each beta
+    // step is one thousand, so the step after 0.8-beta is 2008001.
+    const code = JSON.parse(tauriAndroid()).bundle.android.versionCode;
+    const minor = Number(version().split(".")[1]);
+    expect(code).toBe(2000000 + (minor - 1) * 1000 + 1);
+    expect(cargoToml()).toContain(`0.${minor}-beta = ${code})`);
+    // …and this release is the step AFTER 0.8-beta (2007001): an update from the 0.8 phone
+    // installs only over a higher code.
+    expect(minor).toBeGreaterThanOrEqual(9);
+    expect(code).toBeGreaterThan(2007001);
+  });
+
+  it("the release step publishes this version as a normal release with the updater's file names", () => {
+    const v = version();
+    const step = ci().slice(ci().indexOf("- name: Publish GitHub Release"));
+    expect(step).toContain(`TAG: v${v}`);
+    expect(step).toContain(`VERSION_DISPLAY: ${display(v)}`);
+    expect(step).toContain(`VERSION_DISPLAY="${display(v)}"`);
+    // Normal, Latest, never a draft or a prerelease: the 0.8 updater only sees a final release.
+    expect(step).not.toMatch(/--prerelease|--draft/);
+    expect(step).toMatch(/gh release create "\$TAG"/);
+  });
+
+  it("the README names the same release", () => {
+    const v = version();
+    expect(readme()).toContain(`**Rism ${display(v)}** (\`v${v}\`)`);
+    expect(readme()).toContain(`Rism-${display(v)}-<abi>.apk`);
+  });
+});
 
 describe("0.9 · the page scale is 100 % — the WebView never overrides it", () => {
   it("the WebView never sets an initial page scale", () => {
