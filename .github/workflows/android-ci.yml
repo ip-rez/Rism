@@ -182,6 +182,29 @@ jobs:
           JNI=app/src-tauri/gen/android/app/src/main/jniLibs
           bash .github/scripts/pack-media-runtime.sh "$JNI" "${{ runner.temp }}/media-runtime-work"
 
+      - name: Install host codec dev packages (the smoke build links the same encoder libs)
+        run: |
+          # The 0.7 build step's host smoke compiles ffmpeg with the SAME enable set as the
+          # Android binaries and runs all four conversions with the app's exact argv. That
+          # configure needs the encoder headers/libs on the host (the runner image ships
+          # pkg-config but none of these dev packages); the pinned-source cross builds below
+          # bring their own static copies for the APK.
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libmp3lame-dev libopus-dev libvorbis-dev libogg-dev libflac-dev
+
+      - name: Build the minimal audio-only ffmpeg for every ABI (0.7; sources SHA-256 locked)
+        working-directory: .
+        run: |
+          set -euo pipefail
+          # The 0.7 phone-side converter behind Audio · Convert: jniLibs/<abi>/librism_ffmpeg.so.
+          # Audio-only (the four chips' decoders/encoders/muxers only), LGPL, statically linked
+          # against its pinned libmp3lame/libopus/libvorbis/libogg/libflac — sources and
+          # checksums in media-runtime.lock.json (_audio-convert). The step below reports the
+          # per-ABI size; the 50 MB APK cap is enforced per APK later either way.
+          JNI=app/src-tauri/gen/android/app/src/main/jniLibs
+          bash .github/scripts/build-ffmpeg.sh "${{ runner.temp }}/ffmpeg-build" "$JNI"
+
       - name: Build release APKs (arm64-v8a, armeabi-v7a, x86_64)
         env:
           CARGO_INCREMENTAL: 0
@@ -247,17 +270,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_DIR: ${{ runner.temp }}/release
-          TAG: v0.6.0-beta.1
+          TAG: v0.7.0-beta.1
           COMMIT_SHA: ${{ github.sha }}
           RUN_NUM: ${{ github.run_number }}
-          VERSION_DISPLAY: 0.6-beta
+          VERSION_DISPLAY: 0.7-beta
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           mkdir -p "$RELEASE_DIR"
           # Each verified APK is copied under the name the in-app updater parses:
-          # `Rism-<version>-<abi>.apk` (Rism-0.6-beta-arm64-v8a.apk for this beta line).
+          # `Rism-<version>-<abi>.apk` (Rism-0.7-beta-arm64-v8a.apk for this beta line).
           # Sizes go into the release notes (`abi<TAB>MB` per line). apks.tsv is written in app/.
-          VERSION_DISPLAY="0.6-beta"
+          VERSION_DISPLAY="0.7-beta"
           : > "$RELEASE_DIR/sizes.tsv"
           while IFS=$'\t' read -r abi bytes path; do
             cp "$path" "$RELEASE_DIR/Rism-${VERSION_DISPLAY}-${abi}.apk"
@@ -279,25 +302,21 @@ jobs:
           # code, and nothing about a phone it has not been tried on.
           whats_new = (
               "## What's new\n\n"
-              "- **A faster quality menu.** A YouTube link opens its quality menu right away: the title, "
-              "the picture and the qualities are there in about a second, and the sizes fill in while you "
-              "pick (the sheet says it is getting the video ready). Pick a quality on it and the download "
-              "starts by itself the moment it is.\n"
-              "- **Steadier YouTube downloads.** YouTube videos are downloaded through one steady stream that "
-              "continues from where it stopped — across pause, resume and a retry — and when a download link "
-              "runs out, Rism asks for a fresh one once and goes on.\n"
-              "- **Instagram with an automatic fallback.** Instagram files are downloaded straight from the "
-              "site first; when that link fails, Rism tries the other way once, on its own.\n"
-              "- **Sound only, saved as it is.** Sound only keeps the track the page has (M4A for AAC, with "
-              "no conversion) and lands in Music under its real file type.\n"
-              "- **Picture and sound from the same family.** A video's picture and sound are always taken "
-              "from one family (H.264 with AAC into an MP4, VP9 with Opus into a WebM), so a download is never "
-              "forced into an MKV and plays on more phones.\n"
-              "- **Only whole files are saved.** A video is put together only when every part of it arrived "
-              "whole; a part that came short is fetched again, and if it cannot be had, Rism says so instead "
-              "of saving a broken file.\n\n"
-              "Updating from 0.5-beta: open Rism and update from inside the app — this release is a normal "
-              "one, so the updater in 0.5-beta sees it.\n\n"
+              "- **Sound, in two rows.** The sound-only choices are now two: Audio · Original (the track "
+              "exactly as the page has it, its codec and size beside the row) and Audio · Convert — with "
+              "MP3, FLAC, Opus and M4A right inside the same sheet, each with its approximate size before "
+              "you download. Your format is remembered for the next time, and the download button says "
+              "what you get (Download MP3).\n"
+              "- **Real conversion on your phone.** The four formats are converted on the device by a "
+              "small audio-only converter shipped inside the app — no server, no waiting room. Its build "
+              "is verified in CI with the app's own exact commands, and on the phone a cancelled "
+              "conversion leaves nothing half-done behind; the converted file is checked before it is "
+              "called done.\n"
+              "- **Sound saving fixed.** With the default settings (cover art and chapters on), saving a "
+              "sound track used to fail at the last step with a wrong message. Now the track itself saves "
+              "cleanly, and anything this build cannot do is said before anything is downloaded.\n\n"
+              "Updating from 0.6-beta: open Rism and update from inside the app — this release is a normal "
+              "one, so the updater in 0.6-beta sees it.\n\n"
           )
           notes = (
               f"## Rism {version_display} ({tag})\n\n"

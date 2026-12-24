@@ -20,6 +20,14 @@ type Change = { since: string; icon: IconName; title: string; body: string; cred
  */
 const CHANGES: Change[] = [
   {
+    since: "0.7.0-beta.1",
+    icon: "music",
+    title: tk("Sound in two rows, converted on the phone"),
+    body: tk(
+      "Sound only is two choices now: the track exactly as the page has it (Audio · Original), or Audio · Convert with MP3, FLAC, Opus and M4A in the same sheet — each with its size before you download, your format remembered, and the conversion really run on your phone. A sound track with the default settings saves cleanly again.",
+    ),
+  },
+  {
     since: "0.6.0-beta.1",
     icon: "video",
     title: tk("A faster quality menu, steadier downloads"),

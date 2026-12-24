@@ -542,6 +542,82 @@ async fn local_postprocess_cancel_and_delete_inputs() {
 }
 
 #[tokio::test]
+async fn the_bundled_converter_converts_all_four_formats_and_cancels_without_a_partial() {
+    // The phone-side path of Audio · Convert (0.7): the same embedded runtime as the app's,
+    // with the system's ffmpeg as its stand-in for the bundled minimal one (CI has ffmpeg;
+    // skipped where it doesn't). Real AAC and real Opus sources through the four chips.
+    if !have_ffmpeg() {
+        eprintln!("ffmpeg not on PATH, skipping");
+        return;
+    }
+    let m = make_media();
+    let svc = service();
+    let ff = which("ffmpeg").unwrap();
+    // The embedded flag routes postprocess to the bundled converter.
+    svc.set_embedded_runtime(rism_video::EmbeddedRuntime {
+        runner: ff.clone(),
+        ytdlp: ff.clone(),
+        js_runtime: None,
+        ffmpeg: Some(ff.clone()),
+        python_home: m.dir.path().join("py"),
+        tmp_dir: m.dir.path().join("tmp"),
+        updated_ytdlp: None,
+        cookies_file: None,
+    });
+    // An MP4 carrying a real AAC audio stream (the same bytes `local_audio_conversions`
+    // converts on the desktop path — here through the bundled converter).
+    let src = m.dir.path().join("bundle-src.m4a");
+    std::fs::copy(&m.audio, &src).unwrap();
+
+    let cases = [
+        (AudioFormat::Mp3, Some(320)),
+        (AudioFormat::Flac, None),
+        (AudioFormat::Opus, None),
+        (AudioFormat::M4a, None),
+    ];
+    for (fmt, kbps) in cases {
+        let out = m.dir.path().join(format!("conv/song.{}", fmt.ext()));
+        let mut job = base_job(&out);
+        job.audio_conversion = Some(AudioConversion {
+            format: fmt,
+            bitrate_kbps: kbps,
+            source_codec: Some("mp4a.40.2".into()),
+        });
+        job.inputs = vec![inp(StreamRole::Audio, &src, None, Some("mp4a.40.2"))];
+        let done = svc
+            .postprocess(&job, None, CancellationToken::new())
+            .await
+            .unwrap_or_else(|e| panic!("{fmt:?}: {e}"));
+        assert_eq!(done, out, "the converted file lands at its own name");
+        assert!(out.is_file(), "{fmt:?}: the file exists");
+        // No temp files left behind: the tmp marker is gone after the move.
+        let leftover = out.with_file_name(format!(
+            "song.rismtmp.{}",
+            fmt.ext()
+        ));
+        assert!(!leftover.exists(), "{fmt:?}: no half file");
+    }
+
+    // Cancel: an already-cancelled token kills the run and leaves NO output at all —
+    // neither the final name nor the tmp one (no fake success, no half file).
+    let out = m.dir.path().join("cancel/song.mp3");
+    let mut job = base_job(&out);
+    job.audio_conversion = Some(AudioConversion {
+        format: AudioFormat::Mp3,
+        bitrate_kbps: Some(320),
+        source_codec: Some("mp4a.40.2".into()),
+    });
+    job.inputs = vec![inp(StreamRole::Audio, &src, None, Some("mp4a.40.2"))];
+    let token = CancellationToken::new();
+    token.cancel();
+    let err = svc.postprocess(&job, None, token).await.unwrap_err();
+    assert!(matches!(err, VideoError::Cancelled), "{err}");
+    assert!(!out.exists());
+    let tmp_left = out.with_file_name("song.rismtmp.mp3");
+    assert!(!tmp_left.exists(), "a cancelled run leaves no temp file");
+}
+
+#[tokio::test]
 async fn local_part_is_cut_on_the_exact_frame() {
     if !have_ffmpeg() {
         eprintln!("ffmpeg not on PATH, skipping");

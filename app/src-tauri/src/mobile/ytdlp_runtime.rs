@@ -14,6 +14,7 @@ use tauri::{AppHandle, Manager};
 const PYTHON_LAUNCHER: &str = "librism_python.so";
 const YTDLP_SCRIPT: &str = "librism_ytdlp.so";
 const QJS_BINARY: &str = "librism_qjs.so";
+const FFMPEG_BINARY: &str = "librism_ffmpeg.so";
 const PYDATA_ARCHIVE: &str = "librism_pydata.zip.so";
 
 /// Configures the bundled yt-dlp runtime for this process. Safe to call once at startup;
@@ -76,10 +77,17 @@ fn install_inner(app: &AppHandle, core: &Core) -> bool {
         let js_runtime = rt_qjs
             .is_file()
             .then(|| ("quickjs".to_string(), rt_qjs.clone()));
+        // The 0.7 audio converter: bundled but optional — an APK without it keeps every
+        // other video feature, and Audio · Convert falls back to the honest refusal.
+        let ffmpeg = native
+            .join(FFMPEG_BINARY)
+            .is_file()
+            .then(|| native.join(FFMPEG_BINARY));
         let rt = EmbeddedRuntime {
             runner: rt_runner,
             ytdlp: rt_ytdlp,
             js_runtime,
+            ffmpeg,
             python_home: data_dir.join("usr"),
             tmp_dir,
             // Where an update downloaded from inside the app WOULD be written; the app no

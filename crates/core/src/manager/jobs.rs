@@ -1177,32 +1177,45 @@ impl VideoJob {
             Plan::YtDlp(video.plan_ytdlp_forced(&info, &choice, &opts, &ctx))
         };
         match plan {
-            Plan::Accelerated(plan) => match self.run_accelerated(core, item, plan).await {
-                Ok(done) => Ok(done),
-                // Not enough room to put the video together: yt-dlp would download it all again
-                // and fill the disk (#49).
-                Err(e) if e.downcast_ref::<NotEnoughSpace>().is_some() => Err(e),
-                Err(e) if via_resolver => {
-                    // Resolver-only (0.5): the device's yt-dlp is not run for this page, not
-                    // even now. The failure is the download's own, and it is returned as is.
-                    Err(e)
-                }
-                Err(e) if self.stop.lock().is_none() && !video.is_embedded() => {
-                    tracing::warn!(
-                        "accelerated video download failed ({e:#}); falling back to yt-dlp"
-                    );
-                    self.handles.lock().clear();
-                    let job = video.plan_ytdlp_forced(&info, &choice, &opts, &ctx);
-                    let done = self.run_ytdlp(core, job).await;
-                    // yt-dlp saved the video by itself: what the first try downloaded is of no
-                    // use now, and its folder would stay next to the video (#108).
-                    if done.is_ok() {
-                        remove_temp_dir(&video_temp_dir(item)).await;
+            Plan::Accelerated(plan) => {
+                // Nothing is downloaded before the job can be finished on this device (0.7):
+                // on Android there is no ffmpeg to fall back on, so a plan the bundled
+                // runtime cannot finish (a separate pair the muxer cannot take, an encode it
+                // cannot do) is refused HERE, in the plan's own words — the user never pays
+                // for a whole file only to watch it fail at the last step (the shape of the
+                // 0.6 phone bug).
+                if video.is_embedded() {
+                    if let Err(e) = finishable_before_download(&plan.post, &video) {
+                        return Err(e);
                     }
-                    done
                 }
-                Err(e) => Err(e),
-            },
+                match self.run_accelerated(core, item, plan).await {
+                    Ok(done) => Ok(done),
+                    // Not enough room to put the video together: yt-dlp would download it all again
+                    // and fill the disk (#49).
+                    Err(e) if e.downcast_ref::<NotEnoughSpace>().is_some() => Err(e),
+                    Err(e) if via_resolver => {
+                        // Resolver-only (0.5): the device's yt-dlp is not run for this page, not
+                        // even now. The failure is the download's own, and it is returned as is.
+                        Err(e)
+                    }
+                    Err(e) if self.stop.lock().is_none() && !video.is_embedded() => {
+                        tracing::warn!(
+                            "accelerated video download failed ({e:#}); falling back to yt-dlp"
+                        );
+                        self.handles.lock().clear();
+                        let job = video.plan_ytdlp_forced(&info, &choice, &opts, &ctx);
+                        let done = self.run_ytdlp(core, job).await;
+                        // yt-dlp saved the video by itself: what the first try downloaded is of no
+                        // use now, and its folder would stay next to the video (#108).
+                        if done.is_ok() {
+                            remove_temp_dir(&video_temp_dir(item)).await;
+                        }
+                        done
+                    }
+                    Err(e) => Err(e),
+                }
+            }
             Plan::YtDlp(job) if video.is_embedded() || via_resolver => {
                 let _ = job;
                 Err(anyhow!(NO_EMBEDDED_RUNTIME))
@@ -1910,6 +1923,26 @@ fn check_room_to_merge(post: &rism_video::PostProcess) -> Result<()> {
     let dir = post.output_path.parent().unwrap_or(Path::new("."));
     room_to_merge(streams + MARGIN, crate::platform::available_space(dir))?;
     Ok(())
+}
+
+/// Whether this device can finish the plan's post-process step at all. `video.is_embedded()`
+/// says the bundled runtime is in place; on it there is no ffmpeg to download, so the only
+/// finishers are the runtime's own (save the track, the engine's MP4 muxer, and — 0.7 — the
+/// bundled audio converter). A plan none of them can finish is refused before the download.
+fn finishable_before_download(
+    post: &rism_video::PostProcess,
+    video: &rism_video::VideoService,
+) -> Result<()> {
+    if rism_video::embedded::finishable_on_device(
+        post,
+        video.embedded_runtime().and_then(|rt| rt.ffmpeg).as_ref(),
+    ) {
+        return Ok(());
+    }
+    // Not a finish this device can do (the same words the post-process step would say,
+    // said BEFORE any byte is fetched): one finished file / Audio · Original.
+    let err = rism_video::embedded::unfinishable_error(post);
+    Err(anyhow!("{}", err))
 }
 
 /// `needed` bytes against what's `free` (unknown: assumed enough).

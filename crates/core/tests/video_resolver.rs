@@ -213,6 +213,7 @@ async fn core_with_retries(dir: &Path, marker: &Path, max_retries: u32) -> Core 
         runner: ytdlp.clone(),
         ytdlp,
         js_runtime: None,
+        ffmpeg: None,
         python_home: dir.join("py"),
         tmp_dir: dir.join("tmp"),
         updated_ytdlp: None,

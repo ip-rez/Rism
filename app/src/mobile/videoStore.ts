@@ -53,6 +53,8 @@ export interface VideoState {
   info: VideoInfo | null;
   /** The quality picked (the default, or the user's). */
   choice: VideoChoice | null;
+  /** 0.7: the Audio · Convert chip in effect, or null for Audio · Original. */
+  convertFormat: ConvertFormat | null;
   /** The category the file will be filed in: `video` or `music`. */
   category: "video" | "music" | null;
   /** The ids of the downloads this flow started (one, or a playlist's). */
@@ -82,6 +84,8 @@ export type VideoAction =
   | { type: "resolved"; info: VideoInfo }
   | { type: "failed"; raw: string; offline: boolean }
   | { type: "pick"; choice: VideoChoice }
+  /** Audio · Convert: the chip's format (0.7); null is Audio · Original. */
+  | { type: "pickConvert"; fmt: ConvertFormat | null }
   | { type: "start" }
   | { type: "started"; itemId: string; itemIdList: string[] }
   | { type: "progress"; itemId: string; received: number; total: number; speed: number; eta: number; now?: number }
@@ -98,6 +102,7 @@ export const initialVideo = (): VideoState => ({
   url: "",
   info: null,
   choice: null,
+  convertFormat: null,
   category: null,
   itemIds: [],
   progress: null,
@@ -179,6 +184,38 @@ export function qualityRows(info: VideoInfo, embedded: boolean): QualityRow[] {
   return rows.sort((a, b) => rank(a) - rank(b) || (b.choice.height ?? 0) - (a.choice.height ?? 0) || (ANDROID_LIMITS.usable(a.choice) ? 0 : 1) - (ANDROID_LIMITS.usable(b.choice) ? 0 : 1));
 }
 
+/** The two audio rows (0.7): Audio · Original (the track as the page has it, codec and size
+ *  beside the row) and Audio · Convert (the chip sheet lives inside the same sheet — the
+ *  chips are rendered from `convertFormat`, not as rows). The four old audio rows are gone.
+ *  The Original row's choice is the engine's best no-encode audio choice (M4A for AAC, Opus
+ *  for an Opus-only source); `null` when the page has no sound. */
+export function audioTwoRows(
+  info: VideoInfo,
+  embedded: boolean,
+): { original: QualityRow; originalChoice: VideoChoice | null } | null {
+  const choices = info.choices ?? [];
+  const usable = embedded ? choices.filter(ANDROID_LIMITS.usable) : choices;
+  const audio = usable.filter((c) => c.kind === "audio");
+  if (audio.length === 0) return null;
+  // The engine computes every audio choice from ONE best source: any row carries its size
+  // and codec; the original one is the no-encode row when it exists.
+  const original = audio.find((c) => !c.needsEncode) ?? audio[0] ?? null;
+  const labelSrc = original?.sourceExt?.toLowerCase();
+  const codecLabel =
+    (original?.acodec ?? "").toUpperCase() ||
+    (labelSrc === "webm" || labelSrc === "ogg" || labelSrc === "opus" ? "Opus" : labelSrc ? "AAC" : "");
+  const name = codecLabel === "Opus" ? "Opus" : "M4A";
+  return {
+    originalChoice: original,
+    original: {
+      choice: original as VideoChoice,
+      kind: "audio",
+      label: t("Audio · Original — {name}", { name }),
+      size: sizeOf(original as VideoChoice),
+    },
+  };
+}
+
 /** The sound-only choice a download saves when none was picked (0.6): the original track —
  *  the first sound row that needs no conversion, saved exactly as the page has it (an `.m4a`
  *  for AAC, a `.webm` for Opus) in Music. Only when every sound row is a conversion is the
@@ -186,6 +223,70 @@ export function qualityRows(info: VideoInfo, embedded: boolean): QualityRow[] {
 export function pickDefaultAudio(choices: VideoChoice[]): VideoChoice | null {
   const audio = choices.filter((c) => c.kind === "audio");
   return audio.find((c) => !c.needsEncode) ?? audio[0] ?? null;
+}
+
+/** The four Audio · Convert formats (0.7), in chip order. */
+export const CONVERT_FORMATS = ["mp3", "flac", "opus", "m4a"] as const;
+export type ConvertFormat = (typeof CONVERT_FORMATS)[number];
+
+/** The stored Audio · Convert format (null = Audio · Original). Settings › Audio format
+ *  seeds it the first time; picking a chip stores it back for the next sheet. */
+export function storedConvertFormat(settingsAudio: string | null | undefined): ConvertFormat | null {
+  const f = (settingsAudio ?? "").toLowerCase() as ConvertFormat;
+  return CONVERT_FORMATS.includes(f) ? f : null;
+}
+
+/** The default Audio row's codec-and-size line, from the engine's own estimates. */
+export function audioOriginalSub(choice: VideoChoice): string {
+  const codec = (choice.acodec ?? "").toUpperCase() || undefined;
+  const size = sizeOf(choice);
+  const parts = [codec, size ? `≈ ${size.replace(/^≈\s*/, "")}` : null].filter(Boolean);
+  return parts.join(" · ") || t("original quality");
+}
+
+/** Whether the Convert chip's format is what the original track already is (its file type):
+ *  picking it converts nothing — the original file is saved under its own type. AAC rides
+ *  in `.m4a`/`.mp4`/`.aac` shells; Opus in `.webm`/`.opus`/`.ogg`/`.oga` (a YouTube Opus
+ *  track IS a WebM). An Opus source asked as M4A is not included: an Opus stream in an MP4
+ *  shell plays almost nowhere, so that one is a real (refused) conversion. */
+export function chipIsOriginalFormat(choice: VideoChoice | null | undefined, fmt: ConvertFormat): boolean {
+  if (!choice) return false;
+  const src = (choice.sourceExt ?? "").toLowerCase();
+  const aacShell = src === "m4a" || src === "mp4" || src === "aac";
+  const opusShell = src === "webm" || src === "opus" || src === "ogg" || src === "oga";
+  return (fmt === "m4a" && aacShell) || (fmt === "opus" && opusShell) || src === fmt;
+}
+
+/** Whether the engine's converter can actually produce `fmt` from this track. The one
+ *  impossible chip is Opus → M4A (an Opus stream in an MP4 shell plays almost nowhere):
+ *  shown disabled, never offered as a download. */
+export function chipAvailable(choice: VideoChoice | null | undefined, fmt: ConvertFormat): boolean {
+  if (!choice) return false;
+  const src = (choice.sourceExt ?? "").toLowerCase();
+  const opusShell = src === "webm" || src === "opus" || src === "ogg" || src === "oga";
+  return !(fmt === "m4a" && opusShell);
+}
+
+/** The approximate size of a Convert chip's output (before the download). MP3 is computed
+ *  from its own bitrate (320 kbps × length) and FLAC from its typical lossless rate
+ *  (~900 kbps × length — 3–5× a compressed source; the source's size says nothing about
+ *  either re-encode). The other chips keep roughly the source's size, so the engine's
+ *  estimate for the original choice stands in; nothing is shown without a basis. */
+export function chipEstimate(
+  choice: VideoChoice | null | undefined,
+  fmt: ConvertFormat,
+  duration: number | null | undefined,
+): string {
+  const rate = fmt === "mp3" ? 320_000 : fmt === "flac" ? 900_000 : null;
+  if (rate !== null) {
+    if (!duration) return "";
+    const mb = ((rate / 8) * duration) / 1_048_576;
+    return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb >= 100 ? mb.toFixed(0) : mb.toFixed(1)} MB`;
+  }
+  const srcSize = choice?.estSize && choice.estSize > 0 ? choice.estSize : null;
+  if (!srcSize) return "";
+  const mb = srcSize / 1_048_576;
+  return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb >= 100 ? mb.toFixed(0) : mb.toFixed(1)} MB`;
 }
 
 /** The default choice: the best video (merged by the app when the tracks come separately).
@@ -299,7 +400,16 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
     case "failed":
       return { ...s, step: "error", error: explainVideoError(a.raw, a.offline), errorKind: explainVideoError(a.raw, a.offline).kind };
     case "pick":
+      // An audio pick of the ORIGINAL row clears the Convert chip (0.7): the two rows are
+      // mutually exclusive radios. A video pick leaves the chip alone (it applies to audio
+      // only and is remembered for the next sound-only sheet).
+      if (a.choice.kind === "audio" && s.convertFormat) {
+        return s.step === "ready" || s.step === "preparing" ? { ...s, choice: a.choice, convertFormat: null, category: categoryOf(a.choice) } : s;
+      }
       return s.step === "ready" || s.step === "preparing" ? { ...s, choice: a.choice, category: categoryOf(a.choice) } : s;
+    case "pickConvert":
+      if (s.step !== "ready" && s.step !== "preparing") return s;
+      return { ...s, convertFormat: a.fmt, category: a.fmt ? "music" : s.category };
     case "start":
       // From the menu too: the download waits for the whole answer by itself and goes on.
       return (s.step === "ready" || s.step === "preparing") && s.choice ? { ...s, step: "starting", progress: null, received: 0, total: 0, speed: 0, eta: 0, detail: null } : s;

@@ -1496,5 +1496,15 @@
   "Retry after making room. Your downloads stay as they are.": "腾出空间后请重试。你的下载会保持原样。",
   "Retry asks for the same video again and continues from what it already has.": "重试会再次请求同一个视频，并从已下载的位置继续。",
   "A faster quality menu, steadier downloads": "更快的画质菜单和更稳定的下载",
-  "YouTube links open their quality menu right away, with the sizes filling in while you pick. YouTube downloads go through one steady stream and continue from where they stopped, Instagram downloads fall back on their own when a link fails, sound only is saved as it is (M4A for AAC) in Music, picture and sound always come from the same family so no MKV is forced, and a video is only saved when every part of it arrived whole.": "YouTube 链接会立刻打开画质菜单，尺寸会在你选择时补齐。YouTube 下载通过一条稳定的流进行，并从中断处继续；Instagram 下载在链接失效时会自动改走备用方式；仅音频会原样保存（AAC 为 M4A）到音乐；画面和声音始终来自同一族，因此不会强制 MKV；只有当视频的每一部分都完整到达时才会保存。"
+  "YouTube links open their quality menu right away, with the sizes filling in while you pick. YouTube downloads go through one steady stream and continue from where they stopped, Instagram downloads fall back on their own when a link fails, sound only is saved as it is (M4A for AAC) in Music, picture and sound always come from the same family so no MKV is forced, and a video is only saved when every part of it arrived whole.": "YouTube 链接会立刻打开画质菜单，尺寸会在你选择时补齐。YouTube 下载通过一条稳定的流进行，并从中断处继续；Instagram 下载在链接失效时会自动改走备用方式；仅音频会原样保存（AAC 为 M4A）到音乐；画面和声音始终来自同一族，因此不会强制 MKV；只有当视频的每一部分都完整到达时才会保存。",
+  "Download {fmt}": "下载 {fmt}",
+  "Saved as the site has it, no conversion": "按网站原有的格式保存，不做转换",
+  "Audio · Convert": "转换音频",
+  "FLAC keeps every sample the source has but is far bigger; from a compressed source it adds no quality.": "FLAC 保留源中的每个采样，但体积大得多；对压缩源不增加音质。",
+  "Audio · Original — {name}": "原始音频 — {name}",
+  "original quality": "原始音质",
+  "Sound in two rows, converted on the phone": "两行音频，手机上转换",
+  "Sound only is two choices now: the track exactly as the page has it (Audio · Original), or Audio · Convert with MP3, FLAC, Opus and M4A in the same sheet — each with its size before you download, your format remembered, and the conversion really run on your phone. A sound track with the default settings saves cleanly again.": "仅音频现在有两个选择：与页面一致的原始音轨（原始音频），或同一面板内提供 MP3、FLAC、Opus 和 M4A 的转换音频 — 下载前显示各自大小、记住你选择的格式，转换真正在你的手机上进行。使用默认设置时，音轨也能重新干净地保存。",
+  "Convert to {fmt} is not possible for this track": "无法将此音轨转换为 {fmt}",
+  "Convert chip {fmt}, about {size}": "转换按钮 {fmt}，约 {size}"
 }

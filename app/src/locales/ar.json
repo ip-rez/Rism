@@ -1621,5 +1621,15 @@
   "Retry after making room. Your downloads stay as they are.": "أعد المحاولة بعد تحرير مساحة. تبقى تنزيلاتك كما هي.",
   "Retry asks for the same video again and continues from what it already has.": "إعادة المحاولة تطلب الفيديو نفسه وتكمل من حيث توقف.",
   "A faster quality menu, steadier downloads": "قائمة جودة أسرع وتنزيلات أكثر ثباتًا",
-  "YouTube links open their quality menu right away, with the sizes filling in while you pick. YouTube downloads go through one steady stream and continue from where they stopped, Instagram downloads fall back on their own when a link fails, sound only is saved as it is (M4A for AAC) in Music, picture and sound always come from the same family so no MKV is forced, and a video is only saved when every part of it arrived whole.": "تفتح روابط YouTube قائمة جودتها فورًا، وتمتلئ الأحجام أثناء اختيارك. تمر تنزيلات YouTube عبر بثٍّ ثابت واحد وتكمل من حيث توقفت، وتتنزيلات Instagram تلتجئ إلى طريق بديل من تلقاء نفسها عندما يفشل رابط، ويُحفظ الصوت فقط كما هو (M4A لصيغة AAC) في الموسيقى، وتأتي الصورة والصوت دائمًا من العائلة نفسها فلا يُفرض MKV، ولا يُحفظ الفيديو إلا عندما وصل كل جزء منه كاملًا."
+  "YouTube links open their quality menu right away, with the sizes filling in while you pick. YouTube downloads go through one steady stream and continue from where they stopped, Instagram downloads fall back on their own when a link fails, sound only is saved as it is (M4A for AAC) in Music, picture and sound always come from the same family so no MKV is forced, and a video is only saved when every part of it arrived whole.": "تفتح روابط YouTube قائمة جودتها فورًا، وتمتلئ الأحجام أثناء اختيارك. تمر تنزيلات YouTube عبر بثٍّ ثابت واحد وتكمل من حيث توقفت، وتتنزيلات Instagram تلتجئ إلى طريق بديل من تلقاء نفسها عندما يفشل رابط، ويُحفظ الصوت فقط كما هو (M4A لصيغة AAC) في الموسيقى، وتأتي الصورة والصوت دائمًا من العائلة نفسها فلا يُفرض MKV، ولا يُحفظ الفيديو إلا عندما وصل كل جزء منه كاملًا.",
+  "Download {fmt}": "تنزيل {fmt}",
+  "Saved as the site has it, no conversion": "يُحفظ كما لدى الموقع، دون تحويل",
+  "Audio · Convert": "تحويل الصوت",
+  "FLAC keeps every sample the source has but is far bigger; from a compressed source it adds no quality.": "يحافظ FLAC على كل عينات المصدر لكنه أكبر بكثير؛ ومن مصدر مضغوط لا يضيف جودة.",
+  "Audio · Original — {name}": "الصوت الأصلي — {name}",
+  "original quality": "الجودة الأصلية",
+  "Sound in two rows, converted on the phone": "الصوت في صفّين، والتحويل على الهاتف",
+  "Sound only is two choices now: the track exactly as the page has it (Audio · Original), or Audio · Convert with MP3, FLAC, Opus and M4A in the same sheet — each with its size before you download, your format remembered, and the conversion really run on your phone. A sound track with the default settings saves cleanly again.": "«الصوت فقط» خياران الآن: المقطع كما لدى الموقع تمامًا (الصوت الأصلي)، أو تحويل الصوت بصيغ MP3 وFLAC وOpus وM4A في الورقة نفسها — كل واحدة بحجمها قبل التنزيل، صيغتك محفوظة، والتحويل يعمل فعلًا على هاتفك. مقطع صوتي بالإعدادات الافتراضية يُحفظ نظيفًا من جديد.",
+  "Convert to {fmt} is not possible for this track": "لا يمكن تحويل هذا المقطع إلى {fmt}",
+  "Convert chip {fmt}, about {size}": "زر التحويل {fmt}، نحو {size}"
 }

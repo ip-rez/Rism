@@ -1496,5 +1496,15 @@
   "Retry after making room. Your downloads stay as they are.": "空き容量を増やしてからもう一度お試しください。ダウンロードはそのまま残ります。",
   "Retry asks for the same video again and continues from what it already has.": "もう一度試すと同じ動画を要求し、中断した場所から再開します。",
   "A faster quality menu, steadier downloads": "より速い画質メニューと、より安定したダウンロード",
-  "YouTube links open their quality menu right away, with the sizes filling in while you pick. YouTube downloads go through one steady stream and continue from where they stopped, Instagram downloads fall back on their own when a link fails, sound only is saved as it is (M4A for AAC) in Music, picture and sound always come from the same family so no MKV is forced, and a video is only saved when every part of it arrived whole.": "YouTube のリンクは画質メニューをすぐに開き、選んでいる間にサイズが表示されます。YouTube のダウンロードは 1 つの安定したストリームを通り、中断した場所から再開します。Instagram のダウンロードはリンクが失敗すると自動で別の方法に切り替わります。「音声のみ」はそのまま（AAC なら M4A）ミュージックに保存されます。映像と音声は必ず同じファミリーから取られるため MKV になることはなく、動画はすべての部分が完全に届いたときにのみ保存されます。"
+  "YouTube links open their quality menu right away, with the sizes filling in while you pick. YouTube downloads go through one steady stream and continue from where they stopped, Instagram downloads fall back on their own when a link fails, sound only is saved as it is (M4A for AAC) in Music, picture and sound always come from the same family so no MKV is forced, and a video is only saved when every part of it arrived whole.": "YouTube のリンクは画質メニューをすぐに開き、選んでいる間にサイズが表示されます。YouTube のダウンロードは 1 つの安定したストリームを通り、中断した場所から再開します。Instagram のダウンロードはリンクが失敗すると自動で別の方法に切り替わります。「音声のみ」はそのまま（AAC なら M4A）ミュージックに保存されます。映像と音声は必ず同じファミリーから取られるため MKV になることはなく、動画はすべての部分が完全に届いたときにのみ保存されます。",
+  "Download {fmt}": "{fmt} をダウンロード",
+  "Saved as the site has it, no conversion": "サイトが持つままの形式で保存、変換なし",
+  "Audio · Convert": "オーディオ変換",
+  "FLAC keeps every sample the source has but is far bigger; from a compressed source it adds no quality.": "FLAC はソースの全サンプルを保ちますが大幅に大きくなります。圧縮ソースから品質は増しません。",
+  "Audio · Original — {name}": "オリジナル音声 — {name}",
+  "original quality": "オリジナル品質",
+  "Sound in two rows, converted on the phone": "2 行のオーディオ、スマホで変換",
+  "Sound only is two choices now: the track exactly as the page has it (Audio · Original), or Audio · Convert with MP3, FLAC, Opus and M4A in the same sheet — each with its size before you download, your format remembered, and the conversion really run on your phone. A sound track with the default settings saves cleanly again.": "音声のみは 2 つの選択になりました。ページが持つままのトラック（オリジナル音声）、または同じシートに MP3・FLAC・Opus・M4A を備えたオーディオ変換 — ダウンロード前に各サイズを表示、選んだ形式は記憶され、変換は実際にスマホ上で実行されます。既定の設定でも音声トラックは再びきれいに保存されます。",
+  "Convert to {fmt} is not possible for this track": "このトラックを {fmt} に変換することはできません",
+  "Convert chip {fmt}, about {size}": "変換チップ {fmt}、約 {size}"
 }

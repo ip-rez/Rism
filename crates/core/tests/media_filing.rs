@@ -88,6 +88,7 @@ async fn core_with(dir: &Path, probe: &str) -> Core {
         runner: ytdlp.clone(),
         ytdlp,
         js_runtime: None,
+        ffmpeg: None,
         python_home: dir.join("py"),
         tmp_dir: dir.join("tmp"),
         updated_ytdlp: None,

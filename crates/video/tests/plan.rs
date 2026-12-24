@@ -188,6 +188,33 @@ fn subtitles_and_audio_conversion_in_accelerated_plan() {
 }
 
 #[test]
+fn sound_only_plan_carries_no_cover_chapters_or_sponsorblock() {
+    // The 0.6 phone bug's plan half: with the settings' real defaults (embed_thumbnail and
+    // embed_chapters ON), a sound-only plan must not carry embedding work — the cover is not
+    // downloaded, no chapters are asked for, and the job finishes by saving the track itself.
+    let v = video("youtube_bbb.json");
+    let m4a = choice(&v, "a-m4a");
+    // `opts()` is OutputOptions::default(): embed_thumbnail, embed_metadata and
+    // embed_chapters are all true, exactly like the phone's defaults.
+    let o = opts();
+    let Plan::Accelerated(p) = plan(&v, m4a, &o, &RequestContext::default(), None, true, 8) else {
+        panic!("expected accelerated")
+    };
+    assert!(
+        !p.streams.iter().any(|s| s.role == StreamRole::Thumbnail),
+        "the cover is not downloaded for a sound-only download"
+    );
+    assert!(!p.post.embed_thumbnail);
+    assert!(!p.post.embed_chapters && p.post.chapters.is_empty());
+    assert!(p.post.sponsorblock.is_none());
+    assert!(
+        rism_video::embedded::can_finish_without_ffmpeg(&p.post),
+        "the sound-only job finishes by saving the track, embeds or not"
+    );
+    assert_eq!(p.post.output_path.extension().unwrap(), "m4a");
+}
+
+#[test]
 fn ytdlp_args_video() {
     let v = video("synthetic_hdr.json");
     let c = v.choices.iter().find(|c| c.hdr).unwrap();
