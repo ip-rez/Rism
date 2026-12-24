@@ -346,12 +346,12 @@ fn same_family(video: VideoCodec, audio: AudioCodec) -> bool {
 /// The sound `video` is paired with. Under the pairing rule it is the sound of the picture's
 /// own family when the page has one (`true` in the second element); else, or without the rule,
 /// the usual best sound.
-fn pair_for(
-    video: &Format,
-    formats: &[Format],
+fn pair_for<'a>(
+    video: &'a Format,
+    formats: &'a [Format],
     container: Container,
     pairing: bool,
-) -> Option<(&Format, bool)> {
+) -> Option<(&'a Format, bool)> {
     let vcodec = VideoCodec::from_codec(video.vcodec.as_deref());
     if pairing {
         let rank = |f: &Format| {

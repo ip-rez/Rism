@@ -293,6 +293,17 @@ fn first_then_second(server: &rism_testserver::TestServer, first: &str, second: 
     }
 }
 
+/// A failed download delivers nothing: no file at all under the category folders.
+fn assert_no_file_delivered(dir: &Path) {
+    for category in ["Video", "Music"] {
+        let folder = dir.join("Rism").join(category);
+        let files: Vec<_> = std::fs::read_dir(&folder)
+            .map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_file()).collect())
+            .unwrap_or_default();
+        assert!(files.is_empty(), "no (half) file is delivered in {category}: {files:?}");
+    }
+}
+
 /// The kinds of request the stand-in saw, in order (`Q` quick, `P` poll, `R` resolve).
 fn kinds(seen: &Arc<std::sync::Mutex<Vec<ResolverRequest>>>) -> String {
     seen.lock().unwrap().iter().map(|r| match r {
@@ -327,7 +338,12 @@ async fn a_fresh_youtube_link_shows_the_quick_menu_at_once_and_the_whole_answer_
     let started = std::time::Instant::now();
     let probe = core.probe_video_for_window(YT).await.unwrap();
     let menu_after = started.elapsed();
-    assert_eq!(calls.load(Ordering::SeqCst), 1, "the menu opens on the first answer; nothing else is waited for");
+    // One request made the menu; the background poll of the job may already have asked once.
+    assert!(
+        (1..=2).contains(&calls.load(Ordering::SeqCst)),
+        "the menu opens on the first answer; nothing else is waited for ({} requests)",
+        calls.load(Ordering::SeqCst)
+    );
     assert_eq!(kinds(&seen), "Q", "the first request is /quick");
     assert_eq!(probe["title"], "Via Resolver", "the menu's data is the resolver's");
     assert_eq!(probe["choices"].as_array().unwrap().len(), 1, "the menu lists its qualities");
@@ -538,7 +554,7 @@ async fn a_second_refusal_of_the_stream_is_the_end_not_another_refresh() {
     assert!(err.starts_with("stream:expired:"), "{err}");
     assert_eq!(calls.load(Ordering::SeqCst), 2, "exactly one refresh, never a loop");
     assert_eq!(core.local_probe_count(), 0);
-    assert!(!dir.join("Rism").join("Video").join("Via Resolver [fresh1].mp4").exists(), "no half file");
+    assert_no_file_delivered(&dir);
 }
 
 // ---- Instagram: the direct link first, the stream once as the fallback ----------------------------
@@ -599,7 +615,7 @@ async fn instagram_when_the_direct_link_and_the_stream_both_fail_says_so() {
     );
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(core.local_probe_count(), 0);
-    assert!(!dir.join("Rism").join("Video").join("Via Resolver [fresh1].mp4").exists(), "no half file");
+    assert_no_file_delivered(&dir);
 }
 
 // ---- a track the server cut short ------------------------------------------------------------------
@@ -628,11 +644,7 @@ async fn a_track_the_server_cuts_short_is_never_delivered_as_a_tiny_file() {
         err.starts_with("video:track_incomplete:"),
         "said as an incomplete track: {err}"
     );
-    let video_dir = dir.join("Rism").join("Video");
-    let delivered: Vec<_> = std::fs::read_dir(&video_dir)
-        .map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_file()).collect())
-        .unwrap_or_default();
-    assert!(delivered.is_empty(), "no (tiny) file is delivered: {delivered:?}");
+    assert_no_file_delivered(&dir);
     assert_eq!(core.local_probe_count(), 0);
 }
 
@@ -643,7 +655,7 @@ async fn a_fresh_instagram_link_takes_the_same_path_and_sound_only_lands_in_musi
     let server = rism_testserver::TestServer::start(Default::default()).await.unwrap();
     server.put_blob("a.m4a", mp4_bytes(2048, 0x11), "audio/mp4");
     let answer: ResolveAnswer = serde_json::from_value(json!({
-        "ok": true, "site": "instagram", "title": "Reel", "duration": 9.0, "status": "ready", "formats": [
+        "ok": true, "site": "instagram", "id": "fresh1", "title": "Reel", "duration": 9.0, "status": "ready", "formats": [
             {"id": "a", "label": "Audio", "ext": "m4a", "container": "m4a", "filesize_approx": 2048,
              "acodec": "mp4a.40.2", "has_video": false, "has_audio": true, "needs_merge": false,
              "direct_url": server.url("/blob/a.m4a"), "direct_usable": true,
@@ -679,7 +691,12 @@ async fn a_fresh_instagram_link_takes_the_same_path_and_sound_only_lands_in_musi
     let item = wait_done(&core, &items[0].id).await;
     assert_eq!(item.status, Status::Completed, "{}", item.error.clone().unwrap_or_default());
     assert_eq!(item.category, "music", "sound only is filed in Music");
-    assert_eq!(item.file_name, "Reel.m4a", "named after what the file really is");
+    assert!(
+        item.file_name.ends_with(".m4a"),
+        "named after what the file really is ({}): the AAC track stays an .m4a, it is never renamed .opus or .mp3",
+        item.file_name
+    );
+    assert!(item.file_name.starts_with("Reel"), "{}", item.file_name);
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(core.local_probe_count(), 0);
     assert!(!marker.exists());

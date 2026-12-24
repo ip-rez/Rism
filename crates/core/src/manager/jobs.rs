@@ -1458,7 +1458,10 @@ impl VideoJob {
         let key = stream_key(s, pieces).to_string();
         // Which second ways this stream still has (each is tried once). Read and let go of
         // the lock before anything is awaited.
-        let used = *self.recovered.lock().entry(key.clone()).or_default();
+        let used = {
+            let mut recovered = self.recovered.lock();
+            *recovered.entry(key.clone()).or_default()
+        };
         let url = Url::parse(&s.url)?;
         let resume = h.resume_state().map(|st| st.with_url(url));
         // Instagram: the site's own link failed, the server's stream for the same bytes is
@@ -1821,7 +1824,15 @@ pub(crate) fn final_file_is_whole(
     if !read {
         return Err(anyhow!("video:track_incomplete: the finished file cannot be read"));
     }
-    let mp4 = matches!(&head[4..8], b"ftyp" | b"moov" | b"mdat" | b"free" | b"wide" | b"skip");
+    let mp4 = matches!(
+        head[4..8],
+        [b'f', b't', b'y', b'p']
+            | [b'm', b'o', b'o', b'v']
+            | [b'm', b'd', b'a', b't']
+            | [b'f', b'r', b'e', b'e']
+            | [b'w', b'i', b'd', b'e']
+            | [b's', b'k', b'i', b'p']
+    );
     let webm = head[..4] == [0x1A, 0x45, 0xDF, 0xA3];
     let ok = match kind.as_str() {
         "mp4" | "m4a" | "m4v" | "mov" => mp4,
@@ -1849,7 +1860,6 @@ fn refreshed_stream(
     let url = Url::parse(f.url.as_deref()?).ok()?;
     let mut again = s.clone();
     again.url = url.to_string();
-    again.fallback_url = f.fallback_url.clone();
     Some((url, again))
 }
 
@@ -2831,7 +2841,7 @@ async fn poll_until_full(core: &Core, page_url: &str, job_path: String, cancel: 
             Err(e) => {
                 // A failed poll is not the page's failure: the menu stays, and a download
                 // that needs the whole result asks again itself.
-                tracing::info!("resolver: polling {job_path} stopped: {}", e.code());
+                tracing::info!("resolver: polling {job_path} stopped: {e}");
                 break;
             }
         }
@@ -3473,7 +3483,7 @@ mod tests {
         let gone = Path::new("/nonexistent-dir-0.6/track.bin");
         assert_eq!(track_is_whole(gone, 0, Some(10), None), Err(TrackFlaw::Missing));
         let empty = dir.path().join("empty.bin");
-        std::fs::write(&empty, []).unwrap();
+        std::fs::write(&empty, b"").unwrap();
         assert_eq!(track_is_whole(&empty, 0, Some(10), None), Err(TrackFlaw::Missing));
     }
 
