@@ -1665,7 +1665,7 @@ impl VideoJob {
 }
 
 /// The file a stream is downloaded to (a part's piece file, else the stream's own name).
-fn stream_key<'a>(s: &'a rism_video::StreamSpec, pieces: &HashMap<String, PartPiece>) -> &'a str {
+fn stream_key<'a>(s: &'a rism_video::StreamSpec, pieces: &'a HashMap<String, PartPiece>) -> &'a str {
     pieces.get(&s.file_name).map_or(s.file_name.as_str(), |p| p.body.as_str())
 }
 
@@ -1815,7 +1815,8 @@ pub(crate) fn final_file_is_whole(
     // The kind its name says, read from the file's first bytes: an MP4/M4A, a WebM/MKV.
     let kind = out
         .extension()
-        .map(|e| e.to_ascii_lowercase())
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
         .unwrap_or_default();
     let mut head = [0u8; 12];
     let read = std::fs::File::open(out)

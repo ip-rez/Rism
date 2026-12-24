@@ -942,7 +942,10 @@ mod tests {
         let a = parse(&serde_json::json!({
             "ok": true, "site": "youtube", "id": "9bZkp7q19f0", "title": "M/V", "duration": 252,
             "thumbnail": "https://i.ytimg.com/vi/x/hq.jpg", "uploader": "u",
-            "formats": [video_format(r#"{"stream_token": null, "download_via": "resolve"}"#)],
+            "formats": [video_format(r#"{"stream_token": null, "download_via": "resolve"}"#),
+                {"id": "140", "label": "Audio 130k", "ext": "m4a", "acodec": "mp4a.40.2",
+                 "has_video": false, "has_audio": true, "filesize_approx": 4083640,
+                 "direct_url": null, "stream_token": null, "download_url": null, "download_via": "resolve"}],
             "recommended_audio": {"id": "140", "label": "Audio 130k", "ext": "m4a", "acodec": "mp4a.40.2",
                 "has_video": false, "has_audio": true, "filesize_approx": 4083640,
                 "direct_url": null, "stream_token": null, "download_url": null, "download_via": "resolve"},
@@ -965,11 +968,12 @@ mod tests {
             .is_empty());
         // For the menu it is listed, with its size, and no address.
         let menu = answer_to_menu(&a, "https://www.youtube.com/watch?v=9bZkp7q19f0", BASE);
-        assert_eq!(menu.formats.len(), 1, "the menu lists the quality");
-        assert!(menu.formats[0].url.is_none(), "…with no address to download from yet");
-        assert_eq!(menu.choices.len(), 1, "so the sheet has a quality to show and to pick");
-        assert_eq!(menu.choices[0].height, Some(1080));
-        assert_eq!(menu.choices[0].est_size, Some(257_619_653), "the size the menu shows");
+        assert_eq!(menu.formats.len(), 2, "the menu lists the picture and its sound");
+        assert!(menu.formats.iter().all(|f| f.url.is_none()), "…with no address to download from yet");
+        let videos: Vec<_> = menu.choices.iter().filter(|c| c.kind == crate::model::ChoiceKind::Video).collect();
+        assert_eq!(videos.len(), 1, "so the sheet has a quality to show and to pick");
+        assert_eq!(videos[0].height, Some(1080));
+        assert_eq!(videos[0].est_size, Some(257_619_653), "the size the menu shows");
         let json = serde_json::to_value(crate::model::Probe::Video(Box::new(menu))).unwrap();
         assert_eq!(json["formats"][0]["url"], serde_json::Value::Null, "said as null on the wire");
     }

@@ -344,9 +344,17 @@ async fn a_fresh_youtube_link_shows_the_quick_menu_at_once_and_the_whole_answer_
         "the menu opens on the first answer; nothing else is waited for ({} requests)",
         calls.load(Ordering::SeqCst)
     );
-    assert_eq!(kinds(&seen), "Q", "the first request is /quick");
+    // (The job's background poll may already have asked once by here: only the FIRST request
+    // is asserted.)
+    assert_eq!(kinds(&seen).chars().next(), Some('Q'), "the first request is /quick");
     assert_eq!(probe["title"], "Via Resolver", "the menu's data is the resolver's");
-    assert_eq!(probe["choices"].as_array().unwrap().len(), 1, "the menu lists its qualities");
+    let videos = probe["choices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["kind"] == "video")
+        .count();
+    assert_eq!(videos, 1, "the menu lists its quality (the sound rows come with it)");
     assert!(menu_after < std::time::Duration::from_secs(2), "the menu is shown at once ({menu_after:?})");
     assert_eq!(core.local_probe_count(), 0, "the device's own yt-dlp never ran");
     assert!(!marker.exists());

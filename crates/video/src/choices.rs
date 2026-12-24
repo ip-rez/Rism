@@ -459,13 +459,17 @@ fn compute_choices_impl(
         } else {
             Container::Mkv
         };
-        // The pairing rule: a whole same-family pair is a plain copy in its own container. A
-        // requested container that cannot hold the family (H.264 asked as WebM, VP9 as MP4) is
-        // not forced on it, and MKV is not either.
-        if pairing && same_family_pair && let Some(home) = family_container(vcodec) {
-            if video_rank(vcodec, container, hdr).is_none() || !audio_ok_in(acodec, container) {
-                target = home;
-            }
+        // The pairing rule: a whole same-family pair is a plain copy in its own container (an
+        // MP4 for H.264/AV1/HEVC with AAC, a WebM for VP9/VP8 with Opus) whatever was asked —
+        // MKV excepted, which is kept as asked. A mixed pair is the honest MKV, never an "MP4"
+        // or "WebM" only a desktop ffmpeg would write (the rank tables alone would let VP9 and
+        // Opus pass for MP4).
+        if pairing && !muxed && container != Container::Mkv {
+            target = if same_family_pair {
+                family_container(vcodec).unwrap_or(target)
+            } else {
+                Container::Mkv
+            };
         }
         if muxed && vcodec == VideoCodec::Unknown {
             // Unknown codecs (direct files): keep the file's own container when it is one of ours.

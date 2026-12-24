@@ -38,7 +38,7 @@ pub use ffmpeg::{
     AudioConversion, Cut, FfmpegInputs, Metadata, PostInput, PostProcess, SponsorBlockRequest,
 };
 pub use model::*;
-pub use plan::{AcceleratedPlan, Plan, StreamRole, StreamSpec, YtDlpJob};
+pub use plan::{AcceleratedPlan, Plan, StreamRole, StreamSpec, YtDlpJob, StreamRefresh};
 pub use progress::{PartProgress, Stage, YtProgress};
 pub use section::Section;
 pub use tokio_util::sync::CancellationToken;
