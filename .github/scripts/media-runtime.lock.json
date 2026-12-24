@@ -20,12 +20,36 @@
   "_audio-convert": {
     "_comment": "The 0.7 phone-side audio converter: one ffmpeg binary per ABI, built by build-ffmpeg.sh from the pinned sources below (checksums verified at build time; reproducible flags, no network beyond these tarballs). Termux's ffmpeg 9.1 binary is NOT reused because it needs a dozen GPL shared libraries; this build is LGPL, audio-only, statically linked except for libc/libm (Android's own).",
     "sources": {
-      "ffmpeg": { "version": "9.1", "url": "https://www.ffmpeg.org/releases/ffmpeg-9.1.tar.xz", "sha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433" },
-      "lame": { "version": "3.100", "url": "https://downloads.sourceforge.net/lame/lame-3.100.tar.gz", "sha256": "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e" },
-      "opus": { "version": "1.6.1", "url": "https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz", "sha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1" },
-      "ogg": { "version": "1.3.5", "url": "https://downloads.xiph.org/releases/ogg/libogg-1.3.5.tar.gz", "sha256": "0eb4b4b9420a0f51db142ba3f9c64b333f826532dc0f48c6410ae51f4799b664" },
-      "vorbis": { "version": "1.3.7", "url": "https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.gz", "sha256": "0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab" },
-      "flac": { "version": "1.5.0", "url": "https://ftp.osuosl.org/pub/xiph/releases/flac/flac-1.5.0.tar.xz", "sha256": "f2c1c76592a82ffff8413ba3c4a1299b6c7ab06c734dee03fd88630485c2b920" }
+      "ffmpeg": {
+        "version": "9.1",
+        "url": "https://www.ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
+        "sha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"
+      },
+      "lame": {
+        "version": "3.100",
+        "url": "https://downloads.sourceforge.net/lame/lame-3.100.tar.gz",
+        "sha256": "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e"
+      },
+      "opus": {
+        "version": "1.6.1",
+        "url": "https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz",
+        "sha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1"
+      },
+      "ogg": {
+        "version": "1.3.5",
+        "url": "https://downloads.xiph.org/releases/ogg/libogg-1.3.5.tar.gz",
+        "sha256": "0eb4b4b9420a0f51db142ba3f9c64b333f826532dc0f48c6410ae51f4799b664"
+      },
+      "vorbis": {
+        "version": "1.3.7",
+        "url": "https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.gz",
+        "sha256": "0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab"
+      },
+      "flac": {
+        "version": "1.5.0",
+        "url": "https://ftp.osuosl.org/pub/xiph/releases/flac/flac-1.5.0.tar.xz",
+        "sha256": "f2c1c76592a82ffff8413ba3c4a1299b6c7ab06c734dee03fd88630485c2b920"
+      }
     }
   },
   "termux": {
@@ -110,9 +134,9 @@
       },
       "quickjs-ng": {
         "depends": "",
-        "sha256": "702934a6aba690583b298e7064cb070cc9e454cc57c4b72e8015273583c587b9",
-        "url": "https://packages.termux.dev/apt/termux-main/pool/main/q/quickjs-ng/quickjs-ng_0.18.0_aarch64.deb",
-        "version": "0.18.0"
+        "sha256": "5d49c30b8c76c04ff0c7a8f3918d326a9d8a5b5c1c5788c319ab892b4c32d2ee",
+        "url": "https://packages.termux.dev/apt/termux-main/pool/main/q/quickjs-ng/quickjs-ng_0.19.0_aarch64.deb",
+        "version": "0.19.0"
       },
       "zlib": {
         "depends": "",
@@ -202,9 +226,9 @@
       },
       "quickjs-ng": {
         "depends": "",
-        "sha256": "e171c35d3e7e074733f231b98d64fbb118e9bf4e550821fd260d7dd13d2e6c62",
-        "url": "https://packages.termux.dev/apt/termux-main/pool/main/q/quickjs-ng/quickjs-ng_0.18.0_arm.deb",
-        "version": "0.18.0"
+        "sha256": "00910a0bc14bbe21b1b528989f2c54587820b18250bf34d83ef33903d05f0c4d",
+        "url": "https://packages.termux.dev/apt/termux-main/pool/main/q/quickjs-ng/quickjs-ng_0.19.0_arm.deb",
+        "version": "0.19.0"
       },
       "zlib": {
         "depends": "",
@@ -294,9 +318,9 @@
       },
       "quickjs-ng": {
         "depends": "",
-        "sha256": "a0c564bd7173c8d6a4b17120afe478e21e1a7afbfc58261337f89cd991a7c259",
-        "url": "https://packages.termux.dev/apt/termux-main/pool/main/q/quickjs-ng/quickjs-ng_0.18.0_x86_64.deb",
-        "version": "0.18.0"
+        "sha256": "bb864450b530929d4ed4205edf0bdbe2bac39d25cda539fd58c30630eab11929",
+        "url": "https://packages.termux.dev/apt/termux-main/pool/main/q/quickjs-ng/quickjs-ng_0.19.0_x86_64.deb",
+        "version": "0.19.0"
       },
       "zlib": {
         "depends": "",
