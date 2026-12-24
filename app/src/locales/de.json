@@ -1531,5 +1531,22 @@
   "Sound in two rows, converted on the phone": "Ton in zwei Zeilen, konvertiert auf dem Handy",
   "Sound only is two choices now: the track exactly as the page has it (Audio · Original), or Audio · Convert with MP3, FLAC, Opus and M4A in the same sheet — each with its size before you download, your format remembered, and the conversion really run on your phone. A sound track with the default settings saves cleanly again.": "Nur Ton hat jetzt zwei Wahlmöglichkeiten: den Titel genau so, wie die Seite ihn liefert (Audio · Original), oder Audio · Umwandeln mit MP3, FLAC, Opus und M4A im selben Blatt — jedes mit seiner Größe vor dem Herunterladen, dein Format gemerkt, die Umwandlung läuft wirklich auf deinem Handy. Eine Tonspur mit den Standardeinstellungen wird wieder sauber gespeichert.",
   "Convert to {fmt} is not possible for this track": "Für diesen Titel ist keine Umwandlung zu {fmt} möglich",
-  "Convert chip {fmt}, about {size}": "Umwandeln-Chip {fmt}, etwa {size}"
+  "Convert chip {fmt}, about {size}": "Umwandeln-Chip {fmt}, etwa {size}",
+  "Nothing to delete.": "Nichts zu löschen.",
+  "This download is finished. Remove it from the list?": "Dieser Download ist fertig. Aus der Liste entfernen?",
+  "This download is paused, not finished. Remove it from the list?": "Dieser Download ist pausiert und nicht fertig. Aus der Liste entfernen?",
+  "This download failed. Remove it from the list?": "Dieser Download ist fehlgeschlagen. Aus der Liste entfernen?",
+  "This download is in progress. It will be stopped and removed from the list.": "Dieser Download läuft gerade. Er wird gestoppt und aus der Liste entfernt.",
+  "This download is not finished yet. Remove it from the list?": "Dieser Download ist noch nicht fertig. Aus der Liste entfernen?",
+  "{count} of them are in progress and will be stopped.": {
+    "one": "{count} davon läuft gerade und wird gestoppt.",
+    "other": "{count} davon laufen gerade und werden gestoppt."
+  },
+  "None of them are finished yet.": "Noch keiner davon ist fertig.",
+  "Unfinished downloads have no complete file to delete. Their partial data is cleared.": "Unfertige Downloads haben keine vollständige Datei zum Löschen; es werden nur ihre Teil Daten entfernt.",
+  "Leave this off to keep the files. Turn it on to delete them from your phone too.": "Lassen Sie dies aus, um die Dateien zu behalten. Schalten Sie es ein, um sie auch vom Telefon zu löschen.",
+  "Large file": "Große Datei",
+  "Offer links from the clipboard": "Links aus der Zwischenablage anbieten",
+  "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "Ein: Beim Öffnen von „Adresse hinzufügen“ wird der Link in der Zwischenablage angeboten. Nichts wird gelesen, bis Sie darauf tippen.",
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Aus: Rism sieht sich Ihre Zwischenablage nicht an, es sei denn, Sie tippen auf „Zwischenablage“."
 }

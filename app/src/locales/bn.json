@@ -1531,5 +1531,22 @@
   "Sound in two rows, converted on the phone": "দুই সারিতে অডিও, ফোনেই রূপান্তর",
   "Sound only is two choices now: the track exactly as the page has it (Audio · Original), or Audio · Convert with MP3, FLAC, Opus and M4A in the same sheet — each with its size before you download, your format remembered, and the conversion really run on your phone. A sound track with the default settings saves cleanly again.": "শুধু-শব্দ এখন দুটি বিকল্প: পেজের যে রূপে ট্র্যাক আছে সেই রূপেই (অডিও · মূল), অথবা অডিও · রূপান্তর — একই শিটে MP3, FLAC, Opus ও M4A, ডাউনলোডের আগেই আকার দেখে, আপনার ফরম্যাট মনে রাখা হয়, রূপান্তর সত্যিই আপনার ফোনে হয়। ডিফল্ট সেটিংসে শব্দের ট্র্যাক আবার পরিষ্কারভাবে সংরক্ষিত হয়।",
   "Convert to {fmt} is not possible for this track": "এই ট্র্যাকে {fmt}-তে রূপান্তর সম্ভব নয়",
-  "Convert chip {fmt}, about {size}": "রূপান্তর চিপ {fmt}, প্রায় {size}"
+  "Convert chip {fmt}, about {size}": "রূপান্তর চিপ {fmt}, প্রায় {size}",
+  "Nothing to delete.": "মুছতে কিছু নেই।",
+  "This download is finished. Remove it from the list?": "এই ডাউনলোডটি সম্পূর্ণ। তালিকা থেকে সরাবেন?",
+  "This download is paused, not finished. Remove it from the list?": "এই ডাউনলোডটি বিরত হয়ে আছে, শেষ হয়নি। তালিকা থেকে সরাবেন?",
+  "This download failed. Remove it from the list?": "এই ডাউনলোডটি ব্যর্থ হয়েছে। তালিকা থেকে সরাবেন?",
+  "This download is in progress. It will be stopped and removed from the list.": "এই ডাউনলোডটি চলছে। এটি থামানো হবে এবং তালিকা থেকে সরানো হবে।",
+  "This download is not finished yet. Remove it from the list?": "এই ডাউনলোডটি এখনো শেষ হয়নি। তালিকা থেকে সরাবেন?",
+  "{count} of them are in progress and will be stopped.": {
+    "one": "এর মধ্যে {count}টি চলছে এবং থামানো হবে।",
+    "other": "এর মধ্যে {count}টি চলছে এবং থামানো হবে।"
+  },
+  "None of them are finished yet.": "এখনো কোনোটি শেষ হয়নি।",
+  "Unfinished downloads have no complete file to delete. Their partial data is cleared.": "অসম্পূর্ণ ডাউনলোডের মুছতে কোনো পূর্ণ ফাইল নেই; শুধু আংশিক ডেটা মুছে যাবে।",
+  "Leave this off to keep the files. Turn it on to delete them from your phone too.": "ফাইল রাখতে এটি বন্ধ রাখুন। ফোন থেকেও মুছতে এটি চালু করুন।",
+  "Large file": "বড় ফাইল",
+  "Offer links from the clipboard": "ক্লিপবোর্ড থেকে লিংক প্রস্তাব করা",
+  "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "চালু: «লিংক যোগ করুন» খুললে ক্লিপবোর্ডের লিংক প্রস্তাব করা হয়। আপনি ট্যাপ না করা পর্যন্ত কিছুই পড়া হয় না।",
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "বন্ধ: আপনি «ক্লিপবোর্ড» এ ট্যাপ না করলে Rism আপনার ক্লিপবোর্ডের দিকে তাকায় না।"
 }

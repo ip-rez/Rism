@@ -19,6 +19,7 @@ import {
 } from "./MobilePrimitives";
 import { openUpdate } from "./UpdateBanner";
 import { UpdateEntry } from "./UpdateEntry";
+import { clipboardAutoRead, setClipboardAutoRead } from "./clipboardPolicy";
 import { PullToRefresh } from "./PullToRefresh";
 import { useMobileUi } from "./mobileStore";
 
@@ -264,6 +265,7 @@ export function SettingsPage({ onRefresh }: { onRefresh: () => Promise<void> }) 
   const [editingSpeed, setEditingSpeed] = useState(false);
   const [perms, setPerms] = useState<AndroidPermissionStates | null>(null);
   const [themeTick, setThemeTick] = useState(0);
+  const [clipAuto, setClipAuto] = useState(() => clipboardAutoRead());
   useEffect(() => {
     let alive = true;
     const loadInfo = () => {
@@ -585,6 +587,28 @@ export function SettingsPage({ onRefresh }: { onRefresh: () => Promise<void> }) 
                 checked={g.confirmDelete}
                 ariaLabel={t("Confirm before deleting")}
                 onChange={(on) => void patchSettings({ general: { confirmDelete: on } })}
+              />
+            }
+          />
+          {/* 0.8 (bug 12): the clipboard is the user's. Off: Rism never looks at it unless
+              they tap Clipboard. On: Add URL offers the clipboard's link (a tap reads it). */}
+          <SettingRow
+            icon="clipboard"
+            title={t("Offer links from the clipboard")}
+            description={
+              clipAuto
+                ? t("On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.")
+                : t("Off: Rism never looks at your clipboard unless you tap Clipboard.")
+            }
+            right={
+              <MobileSwitch
+                checked={clipAuto}
+                ariaLabel={t("Offer links from the clipboard")}
+                onChange={(on) => {
+                  haptic("light");
+                  setClipboardAutoRead(on);
+                  setClipAuto(on);
+                }}
               />
             }
           />

@@ -240,9 +240,15 @@ button {
   color: var(--m-text-3);
   font-weight: 500;
   margin-top: 1px;
+  /* 0.8 (bug 11): a summary is never cut to "1 Active · 1 Do…" — it wraps to a second line
+     (two at most) inside the space the title leaves. The bar's own min-height grows with it. */
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  /* Each run takes its own direction (Persian words, Latin digits): no re-ordered counts. */
+  unicode-bidi: plaintext;
 }
 
 .m-speed-pill {
@@ -1221,32 +1227,7 @@ button {
   box-shadow: var(--m-glass-highlight);
 }
 
-/* Top-sliding luxury toast pills (above full-screen onboarding too) */
-.m-toast-stack {
-  position: fixed;
-  top: calc(var(--m-sat) + 12px);
-  left: 14px;
-  right: 14px;
-  bottom: auto;
-  z-index: 240;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  pointer-events: none;
-}
-.m-toast {
-  pointer-events: auto;
-  border-radius: 18px;
-  padding: 10px 14px 10px 12px;
-  background: rgb(20 24 36 / 0.96);
-  border: 1px solid var(--m-glass-border);
-  box-shadow: 0 10px 28px rgb(0 0 0 / 0.48), var(--m-glass-highlight);
-}
-[data-theme="light"] .m-toast {
-  background: rgb(255 255 255 / 0.97);
-  box-shadow: 0 10px 24px rgb(16 20 40 / 0.14);
-}
+/* The toast itself: one rule, further down ("Mobile Toast Stack"). */
 .m-toast__act {
   border-radius: 999px;
   min-height: 32px;
@@ -1937,13 +1918,18 @@ button {
 .m-stats-hero__num { font-size: 26px; font-weight: 750; letter-spacing: -0.03em; line-height: 1.15; }
 .m-stats-hero__lbl { font-size: 12.5px; color: var(--m-text-2); margin-top: 2px; }
 
-/* ---- Mobile Toast Stack (above bottom nav) ------------------------------- */
+/* ---- Mobile Toast Stack --------------------------------------------------- */
+/* 0.8 (bug 12): under the top bar, above every sheet and scrim. It used to sit 86 px above
+   the bottom navigation with z-index 120 — exactly over a sheet's footer button ("the toast
+   landed on Download"), and under the sheet's own scrim. A toast never covers a control the
+   user is about to press, and is never hidden behind a dialog. */
 .m-toast-stack {
   position: fixed;
+  top: calc(var(--m-sat) + 12px);
   left: 16px;
   right: 16px;
-  bottom: calc(var(--m-nav-h) + var(--m-sab) + 86px);
-  z-index: 120;
+  bottom: auto;
+  z-index: 260;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1962,6 +1948,10 @@ button {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+[data-theme="light"] .m-toast {
+  background: rgb(255 255 255 / 0.97);
+  box-shadow: 0 10px 24px rgb(16 20 40 / 0.14);
 }
 .m-toast--success { border-color: rgb(var(--m-success-rgb) / 0.45); }
 .m-toast--error { border-color: rgb(var(--m-danger-rgb) / 0.45); }
@@ -2345,6 +2335,19 @@ button {
   box-shadow: 0 0 0 4px rgb(var(--m-accent-rgb) / 0.12);
   transform: scale(1.08);
 }
+/* 0.8 (bug 2): the rail is the sheet's one fixed frame — its names stay on one line and
+   its dots are a fixed box, so it is the same height in every state. The stop being worked
+   on breathes, slowly; under reduced motion it is simply the current one. */
+.upd-rail__name { white-space: nowrap; }
+.upd-rail__step.is-active .upd-rail__dot { animation: upd-rail-breathe 1.8s ease-in-out infinite; }
+@keyframes upd-rail-breathe {
+  0%, 100% { box-shadow: 0 0 0 4px rgb(var(--m-accent-rgb) / 0.12); }
+  50% { box-shadow: 0 0 0 7px rgb(var(--m-accent-rgb) / 0.06); }
+}
+.reduce-motion .upd-rail__step.is-active .upd-rail__dot { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .upd-rail__step.is-active .upd-rail__dot { animation: none; }
+}
 
 /* Why the sheet is back on Ready, or why a download paused: one line in a soft box. */
 .upd-note {
@@ -2564,18 +2567,24 @@ button {
   flex: 1 1 100%;
   min-width: 0;
 }
+/* 0.8 (bug 2): ONE row, one height, in every state. It used to stack two buttons (104 px)
+   in some states and one (48 px) in others: the sheet's bottom edge jumped at every step.
+   A state's second action sits beside the first and takes its natural width. */
 .upd-actions {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
   gap: 8px;
   width: 100%;
-  margin-top: 4px;
+  min-height: 48px;
+  margin-top: 0;
 }
 .upd-actions > .m-btn {
-  width: 100%;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 48px;
 }
-.upd-actions > .m-btn:only-child { margin-top: 0; }
+.upd-actions > .m-btn + .m-btn { flex: 0 1 auto; }
 
 /* ---- the download's numbers --------------------------------------------------------------- */
 .upd-dl {
@@ -2611,6 +2620,13 @@ button {
 .upd-dl__stats > span {
   unicode-bidi: isolate;
   direction: ltr;
+}
+/* 0.8 (bug 2): each figure keeps its slot (an empty one is a non-breaking space), so the
+   line never re-wraps when the speed or the time left appears or goes. */
+.upd-dl__stat {
+  display: inline-block;
+  min-height: 1.5em;
+  white-space: nowrap;
 }
 .upd-status .m-tnum, .upd-note .m-tnum {
   unicode-bidi: isolate;
@@ -2714,22 +2730,46 @@ button {
 /* The media card: a fixed-size thumbnail, then the title and where the file will go. */
 .vid-card {
   display: grid;
-  grid-template-columns: 132px 1fr;
-  gap: 14px;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 12px;
   align-items: start;
 }
 .vid-thumb {
   position: relative;
-  width: 132px;
+  width: 120px;
   aspect-ratio: 16 / 9;
   border-radius: 12px;
   overflow: hidden;
-  background: var(--m-surface-2);
+  background: var(--m-surface-3);
   display: grid;
   place-items: center;
   color: var(--m-text-3);
 }
-.vid-thumb > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 0.8 (bug 14): the placeholder fills the box from the first frame (same box, same size);
+   the picture is a layer over it that fades in once decoded. Nothing here uses a filter. */
+.vid-thumb__ph {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, rgb(var(--m-accent-rgb) / 0.14), rgb(var(--m-accent-rgb) / 0.04));
+}
+.vid-thumb > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0;
+  transition: opacity var(--dur-slow, 320ms) var(--m-ease);
+}
+.vid-thumb > img.is-loaded { opacity: 1; }
+.reduce-motion .vid-thumb > img,
+.reduce-motion .vid-thumb > img.is-loaded { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .vid-thumb > img { transition: none; }
+}
 .vid-thumb__dur {
   position: absolute;
   bottom: 4px;
@@ -2754,6 +2794,7 @@ button {
   /* Each title takes its direction from its own first strong character: an English video
      title in a Persian sheet reads as English, a Persian one as Persian. */
   unicode-bidi: plaintext;
+  text-align: start;
   /* Two lines at most; the rest is cut with an ellipsis, never pushing the sheet. */
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -2780,7 +2821,10 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px 4px 8px;
+  /* 0.8 (bug 11): symmetric inline padding in both LTR and RTL; the chip stays inside the
+     card's body column and never collides with the thumbnail. */
+  padding: 4px 10px;
+  max-width: 100%;
   border-radius: 999px;
   font-size: 12.5px;
   font-weight: 650;
@@ -2788,6 +2832,7 @@ button {
   color: var(--m-accent);
   unicode-bidi: plaintext;
 }
+.vid-cat > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vid-cat > svg { flex-shrink: 0; }
 /* The chip keeps the sheet's direction (icon first, then the words, whichever way it reads). */
 .vid-run .vid-cat { align-self: flex-start; }
@@ -2910,6 +2955,14 @@ button {
 .vid-row.is-selected .vid-row__label > svg { color: var(--m-accent); }
 .vid-row__note { font-size: 12.5px; color: var(--m-text-3); }
 .vid-row__size { font-size: 13px; line-height: 20px; color: var(--m-text-2); unicode-bidi: isolate; direction: ltr; }
+/* 0.8 (bug 13): a large file's warning, beside its size: the warning colour on the icon only. */
+.vid-row__warn {
+  display: inline-flex;
+  vertical-align: -2px;
+  margin-inline-end: 5px;
+  color: var(--m-warning);
+}
+.vid-row.is-large .vid-row__size { color: var(--m-text); }
 .vid-row.is-disabled { cursor: default; }
 .vid-row.is-disabled .vid-row__label { color: var(--m-text-2); }
 
@@ -2930,6 +2983,16 @@ button {
 }
 .vid-chip:active { transform: none; }
 .vid-chip.is-disabled { opacity: 0.45; }
+/* 0.8 (bug 3): the pressed chip is unmistakable — the accent fills it, the count is on the
+   accent's ink, and it carries a check so it is not colour alone. */
+.vid-chip.is-pressed,
+.m-chip.vid-chip.is-pressed {
+  background: var(--m-accent);
+  border-color: var(--m-accent);
+  color: var(--m-accent-ink);
+  box-shadow: 0 0 0 2px rgb(var(--m-accent-rgb) / 0.22);
+}
+.vid-chip.is-pressed .m-chip__n { color: var(--m-accent-ink); opacity: 0.85; }
 .vid-chip.is-disabled .m-chip__n { color: var(--m-text-3); }
 /* The Convert row is a div with radio semantics (the chips are real buttons inside it):
    it keeps the row look and gets the same focus/active feedback as its button sibling. */
@@ -2974,4 +3037,3 @@ div.vid-row:focus-visible { outline: 2px solid var(--m-accent); outline-offset: 
   direction: ltr;
   text-align: start;
 }
-

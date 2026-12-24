@@ -1506,5 +1506,22 @@
   "Sound in two rows, converted on the phone": "两行音频，手机上转换",
   "Sound only is two choices now: the track exactly as the page has it (Audio · Original), or Audio · Convert with MP3, FLAC, Opus and M4A in the same sheet — each with its size before you download, your format remembered, and the conversion really run on your phone. A sound track with the default settings saves cleanly again.": "仅音频现在有两个选择：与页面一致的原始音轨（原始音频），或同一面板内提供 MP3、FLAC、Opus 和 M4A 的转换音频 — 下载前显示各自大小、记住你选择的格式，转换真正在你的手机上进行。使用默认设置时，音轨也能重新干净地保存。",
   "Convert to {fmt} is not possible for this track": "无法将此音轨转换为 {fmt}",
-  "Convert chip {fmt}, about {size}": "转换按钮 {fmt}，约 {size}"
+  "Convert chip {fmt}, about {size}": "转换按钮 {fmt}，约 {size}",
+  "Nothing to delete.": "没有可删除的内容。",
+  "This download is finished. Remove it from the list?": "此下载已完成。从列表中移除？",
+  "This download is paused, not finished. Remove it from the list?": "此下载已暂停，尚未完成。从列表中移除？",
+  "This download failed. Remove it from the list?": "此下载失败。从列表中移除？",
+  "This download is in progress. It will be stopped and removed from the list.": "此下载正在进行中。它将被停止并从列表中移除。",
+  "This download is not finished yet. Remove it from the list?": "此下载尚未完成。从列表中移除？",
+  "{count} of them are in progress and will be stopped.": {
+    "one": "其中 {count} 个正在进行，将被停止。",
+    "other": "其中 {count} 个正在进行，将被停止。"
+  },
+  "None of them are finished yet.": "它们都尚未完成。",
+  "Unfinished downloads have no complete file to delete. Their partial data is cleared.": "未完成的下载没有完整文件可删除；仅清除其部分数据。",
+  "Leave this off to keep the files. Turn it on to delete them from your phone too.": "保持关闭以保留文件。开启以同时从手机中删除它们。",
+  "Large file": "大文件",
+  "Offer links from the clipboard": "提议剪贴板中的链接",
+  "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "开启：打开“添加地址”时，会提议剪贴板中的链接。在您点按之前不会读取任何内容。",
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "关闭：除非您点按“剪贴板”，否则 Rism 绝不会查看您的剪贴板。"
 }

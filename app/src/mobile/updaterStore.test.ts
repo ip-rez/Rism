@@ -164,11 +164,14 @@ describe("updater state machine", () => {
     expect(older.step).toBe("up_to_date");
   });
 
-  it("the last byte shows 'Verifying' until the APK is confirmed", () => {
+  it("0.8 (bug 7): the last byte is still the download at 100 % until the APK is confirmed", () => {
+    // The sheet reads "verifying" off progress 1 (its rail and its bar); the step itself
+    // stays `downloading` until the core says the APK is verified. A step change here made
+    // the figures re-render with a zero time left while bytes were still missing.
     let s = reduceUpdater(initialUpdater(), { type: "update_available", info: INFO });
     s = reduceUpdater(s, { type: "download" });
     s = reduceUpdater(s, { type: "progress", received: 100, total: 100 });
-    expect(s.step).toBe("verifying");
+    expect(s.step).toBe("downloading");
     expect(s.progress).toBe(1);
   });
 

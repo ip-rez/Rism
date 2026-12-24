@@ -1631,5 +1631,22 @@
   "Sound in two rows, converted on the phone": "الصوت في صفّين، والتحويل على الهاتف",
   "Sound only is two choices now: the track exactly as the page has it (Audio · Original), or Audio · Convert with MP3, FLAC, Opus and M4A in the same sheet — each with its size before you download, your format remembered, and the conversion really run on your phone. A sound track with the default settings saves cleanly again.": "«الصوت فقط» خياران الآن: المقطع كما لدى الموقع تمامًا (الصوت الأصلي)، أو تحويل الصوت بصيغ MP3 وFLAC وOpus وM4A في الورقة نفسها — كل واحدة بحجمها قبل التنزيل، صيغتك محفوظة، والتحويل يعمل فعلًا على هاتفك. مقطع صوتي بالإعدادات الافتراضية يُحفظ نظيفًا من جديد.",
   "Convert to {fmt} is not possible for this track": "لا يمكن تحويل هذا المقطع إلى {fmt}",
-  "Convert chip {fmt}, about {size}": "زر التحويل {fmt}، نحو {size}"
+  "Convert chip {fmt}, about {size}": "زر التحويل {fmt}، نحو {size}",
+  "Nothing to delete.": "لا شيء لحذفه.",
+  "This download is finished. Remove it from the list?": "هذا التنزيل مكتمل. هل تريد إزالته من القائمة؟",
+  "This download is paused, not finished. Remove it from the list?": "هذا التنزيل متوقف ولم يكتمل. هل تريد إزالته من القائمة؟",
+  "This download failed. Remove it from the list?": "فشل هذا التنزيل. هل تريد إزالته من القائمة؟",
+  "This download is in progress. It will be stopped and removed from the list.": "هذا التنزيل جارٍ. سيتم إيقافه وإزالته من القائمة.",
+  "This download is not finished yet. Remove it from the list?": "لم يكتمل هذا التنزيل بعد. هل تريد إزالته من القائمة؟",
+  "{count} of them are in progress and will be stopped.": {
+    "one": "{count} منها جارٍ وسيتم إيقافه.",
+    "other": "{count} منها جارٍ وسيتم إيقافه."
+  },
+  "None of them are finished yet.": "لم يكتمل أي منها بعد.",
+  "Unfinished downloads have no complete file to delete. Their partial data is cleared.": "التنزيلات غير المكتملة ليس لها ملف كامل لحذفه؛ تُمسح بياناتها الجزئية فقط.",
+  "Leave this off to keep the files. Turn it on to delete them from your phone too.": "اتركه مغلقًا للاحتفاظ بالملفات. شغّله لحذفها من هاتفك أيضًا.",
+  "Large file": "ملف كبير",
+  "Offer links from the clipboard": "اقتراح الروابط من الحافظة",
+  "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "مفعّل: عند فتح «إضافة رابط»، يُعرض الرابط الموجود في الحافظة. لا يُقرأ شيء حتى تنقر عليه.",
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "معطّل: لا تنظر Rism إلى حافظتك إلا إذا نقرت «الحافظة»."
 }

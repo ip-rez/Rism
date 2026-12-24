@@ -5,7 +5,7 @@ import { api, inTauri, type UpdateInfo } from "../lib/api";
 import { Icon } from "../design/icons";
 import { formatBytes } from "../lib/format";
 import { haptic } from "./haptics";
-import { dispatch, reduceUpdater, useUpdater } from "./updaterStore";
+import { androidVersionNewer, dispatch, reduceUpdater, useUpdater } from "./updaterStore";
 import type { MobileSheet } from "./mobileStore";
 
 /** Where the release that was just installed is kept, so the next start can say what is new. */
@@ -124,15 +124,27 @@ export function rememberInstalled(info: UpdateInfo): void {
   }
 }
 
-/** True when the APK about to be installed is the one the user just downloaded: then the
- *  restart into it is a new version, and the first thing it says is what is new. */
-export function forgetInstalled(): UpdateInfo | null {
+/** 0.8 (bug 9): the release the user is now running — the app's own version name
+ *  (`0.8-beta`). Known at start, before anything reads the remembered install. */
+let runningVersion: string | null = null;
+export function setRunningVersion(version: string | null): void {
+  runningVersion = version;
+}
+
+/** The release that was just installed, for the welcome after the restart — read once.
+ *  0.8 (bug 9): only when the app is really running that release now (its version name is
+ *  the remembered one, or newer): an install the user cancelled left the note behind, and
+ *  the next start of the OLD version must not say "updated". The note is forgotten either
+ *  way, so a cancelled install is never announced later. */
+export function forgetInstalled(running: string | null = runningVersion): UpdateInfo | null {
   try {
     const raw = localStorage.getItem(INSTALLED_KEY);
     if (!raw) return null;
     localStorage.removeItem(INSTALLED_KEY);
     const v = JSON.parse(raw) as Partial<UpdateInfo> | null;
     if (!v?.version) return null;
+    // Still the version the update was downloaded on (or older): the install never happened.
+    if (!running || (!androidVersionNewer(running, v.current ?? "") && running !== v.version)) return null;
     return {
       version: v.version,
       current: v.current ?? "",

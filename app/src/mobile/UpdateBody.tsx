@@ -249,23 +249,45 @@ export function installNoteText(note: string | null | undefined): string | null 
   }
 }
 
-/** Which of the three stops a state is on (0 = download, 1 = verify, 2 = install), or nothing
- *  when there is no position to show. The stops before it are done; this one is not. */
-function railOf(step: UpdaterView["step"]): { current: number } | null {
-  switch (step) {
+/** 0.8 (bug 2): the three stops, on screen in every state. The rail is the sheet's one fixed
+ *  frame: it used to be unmounted outside the journey (checking, up to date, an error, the
+ *  welcome), which is what made the content jump and the steps disappear. */
+export const RAIL_STEPS = ["download", "verify", "install"] as const;
+export function railSteps(_step: UpdaterView["step"]): readonly string[] {
+  return RAIL_STEPS;
+}
+/** 0.8 (bug 2): the footer holds ONE row of buttons in every state, so it never changes
+ *  height while the journey moves; a state's second action sits beside the first. */
+export const FOOTER_ROWS = 1;
+
+/** Which of the three stops a state is on (0 = download, 1 = verify, 2 = install), whether
+ *  it is being worked on, and whether the whole journey is done. -1: not started yet. The
+ *  stops before it are done. */
+function railOf(view: UpdaterView): { current: number; active: boolean; done: boolean } {
+  switch (view.step) {
+    case "checking":
+    case "up_to_date":
+    case "error":
+      return { current: -1, active: false, done: false };
     case "available":
-    case "downloading":
     case "paused":
-      return { current: 0 };
+      return { current: 0, active: false, done: false };
+    case "downloading":
+      // 0.8 (bug 7): every byte in means the file is being checked (the command still runs).
+      return view.progress === 1 ? { current: 1, active: true, done: false } : { current: 0, active: true, done: false };
     case "verifying":
-      return { current: 1 };
+      return { current: 1, active: true, done: false };
     case "ready":
+      return { current: 2, active: false, done: false };
     case "installing":
     case "awaiting":
+      return { current: 2, active: true, done: false };
     case "permission":
-      return { current: 2 };
+      return { current: 2, active: false, done: false };
+    case "installed":
+      return { current: 3, active: false, done: true };
     default:
-      return null;
+      return { current: -1, active: false, done: false };
   }
 }
 
@@ -292,12 +314,13 @@ function ringOf(view: UpdaterView): { value: number; done: boolean; active: bool
 const RING = 283;
 
 export function UpdateBody({ view }: { view: UpdaterView }) {
-  const rail = railOf(view.step);
+  const rail = railOf(view);
   const ring = ringOf(view);
   const code = view.step === "error" ? explainUpdaterError(view.message).code : undefined;
   return (
     <div className={`upd upd--${view.step}`} data-code={code}>
-      {rail ? <StepRail current={rail.current} /> : null}
+      {/* 0.8 (bug 2): always there — the same box, whatever the state. */}
+      <StepRail current={rail.current} active={rail.active} done={rail.done} />
       <Stage view={view} ring={ring} />
       {view.step === "up_to_date" ? (
         <p className="upd-status__sub m-tnum">
@@ -416,14 +439,24 @@ function stageTitle(view: UpdaterView): string {
   }
 }
 
+/** 0.8 (bug 2): a figure under the bar keeps its slot whether or not it has a value now, so
+ *  the line never re-wraps when the speed or the time left appears. */
+function Stat({ children }: { children: ReactNode }) {
+  return <span className="upd-dl__stat">{children ?? "\u00a0"}</span>;
+}
+
 /** The numbers of a download: a big percentage, the bar, the bytes, the speed and the time
  *  left. Each figure is its own left-to-right run, so `62 %` never comes out `% 62` in an RTL
- *  sheet, and the percentage eases between values so the digits never flicker. */
+ *  sheet, and the percentage eases between values so the digits never flicker. 0.8 (bug 7):
+ *  the percent is the bytes' own (one rounding for all), and the time left is derived here
+ *  from the smoothed speed — never a momentary sample's. */
 function DownloadFigures({ view }: { view: Extract<UpdaterView, { step: "downloading" | "verifying" | "paused" }> }) {
-  const pct = view.progress == null ? null : Math.round(view.progress * 100);
   const paused = view.step === "paused";
   const speed = "speed" in view ? (view.speed ?? 0) : 0;
-  const eta = "eta" in view ? (view.eta ?? 0) : 0;
+  // Same fraction the bar draws (the store's, from received/total): one rounding for all.
+  const pct = view.progress == null ? null : Math.round(Math.min(1, Math.max(0, view.progress)) * 100);
+  const verifying = view.step === "verifying" || pct === 100;
+  const eta = paused || verifying ? null : deriveEta(view.received, view.total, speed);
   return (
     <div className={`upd-dl${paused ? " is-paused" : ""}`}>
       <div className="upd-dl__pct m-tnum" aria-hidden="true">
@@ -431,17 +464,17 @@ function DownloadFigures({ view }: { view: Extract<UpdaterView, { step: "downloa
       </div>
       <MobileProgressBar
         fraction={view.progress}
-        state={paused ? "paused" : view.step === "verifying" ? "completed" : "active"}
+        state={paused ? "paused" : verifying ? "completed" : "active"}
         label={paused ? t("Update download, paused") : t("Update download")}
       />
       <div className="upd-dl__stats m-tnum">
-        <span>
+        <Stat>
           {view.total
             ? t("{received} of {size}", { received: ltr(formatBytes(view.received)), size: ltr(formatBytes(view.total)) })
             : ltr(formatBytes(view.received))}
-        </span>
-        {!paused && speed > 0 ? <span>{formatRate(speed)}</span> : null}
-        {!paused && eta > 0 && view.step !== "verifying" ? <span>{t("{time} left", { time: formatEta(eta) })}</span> : null}
+        </Stat>
+        <Stat>{!paused && speed > 0 ? formatRate(speed) : null}</Stat>
+        <Stat>{eta != null && eta > 0 ? t("{time} left", { time: formatEta(eta) }) : null}</Stat>
       </div>
       {paused ? (
         <p className="upd-note" role="note">
@@ -469,6 +502,17 @@ function formatRate(bps: number): string {
     }
   }
   return ltr(`${Math.round(bps)} ${t("B/s")}`);
+}
+
+/** 0.8 (bug 7): the time left, from the bytes that remain and the smoothed speed. `null`
+ *  when nothing can be promised (no speed yet, or the size unknown); `0` only when every
+ *  byte is in. Never the device's own momentary guess. */
+export function deriveEta(received: number, total: number, speed: number): number | null {
+  if (total <= 0) return null;
+  const left = total - received;
+  if (left <= 0) return 0;
+  if (speed <= 0) return null;
+  return left / speed;
 }
 
 /** Seconds left, as "2m 10s": minutes and seconds, never a bare number. */
@@ -518,15 +562,21 @@ function errorIcon(code: ErrorCode): "warning" | "shield" | "globe" | "clock" | 
   }
 }
 
-/** Where the update is: Download → Verify → Install. It says the position, nothing more. */
-function StepRail({ current }: { current: number }) {
-  const steps = ["download", "verify", "install"] as const;
+/** Where the update is: Download → Verify → Install. It says the position, nothing more.
+ *  0.8 (bug 2): the same box in every state (see [`railOf`]) — before the journey every stop
+ *  is still to do, after it every stop is done. */
+function StepRail({ current, active, done }: { current: number; active: boolean; done: boolean }) {
   return (
     <ol className="upd-rail" aria-label={t("Update steps")}>
-      {steps.map((id, i) => {
-        const state = i < current ? "is-done" : i === current ? "is-current" : "is-todo";
+      {RAIL_STEPS.map((id, i) => {
+        const state = done || i < current ? "is-done" : i === current ? "is-current" : "is-todo";
         return (
-          <li key={id} className={`upd-rail__step ${state}`} data-step={id} aria-current={i === current ? "step" : undefined}>
+          <li
+            key={id}
+            className={`upd-rail__step ${state}${active && i === current ? " is-active" : ""}`}
+            data-step={id}
+            aria-current={i === current ? "step" : undefined}
+          >
             <span className="upd-rail__dot" aria-hidden="true">
               {i < current ? <Icon name="check" size={12} /> : null}
             </span>

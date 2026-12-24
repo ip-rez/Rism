@@ -691,6 +691,19 @@ impl Settings {
         Ok(())
     }
 
+    /// 0.8 (bug 11): on the phone, a file is named by its title alone. The shared default
+    /// template puts the site's raw video id in brackets (`Title [aB3dEfGhIjK].m4a`), which
+    /// read as a random tag in a phone's file list and broke the mixed Persian/Latin name's
+    /// order. Only that exact default is replaced; a template the user wrote is theirs.
+    /// Idempotent; called once at load with `true` on Android, `false` elsewhere.
+    pub fn with_phone_file_template(mut self, phone: bool) -> Self {
+        const WITH_ID: &str = "%(title)s [%(id)s].%(ext)s";
+        if phone && self.video.file_template.trim() == WITH_ID {
+            self.video.file_template = "%(title)s.%(ext)s".into();
+        }
+        self
+    }
+
     /// Remaps the ids a pre-beta settings file may carry onto their current names, in
     /// place. Idempotent; called once at load (`manager::Core::start`).
     pub fn map_accent_and_sound(
@@ -923,4 +936,21 @@ mod tests {
         std::fs::write(dir.path().join(crate::legacy::LEGACY_DB_FILE), b"db").unwrap();
         crate::legacy::migrate_db_path(dir.path(), "rism.db").unwrap();
         assert!(dir.path().join("rism.db").exists());
+    }
+
+    #[test]
+    fn the_phone_file_name_drops_the_raw_video_id() {
+        // 0.8 (bug 11, Rez's 0.7 test): a saved sound track was named with the site's raw
+        // video id in brackets. On the phone the default name is the title alone. A template
+        // the user wrote themselves is theirs: it is left exactly as it is.
+        let legacy: Settings = serde_json::from_str(r#"{"video":{"fileTemplate":"%(title)s [%(id)s].%(ext)s"}}"#).unwrap();
+        let mapped = legacy.clone().with_phone_file_template(true);
+        assert_eq!(mapped.video.file_template, "%(title)s.%(ext)s");
+        // Idempotent.
+        assert_eq!(mapped.clone().with_phone_file_template(true).video.file_template, "%(title)s.%(ext)s");
+        // The user's own template stays, on the phone too.
+        let mine: Settings = serde_json::from_str(r#"{"video":{"fileTemplate":"%(uploader)s - %(title)s.%(ext)s"}}"#).unwrap();
+        assert_eq!(mine.clone().with_phone_file_template(true).video.file_template, "%(uploader)s - %(title)s.%(ext)s");
+        // Off the phone nothing changes (the desktop keeps its default).
+        assert_eq!(legacy.clone().with_phone_file_template(false).video.file_template, "%(title)s [%(id)s].%(ext)s");
     }
