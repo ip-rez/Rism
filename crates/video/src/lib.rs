@@ -37,6 +37,11 @@ pub use error::{Result, VideoError};
 pub use ffmpeg::{
     AudioConversion, Cut, FfmpegInputs, Metadata, PostInput, PostProcess, SponsorBlockRequest,
 };
+pub use embedded::{
+    bundled_convert, bundled_converter_can_convert, can_finish_without_ffmpeg,
+    finish_without_ffmpeg, finishable_on_device, merge_with_engine_muxer, native_library_dir,
+    unfinishable_error,
+};
 pub use model::*;
 pub use plan::{AcceleratedPlan, Plan, StreamRole, StreamSpec, YtDlpJob, StreamRefresh};
 pub use progress::{PartProgress, Stage, YtProgress};
@@ -101,6 +106,11 @@ pub struct EmbeddedRuntime {
     pub python_home: PathBuf,
     /// Writable temp/cache dir (`TMPDIR`) for yt-dlp and QuickJS.
     pub tmp_dir: PathBuf,
+    /// The minimal audio-only ffmpeg (0.7), also a plain file with an `.so` name in
+    /// `nativeLibraryDir`: the phone-side converter behind Audio · Convert. `None` on a
+    /// build without it (and on desktop, where the system ffmpeg is used instead).
+    #[serde(default)]
+    pub ffmpeg: Option<PathBuf>,
     /// Where an update downloaded from inside the app is written (a writable dir). `None`
     /// means only the bundled copy exists.
     pub updated_ytdlp: Option<PathBuf>,
@@ -807,7 +817,8 @@ impl VideoService {
         // Android ships no ffmpeg: the finishing work is done with what the engine itself
         // provides. A single finished track (a muxed video, an unconverted audio track) is
         // moved into place; separate video + audio tracks are put together by the in-engine
-        // MP4 muxer (the same one the HLS path uses); anything else (a re-encode) is refused
+        // MP4 muxer (the same one the HLS path uses); a sound-only conversion is run by the
+        // APK's minimal audio converter (0.7); anything left (a video re-encode) is refused
         // with the reason and the alternatives, in the picker's own words, BEFORE the
         // download asks for it (the picker marks such rows with `needs_encode`).
         if self.is_embedded() {
@@ -816,6 +827,13 @@ impl VideoService {
             }
             if let Some(out) = embedded::merge_with_engine_muxer(job)? {
                 return Ok(out);
+            }
+            let bundled_ffmpeg = self.embedded_runtime().and_then(|rt| rt.ffmpeg);
+            if embedded::bundled_converter_can_convert(job, bundled_ffmpeg.as_ref()) {
+                let ffmpeg = bundled_ffmpeg
+                    .clone()
+                    .ok_or_else(|| VideoError::Other("the audio converter is missing".into()))?;
+                return embedded::bundled_convert(&ffmpeg, job, progress, &cancel).await;
             }
             return Err(embedded::unfinishable_error(job));
         }

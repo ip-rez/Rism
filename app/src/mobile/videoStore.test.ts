@@ -4,6 +4,11 @@ import { describe, expect, it } from "vitest";
 import {
   ANDROID_LIMITS,
   categoryOf,
+  CONVERT_FORMATS,
+  audioTwoRows,
+  chipAvailable,
+  chipEstimate,
+  chipIsOriginalFormat,
   explainVideoError,
   initialVideo,
   isMenu,
@@ -11,6 +16,7 @@ import {
   pickDefaultChoice,
   qualityRows,
   reduceVideo,
+  storedConvertFormat,
   type VideoErrorKind,
   type VideoState,
 } from "./videoStore";
@@ -35,7 +41,7 @@ const INFO: VideoInfo = {
     // 360p is one track carrying both picture and sound (YouTube's `18`).
     { id: "v360", kind: "video", label: "360p · H.264", subLabel: "MP4 · ~86 MB", height: 360, fps: 30, hdr: false, container: "mp4", formatId: "18", accelerable: true },
     // The sound track IS AAC/M4A: asking for M4A is a rename; asking for MP3 is an encode.
-    { id: "a-m4a", kind: "audio", label: "M4A · 128 kbps", subLabel: "~9 MB", container: "mp4", audioFormat: "m4a", formatId: "140", accelerable: true },
+    { id: "a-m4a", kind: "audio", label: "M4A · 128 kbps", subLabel: "~9 MB", container: "mp4", audioFormat: "m4a", formatId: "140", accelerable: true, estSize: 9_437_184, sourceExt: "m4a" },
     { id: "a-mp3", kind: "audio", label: "MP3 · 320 kbps", subLabel: "~22 MB", container: "mp4", audioFormat: "mp3", audioBitrateKbps: 320, audioFormatId: "140", accelerable: false, needsEncode: true },
   ] as VideoChoice[],
 } as unknown as VideoInfo;
@@ -315,6 +321,76 @@ describe("video flow", () => {
     for (const raw of ["Downloading video", "Downloading sound", "Starting", "yt-dlp: forced"]) {
       expect(detailText(raw), raw).toBe("");
     }
+  });
+
+  it("0.7: exactly two audio rows — Original (codec + size) and Convert; the four engine rows are gone", () => {
+    const audio = audioTwoRows(INFO, true);
+    expect(audio).not.toBeNull();
+    // The original row is the no-encode engine choice, M4A for an AAC track.
+    expect(audio!.originalChoice?.id).toBe("a-m4a");
+    expect(audio!.original.label).toContain("M4A");
+    expect(audio!.original.size).toContain("9");
+    // The sheet folds the engine's audio rows into these two: `audioTwoRows` is the sheet's
+    // audio source, and the sheet renders ONLY the video rows from the shared list
+    // (VideoSheet: `rows.filter((r) => r.kind !== "audio")` — the fold lives there, not in
+    // qualityRows, whose callers also include the desktop list).
+    const rows = qualityRows(INFO, true);
+    expect(rows.filter((r) => r.kind === "video")).toHaveLength(3);
+    expect(rows.filter((r) => r.kind === "audio")).toHaveLength(2); // engine rows exist...
+    // ...and audioTwoRows is the sheet's sole audio surface: exactly the two of 0.7.
+    expect(audio!.original).toBeDefined();
+    expect(audio!.originalChoice!.id).toBe("a-m4a");
+  });
+
+  it("0.7: the Convert chips are the four formats, remembered two-way, sized before download", () => {
+    // Exactly MP3, FLAC, Opus, M4A — no more, no fewer.
+    expect([...CONVERT_FORMATS]).toEqual(["mp3", "flac", "opus", "m4a"]);
+    // Settings › Audio format seeds the chip; a chip stores back.
+    expect(storedConvertFormat("mp3")).toBe("mp3");
+    expect(storedConvertFormat("wav")).toBeNull();
+    expect(storedConvertFormat(undefined)).toBeNull();
+    // Approximate size before the download: MP3 from its own 320 kbps, FLAC from the
+    // lossless rate (~900 kbps — 3–5× the compressed source), others from the source.
+    const m4a = INFO.choices.find((c) => c.id === "a-m4a")!;
+    expect(chipEstimate(m4a, "mp3", 596)).toContain("22.7"); // 320 kbps × 596 s ≈ 22.7 MB
+    expect(chipEstimate(m4a, "mp3", null)).toBe(""); // no basis, no number
+    const flac = chipEstimate(m4a, "flac", 596); // ~900 kbps × 596 s ≈ 63.9 MB
+    expect(flac).toContain("63.9");
+    expect(chipEstimate(m4a, "opus", 596)).toContain("9"); // the source's own size
+    expect(chipEstimate(m4a, "opus", null)).toContain("9"); // engine estimate still there
+    // Same-format chips are the original file: no re-encode.
+    expect(chipIsOriginalFormat(m4a, "m4a")).toBe(true);
+    expect(chipIsOriginalFormat(m4a, "mp3")).toBe(false);
+    const webmOpus = { ...m4a, sourceExt: "webm", acodec: "Opus" } as typeof m4a;
+    expect(chipIsOriginalFormat(webmOpus, "opus")).toBe(true);
+    // An Opus source asked as M4A is NOT a same-format save (an Opus stream in an MP4 shell).
+    expect(chipIsOriginalFormat(webmOpus, "m4a")).toBe(false);
+    // ...and that chip is never offered as a download at all.
+    expect(chipAvailable(webmOpus, "m4a")).toBe(false);
+    expect(chipAvailable(webmOpus, "mp3")).toBe(true);
+    // AAC carried in an .mp4 shell is still the M4A original (its native file type family).
+    const mp4Aac = { ...m4a, sourceExt: "mp4" } as typeof m4a;
+    expect(chipIsOriginalFormat(mp4Aac, "m4a")).toBe(true);
+  });
+
+  it("0.7: picking the Original row clears the chip; picking a chip selects Convert", () => {
+    const m4a = INFO.choices.find((c) => c.id === "a-m4a")!;
+    let s = reduceVideo(initialVideo(), { type: "detect", url: URL });
+    s = reduceVideo(s, { type: "detected", info: INFO });
+    // The chip rides on an audio pick: Convert with MP3 selected.
+    s = reduceVideo(s, { type: "pick", choice: m4a });
+    s = reduceVideo(s, { type: "pickConvert", fmt: "mp3" });
+    expect(s.convertFormat).toBe("mp3");
+    expect(s.category).toBe("music");
+    // Back to the Original row: the chip is cleared, the two rows stay exclusive.
+    s = reduceVideo(s, { type: "pick", choice: m4a });
+    expect(s.convertFormat).toBeNull();
+    // A video pick leaves the chip alone (it applies to sound only).
+    s = reduceVideo(s, { type: "pickConvert", fmt: "flac" });
+    const v1080 = INFO.choices.find((c) => c.id === "v1080")!;
+    s = reduceVideo(s, { type: "pick", choice: v1080 });
+    expect(s.convertFormat).toBe("flac");
+    expect(s.category).toBe("video");
   });
 
   it("every failure of this phase has its own sentence and a way forward", () => {

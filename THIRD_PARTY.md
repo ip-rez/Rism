@@ -35,11 +35,18 @@ credited here.
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | 2026.12.12 | The Unlicense (with ISC/MIT parts: [meriyah](https://github.com/meriyah/meriyah) ISC, [astring](https://github.com/davidbonnet/astring) MIT) | The official zipimport release (`librism_ytdlp.so`), run by the bundled interpreter. |
 | [yt-dlp-ejs](https://github.com/yt-dlp/yt-dlp-ejs) | bundled in yt-dlp | MIT | JavaScript challenge solver, part of the zipimport. |
 | [QuickJS-ng](https://github.com/quickjs-ng/quickjs) | 0.18.0 | MIT | Termux build for Android's bionic (`librism_qjs.so` + `usr/lib/libqjs.so`): yt-dlp's JavaScript runtime (`--js-runtimes quickjs:<path>`). |
+| [FFmpeg](https://ffmpeg.org) | 9.1 | LGPL-2.1+ (built `--disable-everything` audio-only: no GPL component is linked; the built-in AAC encoder is Expat-licensed) | One minimal audio-only binary per ABI (`librism_ffmpeg.so`), built from source at build time by `.github/scripts/build-ffmpeg.sh` against the libraries below (sources and SHA-256 in `media-runtime.lock.json`, `_audio-convert`); the phone-side converter behind Audio · Convert (MP3/FLAC/Opus/M4A). |
+| [libmp3lame](https://lame.sourceforge.io) | 3.100 | LGPL-2.0+ | MP3 encoder, statically linked into `librism_ffmpeg.so`. |
+| [libopus](https://opus-codec.org) | 1.6.1 | BSD-3-Clause | Opus encoder/decoder, statically linked into `librism_ffmpeg.so`. |
+| [libvorbis](https://xiph.org/vorbis) / [libogg](https://xiph.org/ogg) | 1.3.7 / 1.3.5 | BSD-3-Clause | Vorbis decoder and its container, statically linked into `librism_ffmpeg.so`. |
+| [libFLAC](https://xiph.org/flac) | 1.5.0 | BSD-3-Clause (FLAC) | FLAC encoder/decoder, statically linked into `librism_ffmpeg.so`. |
 | [OpenSSL](https://www.openssl.org/) | 1:4.1.1 (Termux) | Apache-2.0 | `usr/lib/libssl.so.4`, `libcrypto.so.4`: TLS for yt-dlp (`_ssl`, `_hashlib`). |
 | Termux support libraries | see lock | permissive, per package | `libandroid-support`, `libandroid-posix-semaphore`, `libandroid-execinfo`, `libandroid-glob`, `libandroid-shmem` (Apache-2.0/MIT), `libffi` (MIT), `libbz2` (bzip2 BSD-4-Clause-style), `liblzma` (public domain / 0BSD-style), `libexpat` (MIT), `libcrypt` (BSD-2-Clause, Termux's own crypt(3)), `zlib` (zlib license), CA certificates (MPL-2.0). |
 
 Notes: bzip2/libbz2 is BSD-4-Clause ("bzip2 license"); liblzma/XZ Embedded is public-domain with
-a BSD option; both are permissive. No copyleft (GPL/AGPL/LGPL) component is shipped: the pack
+a BSD option; both are permissive. No copyleft (GPL/AGPL/LGPL) component is shipped beyond
+the weak-copyleft LGPL audio-converter libraries named above (statically linked into Rism's
+own `librism_ffmpeg.so`, which keeps its LGPL-2.1+ terms and source links in this file): the pack
 script excludes `libsqlite3` and `libcrypt`'s old LGPL variant (Termux's is its own BSD-2-Clause
 crypt(3)) and removes the Python modules that needed them (`_sqlite3`, `_dbm`, `_zstd`,
 `_gdbm`/`_dbm` reader, `_curses`, `_tkinter`, `readline`). Python's stdlib carries its own
@@ -541,4 +548,3 @@ Counts cover the 405 third-party Rust crates above (linked and build-time).
 | ISC AND (Apache-2.0 OR ISC) | 1 |
 | ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) | 1 |
 | MIT AND BSD-3-Clause | 1 |
-

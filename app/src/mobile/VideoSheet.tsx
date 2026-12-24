@@ -10,11 +10,25 @@ import { useApp } from "../lib/store";
 import { Icon } from "../design/icons";
 import { formatBytes, formatClock, formatSpeed } from "../lib/format";
 import { readClipboardText } from "../lib/win";
+import { patchSettings } from "../lib/actions";
 import { BottomSheet } from "./BottomSheet";
 import { MobileProgressBar, CompletionCheck } from "./MobilePrimitives";
 import { haptic } from "./haptics";
 import { openDownloadedFile } from "./openFile";
-import { dispatchVideo, isMenu, qualityRows, useVideo, type VideoState } from "./videoStore";
+import {
+  CONVERT_FORMATS,
+  audioTwoRows,
+  chipAvailable,
+  chipEstimate,
+  chipIsOriginalFormat,
+  dispatchVideo,
+  isMenu,
+  qualityRows,
+  storedConvertFormat,
+  useVideo,
+  type ConvertFormat,
+  type VideoState,
+} from "./videoStore";
 
 type State = VideoState;
 
@@ -47,8 +61,25 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
   const s = useVideo();
   const items = useApp((st) => st.items);
   const progress = useApp((st) => st.progress);
+  const settingsAudio = useApp((st) => st.settings?.video.audioFormat);
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  // 0.7 two-way memory: the sheet's Convert chip starts from Settings › Audio format (the
+  // remembered "last time" and the existing setting are one thing), and a chip picked here
+  // is stored back so Settings and the next sheet agree.
+  useEffect(() => {
+    if (!open) return;
+    const stored = storedConvertFormat(settingsAudio);
+    if (stored !== useVideo.getState().convertFormat) dispatchVideo({ type: "pickConvert", fmt: stored });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the seed reads the setting once per open
+  }, [open, settingsAudio]);
+  useEffect(() => {
+    if (!open) return;
+    const fmt = useVideo.getState().convertFormat;
+    if (fmt && settingsAudio !== fmt) void patchSettings({ video: { audioFormat: fmt } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- write-back only on a real chip change
+  }, [s.convertFormat, open]);
 
   // A link handed over by Add URL (the core recognised a video page): read it at once.
   useEffect(() => {
@@ -168,11 +199,18 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
     haptic("light");
     dispatchVideo({ type: "start" });
     try {
+      // Audio · Convert (0.7): the chip's format rides as an OutputOptions override — the
+      // engine plans the conversion from the same audio choice. Audio · Original sends no
+      // override at all (what 0.6 sent).
+      const options =
+        s.convertFormat && s.choice.kind === "audio"
+          ? { audioFormat: s.convertFormat }
+          : {};
       const count = await api.confirmVideo({
         captureId: "",
         pageUrl: s.url,
         choice: s.choice,
-        options: {},
+        options,
         entries: [],
         mode: { type: "now" },
       });
@@ -292,7 +330,10 @@ function Actions({
         <div className="upd-actions">
           <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={act.start} disabled={!s.choice}>
             <Icon name="download" size={18} />
-            {t("Download")}
+            {/* Audio · Convert names the format on the button (0.7): "Download MP3". */}
+            {s.choice?.kind === "audio" && s.convertFormat
+              ? t("Download {fmt}", { fmt: s.convertFormat.toUpperCase() })
+              : t("Download")}
           </button>
           <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={act.remove}>
             {t("Cancel")}
@@ -441,6 +482,13 @@ function Detecting({ url }: { url: string }) {
 function PickQuality({ info, choice, preparing }: { info: VideoInfo; choice: VideoChoice | null; preparing?: boolean }) {
   const rows = qualityRows(info, true);
   const usable = rows.filter((r) => !r.note);
+  const convertFormat = useVideo((s) => s.convertFormat);
+  // 0.7: the sheet carries exactly TWO audio choices — Audio · Original (the track as the
+  // page has it) and Audio · Convert (its chips live inside this same sheet). The engine's
+  // four audio rows are folded away here.
+  const audio = audioTwoRows(info, true);
+  const audioRows = rows.filter((r) => r.kind !== "audio");
+  const convertActive = !!audio?.originalChoice && choice?.kind === "audio" && choiceNeedsConvert(choice, audio.originalChoice);
   return (
     <div className="vid-pick">
       <div className="vid-card">
@@ -471,7 +519,7 @@ function PickQuality({ info, choice, preparing }: { info: VideoInfo; choice: Vid
         </p>
       ) : null}
       <div className="vid-rows" role="radiogroup" aria-label={t("Quality")}>
-        {rows.map((r) => {
+        {audioRows.map((r) => {
           const selected = choice?.id === r.choice.id;
           return (
             <button
@@ -498,8 +546,138 @@ function PickQuality({ info, choice, preparing }: { info: VideoInfo; choice: Vid
             </button>
           );
         })}
+        {audio ? (
+          <AudioRows info={info} audio={audio} convertActive={convertActive} convertFormat={convertFormat} choice={choice} />
+        ) : null}
       </div>
     </div>
+  );
+}
+
+/** Whether an audio pick means "convert to the chip's format" rather than the original row. */
+function choiceNeedsConvert(picked: VideoChoice, original: VideoChoice): boolean {
+  return picked.id !== original.id;
+}
+
+/** The two audio rows (0.7): Original, then Convert with its four chips inside the same
+ *  sheet. Both are proper radios in the sheet's own group; the chips are a nested pressed-
+ *  state button row (each `aria-pressed`), operable and focusable, wrapped — never clipped. */
+function AudioRows({
+  info,
+  audio,
+  convertActive,
+  convertFormat,
+  choice,
+}: {
+  info: VideoInfo;
+  audio: NonNullable<ReturnType<typeof audioTwoRows>>;
+  convertActive: boolean;
+  convertFormat: ConvertFormat | null;
+  choice: VideoChoice | null;
+}) {
+  const original = audio.originalChoice;
+  // The remembered chip when none is in effect yet: the first one that is neither the
+  // original save nor an unavailable conversion (Opus → M4A), so the row click always
+  // lands somewhere honest.
+  const defaultChip = CONVERT_FORMATS.find(
+    (f) => !chipIsOriginalFormat(original, f) && chipAvailable(original, f),
+  );
+  const selectConvert = (fmt: ConvertFormat) => {
+    if (!original) return;
+    haptic("light");
+    dispatchVideo({ type: "pickConvert", fmt });
+    if (choice?.id !== original.id) dispatchVideo({ type: "pick", choice: original });
+  };
+  return (
+    <>
+      {original ? (
+        <button
+          type="button"
+          role="radio"
+          aria-checked={!convertActive && choice?.id === original.id}
+          className={`vid-row${!convertActive && choice?.id === original.id ? " is-selected" : ""}`}
+          onClick={() => {
+            haptic("light");
+            if (original) dispatchVideo({ type: "pick", choice: original });
+          }}
+        >
+          <span className="vid-row__radio" aria-hidden="true" />
+          <span className="vid-row__body">
+            <span className="vid-row__label">
+              <Icon name="music" size={16} aria-hidden="true" />
+              {audio.original.label}
+            </span>
+            <span className="vid-row__note">{t("Saved as the site has it, no conversion")}</span>
+          </span>
+          {audio.original.size ? <span className="vid-row__size m-tnum">{audio.original.size}</span> : null}
+        </button>
+      ) : null}
+      {/* The Convert row is a plain element with the radio semantics (the chips are real
+          buttons inside it — a button inside a button is invalid HTML and assistive tech
+          flattens the inner one). Clicking the row selects the remembered chip. */}
+      <div
+        role="radio"
+        aria-checked={convertActive}
+        tabIndex={0}
+        className={`vid-row${convertActive ? " is-selected" : ""}`}
+        onClick={() => selectConvert(defaultChip ?? "mp3")}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectConvert(defaultChip ?? "mp3");
+          }
+        }}
+      >
+        <span className="vid-row__radio" aria-hidden="true" />
+        <span className="vid-row__body">
+          <span className="vid-row__label">
+            <Icon name="music" size={16} aria-hidden="true" />
+            {t("Audio · Convert")}
+          </span>
+          <span className="vid-chips" role="group" aria-label={t("Audio · Convert")}>
+            {CONVERT_FORMATS.map((f) => {
+              const isOrig = chipIsOriginalFormat(original, f);
+              const available = chipAvailable(original, f);
+              const size = chipEstimate(original, f, info.duration);
+              const selected = convertActive && convertFormat === f;
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  className={`m-chip vid-chip${!available ? " is-disabled" : ""}`}
+                  aria-pressed={selected}
+                  disabled={!available}
+                  aria-label={
+                    !available
+                      ? t("Convert to {fmt} is not possible for this track", { fmt: f.toUpperCase() })
+                      : t("Convert chip {fmt}, about {size}", { fmt: f.toUpperCase(), size: size || "" })
+                  }
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (isOrig) {
+                      // The chip IS the original save: select the Original path itself
+                      // (no re-encode), never a dead click.
+                      haptic("light");
+                      if (original) dispatchVideo({ type: "pick", choice: original });
+                      return;
+                    }
+                    selectConvert(f);
+                  }}
+                >
+                  {f.toUpperCase()}
+                  {size ? <span className="m-chip__n m-tnum">{size}</span> : null}
+                </button>
+              );
+            })}
+          </span>
+        </span>
+      </div>
+      {convertActive ? (
+        <p className="m-row__desc vid-flac-note" role="note">
+          {t("FLAC keeps every sample the source has but is far bigger; from a compressed source it adds no quality.")}
+        </p>
+      ) : null}
+    </>
   );
 }
 

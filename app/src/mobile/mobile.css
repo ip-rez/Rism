@@ -2913,6 +2913,33 @@ button {
 .vid-row.is-disabled { cursor: default; }
 .vid-row.is-disabled .vid-row__label { color: var(--m-text-2); }
 
+/* Audio · Convert (0.7): the four chips live inside the Convert row's own body. They wrap
+   (never clip), keep 8px+ spacing, and each is a real pressed-state button with its size. */
+.vid-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.vid-chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vid-chip:active { transform: none; }
+.vid-chip.is-disabled { opacity: 0.45; }
+.vid-chip.is-disabled .m-chip__n { color: var(--m-text-3); }
+/* The Convert row is a div with radio semantics (the chips are real buttons inside it):
+   it keeps the row look and gets the same focus/active feedback as its button sibling. */
+div.vid-row { width: 100%; }
+div.vid-row:focus-visible { outline: 2px solid var(--m-accent); outline-offset: -2px; }
+.vid-flac-note { margin-top: 8px; padding: 0 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .vid-chip, .vid-row { transition: none; }
+}
+
 /* Downloading: the card, the bar, the figures. */
 .vid-run { display: flex; flex-direction: column; gap: 14px; padding: 4px 2px 6px; }
 .vid-run__stats {

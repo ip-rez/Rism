@@ -7,7 +7,7 @@
 //! the device's own yt-dlp never runs for it), which answers with two separate tracks whose
 //! `direct_url`s point at the test server, exactly the shape the resolver answers with.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rism_core::manager::{Core, CoreOptions, VideoDecision};
@@ -200,6 +200,14 @@ fn fmp4_track(track_id: u32, fill: u8) -> Vec<u8> {
     b
 }
 
+/// The system's ffmpeg, when there is one (the bundled converter's stand-in in tests).
+fn which_ffmpeg() -> Option<PathBuf> {
+    let exe = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|d| d.join(exe))
+        .find(|p| p.is_file())
+}
+
 /// A page whose answer lists two SEPARATE formats (a video-only rendition and an audio-only
 /// one) served by `server` — the shape YouTube answers with at 1080p+. The resolver's answer
 /// for the page (0.6): an H.264 1080p video-only track and the AAC track the server pairs it
@@ -281,6 +289,7 @@ async fn core_with(dir: &Path, answer: &str) -> Core {
         runner: ytdlp.clone(),
         ytdlp,
         js_runtime: None,
+        ffmpeg: None,
         python_home: dir.join("py"),
         tmp_dir: dir.join("tmp"),
         updated_ytdlp: None,
@@ -395,6 +404,136 @@ async fn two_separate_tracks_merge_into_one_file_in_video_without_ffmpeg() {
         }
     }
     assert_eq!(count, 1, "one finished file, no loose tracks");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[cfg(unix)]
+async fn sound_only_with_the_phone_defaults_saves_the_track_and_downloads_no_cover() {
+    // The 0.6 phone bug, whole: the settings' real defaults (embedThumbnail/embedMetadata/
+    // embedChapters ON), sound only, Opus. It must COMPLETE, with zero requests for the
+    // page's cover, and its failure — if any — must never be a video/audio merge message.
+    let server = rism_testserver::TestServer::start(Default::default()).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("audio-embed");
+    std::fs::create_dir_all(&dir).unwrap();
+    // A real Opus/WebM audio track served exactly (`fmp4_tracks`' audio is AAC/M4A; for an
+    // Opus source the extension is what the finish and the file type follow — an .m4a body
+    // under .webm is fine for the byte-level contract here: the track is copied as it is).
+    let (vbytes, abytes) = rism_testserver::media::fmp4_tracks();
+    server.put_blob("a.f140.webm", abytes, "audio/webm");
+    server.put_blob("v.f137.mp4", vbytes, "video/mp4");
+    let mut probe = serde_json::from_str::<serde_json::Value>(&page(
+        &server.url("/blob/v.f137.mp4"),
+        &server.url("/blob/a.f140.webm"),
+    ))
+    .unwrap();
+    // The audio format is Opus in a WebM (what a YouTube music track looks like).
+    probe["formats"][1]["ext"] = json!("webm");
+    probe["formats"][1]["acodec"] = json!("opus");
+    let probe = probe.to_string();
+    let core = core_with(&dir, &probe).await;
+    // The phone's real defaults: embedding ON everywhere (the harness above turns them off —
+    // these four turn them back on for THIS page only).
+    core.update_settings(&json!({
+        "video": {"embedThumbnail": true, "embedMetadata": true, "embedChapters": true},
+    }))
+    .unwrap();
+    let page_url = "https://www.youtube.com/watch?v=merge1";
+    let probe_json = core.probe_video_for_window(page_url).await.unwrap();
+    let opus = probe_json["choices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["kind"] == "audio" && c["audioFormat"] == "opus" && c["needsEncode"] == false)
+        .cloned()
+        .expect("the Opus original choice exists");
+    let items = core.confirm_video(decision(page_url, opus)).unwrap();
+    let item = wait_done(&core, &items[0].id).await;
+    assert_eq!(
+        item.status,
+        Status::Completed,
+        "{}",
+        item.error.clone().unwrap_or_default()
+    );
+    assert_eq!(item.category, "music", "sound only lands in Music");
+    let error_text = item.error.clone().unwrap_or_default();
+    assert!(
+        !error_text.contains("two files in a format"),
+        "a sound-only job never fails with the video-merge message: {error_text}"
+    );
+    // The cover was never fetched: the server saw exactly the audio track's blob — a
+    // thumbnail fetch would appear as another request (or fail the download).
+    let stats = server.stats();
+    let uris: Vec<String> = stats.requests.iter().map(|r| r.uri.clone()).collect();
+    let blob_hits = uris.iter().filter(|u| u.contains("/blob/")).count();
+    assert!(blob_hits >= 1, "the sound track was downloaded: {uris:?}");
+    assert_eq!(
+        stats.total_requests(),
+        blob_hits,
+        "every server request is a track blob — no cover fetch: {uris:?}"
+    );
+    // The saved file keeps the track's real bytes (the save is a rename/copy, no re-encode).
+    let bytes = std::fs::read(item.path()).unwrap();
+    assert!(!bytes.is_empty(), "the saved track is not empty");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[cfg(unix)]
+async fn the_audio_convert_chip_converts_on_this_device_and_lands_in_music() {
+    // Audio · Convert (0.7), the whole user path: a fresh resolver link, the MP3 chip's
+    // choice (AAC source → 320 kbps MP3), converted by THIS device's bundled converter —
+    // no yt-dlp, no download-server help. The file lands in Music as a real MP3.
+    let server = rism_testserver::TestServer::start(Default::default()).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("convert");
+    std::fs::create_dir_all(&dir).unwrap();
+    let (_, abytes) = rism_testserver::media::fmp4_tracks();
+    server.put_blob("a.f140.m4a", abytes, "audio/mp4");
+    let probe = page(&server.url("/blob/nothing.mp4"), &server.url("/blob/a.f140.m4a"));
+    let core = core_with(&dir, &probe).await;
+    // This device HAS the bundled converter (the pack step's product; here the system's
+    // ffmpeg IS the stand-in when CI has one — the test is skipped without it).
+    let ffmpeg = match which_ffmpeg() {
+        Some(p) => p,
+        None => {
+            eprintln!("ffmpeg not on PATH, skipping");
+            return;
+        }
+    };
+    core.video().set_embedded_runtime(rism_video::EmbeddedRuntime {
+        runner: ffmpeg.clone(),
+        ytdlp: ffmpeg.clone(),
+        js_runtime: None,
+        ffmpeg: Some(ffmpeg.clone()),
+        python_home: dir.join("py"),
+        tmp_dir: dir.join("tmp"),
+        updated_ytdlp: None,
+        cookies_file: None,
+    });
+    let page_url = "https://www.youtube.com/watch?v=merge1";
+    let probe_json = core.probe_video_for_window(page_url).await.unwrap();
+    let mp3 = probe_json["choices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["kind"] == "audio" && c["audioFormat"] == "mp3")
+        .cloned()
+        .expect("the MP3 chip's choice exists");
+    assert_eq!(mp3["audioBitrateKbps"], 320, "MP3 asks 320 kbps");
+    let items = core.confirm_video(decision(page_url, mp3)).unwrap();
+    let item = wait_done(&core, &items[0].id).await;
+    assert_eq!(
+        item.status,
+        Status::Completed,
+        "{}",
+        item.error.clone().unwrap_or_default()
+    );
+    assert_eq!(item.category, "music");
+    let bytes = std::fs::read(item.path()).unwrap();
+    assert!(
+        bytes.starts_with(b"ID3") || (bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0),
+        "the file is a real MP3"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

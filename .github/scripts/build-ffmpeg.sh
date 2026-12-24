@@ -1,0 +1,235 @@
+#!/usr/bin/env bash
+# Builds the 0.7 phone-side audio converter: one minimal, audio-only ffmpeg per ABI,
+# shipped in the APK as jniLibs/<abi>/librism_ffmpeg.so (a plain ELF file with an .so
+# name — Android 10+ lets the app exec() only its own nativeLibraryDir).
+#
+# What it can do (the app's real inputs → the picker's four chips):
+#   AAC (.m4a) and Opus (.webm/.opus/.ogg)  →  MP3 (libmp3lame, 320 kbps), FLAC (libflac),
+#   Opus (libopus), M4A/AAC (the built-in aac encoder).
+#
+# The configure set below is the CONTRACT and is shared, verbatim, between the Android
+# builds and the host smoke build at the end of this script: ffmpeg's own CLI always
+# passes `-progress pipe:1` (the pipe protocol), reads the app's `.rismmeta.txt` through
+# the ffmetadata demuxer, and builds an abuffer→…→abuffersink graph that auto-inserts
+# aformat/aresample — all five must be enabled or EVERY conversion dies at option
+# parsing, on a binary that looks perfectly fine in `file(1)`. The smoke build proves
+# that set by running all four conversions with the app's exact argv on the builder
+# (the Android binaries themselves cannot exec on a glibc host); the ELF checks below
+# prove the cross-linking.
+#
+# Everything is built from the sources pinned in media-runtime.lock.json (`_audio-convert`),
+# each checksum verified before use. Configure/build flags are fixed, so the same source
+# and toolchain produce the same binary (reproducible in CI). LGPL licensing: the built-in
+# aac encoder is Expat-licensed, libmp3lame LGPL-2.0+, libopus BSD-3, libogg/libvorbis
+# BSD-style, libflac BSD — no GPL component is linked (see THIRD_PARTY.md, updated for 0.7).
+#
+#   usage: build-ffmpeg.sh <work-dir> <dest-jniLibs-dir> [x86_64 aarch64 arm]
+set -euo pipefail
+
+WORK="${1:?work dir}"; DEST="${2:?dest jniLibs dir}"; shift 2
+if [ "$#" -gt 0 ]; then ARCHS=("$@"); else ARCHS=(x86_64 aarch64 arm); fi
+HERE="$(cd "$(dirname "$0")" && pwd)"
+LOCK="$HERE/media-runtime.lock.json"
+PY=python3
+# Pinned toolchain versions the CI runner image provides; fixed here so a rebuild of the
+# same lock produces the same output.
+NDK="${ANDROID_NDK_HOME:?ANDROID_NDK_HOME must point at the NDK (27.x)}"
+
+abi_of() { case "$1" in x86_64) echo x86_64 ;; aarch64) echo arm64-v8a ;; arm) echo armeabi-v7a ;; *) return 2 ;; esac; }
+triple_of() { case "$1" in x86_64) echo x86_64-linux-android ;; aarch64) echo aarch64-linux-android ;; arm) echo armv7a-linux-androideabi ;; *) return 2 ;; esac; }
+# The app's minSdk is 24: one API floor for all three ABIs (armv7's libc needs ≥21;
+# 24 covers it and matches the app's own floor).
+api_of() { echo 24; }
+
+src_of() { # src_of <name> -> prints "url sha256"
+  $PY -c "import json,sys; e=json.load(open(sys.argv[1]))['_audio-convert']['sources'][sys.argv[2]]; print(e['url'], e['sha256'])" "$LOCK" "$1"
+}
+
+fetch_src() { # fetch_src <name> <dest-tarball>
+  local name="$1" dest="$2"
+  read -r url want < <(src_of "$name")
+  [ -f "$dest" ] || curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors "$url" -o "$dest"
+  local got; got="$(sha256sum "$dest" | awk '{print $1}')"
+  [ "$got" = "$want" ] || { echo "CHECKSUM MISMATCH for $url: wanted $want got $got" >&2; exit 4; }
+}
+
+extract_src() { # extract_src <name> <tarball> <dest-dir>
+  local name="$1" tb="$2" out="$3"
+  rm -rf "$out"; mkdir -p "$out"
+  case "$tb" in
+    *.tar.xz) tar -xJf "$tb" -C "$out" --strip-components=1 ;;
+    *.tar.gz) tar -xzf "$tb" -C "$out" --strip-components=1 ;;
+    *) echo "unknown tarball: $tb" >&2; return 2 ;;
+  esac
+}
+
+# Reproducible build hygiene: fixed timestamps on everything installed.
+mkrepro() { find "$1" -exec touch -h -d "@1262304000" {} + 2>/dev/null || true; }
+
+# The configure set both builds share (see the header): the app's argv needs the pipe
+# protocol (`-progress pipe:1`), the ffmetadata demuxer (title/artist tags), the WAV
+# demuxer + pcm decoder (the smoke's input and a useful plain-file fallback), the
+# aac/mp3/flac/ogg/matroska demuxers and their parsers, the four chips' encoders, and
+# the filtergraph the CLI always builds (abuffer/abuffersink/aformat/aresample).
+ffmpeg_enable_set() {
+  printf '%s\n' \
+    --enable-protocol=file,pipe \
+    --enable-demuxer=aac,mp3,flac,ogg,mov,wav,ffmetadata,webm_dash_manifest,matroska \
+    --enable-muxer=mp3,flac,ogg,ipod,adts \
+    --enable-decoder=aac,aac_latm,mp3,mp3float,flac,opus,vorbis,libvorbis,pcm_s16le \
+    --enable-encoder=aac,flac,libmp3lame,libopus,libvorbis \
+    --enable-parser=aac,mp3,vorbis,opus,flac \
+    --enable-filter=abuffer,abuffersink,aformat,aresample,anull
+}
+
+# A small static library: configure with the Android clang toolchain, fixed flags.
+build_lib() { # build_lib <name> <srcdir> <prefix> <arch> <extra-configure-args...>
+  local name="$1" src="$2" prefix="$3" arch="$4"; shift 4
+  local triple; triple="$(triple_of "$arch")"
+  local api; api="$(api_of "$arch")"
+  local bin="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+  (
+    export CC="$bin/${triple}${api}-clang"
+    # The NDK ships no <triple>-g++; without an explicit CXX autoconf can fall back to
+    # the HOST g++ and build a host-arch library that silently corrupts the link.
+    export CXX="$bin/${triple}${api}-clang++"
+    export AR="$bin/llvm-ar" RANLIB="$bin/llvm-ranlib"
+    export CFLAGS="-Os -ffunction-sections -fdata-sections -fPIC"
+    export LDFLAGS="-Wl,--gc-sections"
+    cd "$src"
+    ./configure --host="$triple" --prefix="$prefix" --disable-shared --enable-static \
+      --disable-programs --disable-docs "$@" >/dev/null
+    make -j"$(nproc)" >/dev/null
+    make install >/dev/null
+    mkrepro "$prefix"
+  )
+}
+
+for ARCH in "${ARCHS[@]}"; do
+  ABI="$(abi_of "$ARCH")"
+  W="$WORK/$ARCH"; rm -rf "$W"; mkdir -p "$W/src" "$W/out" "$DEST/$ABI"
+  echo "== ffmpeg audio converter: $ARCH ($ABI) =="
+  local_prefix="$W/prefix"; mkdir -p "$local_prefix"
+
+  for name in ogg vorbis opus lame flac; do
+    tb="$W/$name.tarball"; fetch_src "$name" "$tb"
+    src="$W/src/$name"; extract_src "$name" "$tb" "$src"
+    case "$name" in
+      ogg)    build_lib "$name" "$src" "$local_prefix" "$ARCH" --disable-curl ;;
+      vorbis) build_lib "$name" "$src" "$local_prefix" "$ARCH" \
+                OGG_CFLAGS="-I$local_prefix/include" OGG_LIBS="-L$local_prefix/lib -logg" ;;
+      opus)   build_lib "$name" "$src" "$local_prefix" "$ARCH" --disable-extra-programs --disable-doc ;;
+      lame)   build_lib "$name" "$src" "$local_prefix" "$ARCH" --disable-decoder --disable-gtktest --disable-frontend \
+                --disable-analyzer-hooks ;;
+      flac)   build_lib "$name" "$src" "$local_prefix" "$ARCH" --disable-oggtest --disable-vorbistest \
+                --disable-programs --disable-doxygen-docs --with-ogg="$local_prefix" ;;
+    esac
+    echo "  $name ok"
+  done
+
+  tb="$W/ffmpeg.tarball"; fetch_src ffmpeg "$tb"
+  fsrc="$W/src/ffmpeg"; extract_src ffmpeg "$tb" "$fsrc"
+  triple="$(triple_of "$ARCH")"; api="$(api_of "$ARCH")"
+  bin="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+  cc="$bin/${triple}${api}-clang"
+  strip_bin="$bin/llvm-strip"
+  (
+    export CC="$cc"
+    export PKG_CONFIG_PATH="$local_prefix/lib/pkgconfig"
+    cd "$fsrc"
+    ./configure \
+      --enable-cross-compile --target-os=android --arch="$ARCH" \
+      --cc="$cc" --cxx="${cc}++" --strip="$strip_bin" --pkg-config=pkg-config \
+      --prefix="$W/install" \
+      --enable-static --disable-shared --enable-small --disable-debug --disable-doc \
+      --disable-programs --disable-everything --disable-autodetect \
+      $(ffmpeg_enable_set) \
+      --enable-libmp3lame --enable-libopus --enable-libvorbis \
+      --extra-cflags="-Os -ffunction-sections -fdata-sections -fPIC -I$local_prefix/include" \
+      --extra-ldflags="-L$local_prefix/lib -Wl,--gc-sections -Wl,-z,max-page-size=16384" \
+      --extra-libs="-lmp3lame -lopus -lvorbis -logg -lFLAC -lm" \
+      >/dev/null
+    make -j"$(nproc)" >/dev/null
+    make install >/dev/null
+    # The one artifact the app ships: a single ELF with an entry point, named like a lib.
+    mkdir -p "$W/install/bin"
+    cp "$W/install/bin/ffmpeg" "$DEST/$ABI/librism_ffmpeg.so" 2>/dev/null \
+      || cp "$fsrc/ffmpeg" "$DEST/$ABI/librism_ffmpeg.so"
+    "$strip_bin" --strip-all "$DEST/$ABI/librism_ffmpeg.so"
+    mkrepro "$DEST/$ABI"
+  )
+  # The payload must be what it claims: an ELF with an entry point (it is exec'd directly).
+  python3 - "$DEST/$ABI/librism_ffmpeg.so" <<'PY'
+import struct, sys
+b = open(sys.argv[1], "rb").read(64)
+assert b[:4] == b"\x7fELF", "librism_ffmpeg.so is not an ELF"
+e = struct.unpack("<Q" if b[4] == 2 else "<I", b[24:24 + (8 if b[4] == 2 else 4)])[0]
+assert e != 0, "librism_ffmpeg.so has no entry point (cannot be exec'd)"
+print("  payload verified")
+PY
+  chmod 755 "$DEST/$ABI/librism_ffmpeg.so"
+  du -h "$DEST/$ABI/librism_ffmpeg.so" | awk -v a="$ABI" '{printf "  %-12s %s\n", a, $1}'
+done
+
+# ---- Host smoke: prove the configure set with the APP'S OWN ARGV --------------------
+# The Android binaries cannot exec on this builder (bionic libc), so the risky half —
+# the configure set — is proved by a host build with the IDENTICAL enable set, then all
+# four chips are converted with exactly the flags the app passes (including
+# `-progress pipe:1` and an ffmetadata input). A set that breaks one chip fails HERE,
+# before the APK is packed.
+echo "== host smoke: the app's argv against all four chips =="
+SMOKE="$WORK/host-smoke"; rm -rf "$SMOKE"; mkdir -p "$SMOKE/src"
+tb="$SMOKE/ffmpeg.tarball"; fetch_src ffmpeg "$tb"
+extract_src ffmpeg "$tb" "$SMOKE/src/ffmpeg"
+(
+  cd "$SMOKE/src/ffmpeg"
+  ./configure \
+    --target-os=linux --arch=x86_64 \
+    --prefix="$SMOKE/install" \
+    --enable-static --disable-shared --enable-small --disable-debug --disable-doc \
+    --disable-programs --disable-everything --disable-autodetect \
+    $(ffmpeg_enable_set) \
+    --enable-libmp3lame --enable-libopus --enable-libvorbis \
+    --extra-cflags="-Os" \
+    --extra-ldflags="-Wl,--gc-sections" \
+    --extra-libs="-lmp3lame -lopus -lvorbis -logg" \
+    >/dev/null
+  make -j"$(nproc)" >/dev/null
+  make install >/dev/null
+)
+FF="$SMOKE/install/bin/ffmpeg"
+T="$SMOKE/run"; mkdir -p "$T"; cd "$T"
+# A real 2 s WAV from python's stdlib — no runner-tooling dependency.
+python3 - <<'PY'
+import math, struct, wave
+with wave.open("in.wav", "w") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100)
+    frames = bytearray()
+    for i in range(44100 * 2):
+        frames += struct.pack("<h", int(12000 * math.sin(2 * math.pi * 440 * i / 44100)))
+    w.writeframes(bytes(frames))
+PY
+printf ';FFMETADATA1\ntitle=Smoke\nartist=Rism CI\n' > m.txt
+# The app's argv shape: -progress pipe:1, the ffmetadata input, mapped metadata.
+A="-hide_banner -nostdin -y -loglevel error -nostats -progress pipe:1 -i in.wav -f ffmetadata -i m.txt -map 0:a:0 -map_metadata 1"
+"$FF" $A -c:a libmp3lame -b:a 320k -id3v2_version 3 -f mp3 out.mp3 >progress.log 2>&1 \
+  || { echo "FAIL: the converter cannot run the app's argv (MP3)"; cat progress.log; exit 1; }
+head -c 3 out.mp3 | grep -q "ID3" || { echo "FAIL: MP3 output has no ID3"; exit 1; }
+"$FF" $A -c:a flac -f flac out.flac >progress.log 2>&1 \
+  || { echo "FAIL: the converter cannot run the app's argv (FLAC)"; cat progress.log; exit 1; }
+[ "$(head -c 4 out.flac)" = "fLaC" ] || { echo "FAIL: FLAC output is not a FLAC"; exit 1; }
+"$FF" $A -c:a libopus -b:a 160k -f ogg out.opus >progress.log 2>&1 \
+  || { echo "FAIL: the converter cannot run the app's argv (Opus)"; cat progress.log; exit 1; }
+[ "$(head -c 4 out.opus)" = "OggS" ] || { echo "FAIL: Opus output is not an Ogg"; exit 1; }
+"$FF" $A -c:a aac -b:a 256k -movflags +faststart -f ipod out.m4a >progress.log 2>&1 \
+  || { echo "FAIL: the converter cannot run the app's argv (M4A)"; cat progress.log; exit 1; }
+head -c 12 out.m4a | od -An -c | grep -q "f   t   y   p" || { echo "FAIL: M4A output is not an MP4"; exit 1; }
+# The -progress pipe:1 blocks really arrive on stdout (run_ffmpeg parses them for the UI).
+grep -q "progress=" progress.log || { echo "FAIL: no -progress blocks on stdout"; exit 1; }
+echo "  smoke ok: mp3 flac opus m4a, all with the app's argv, progress blocks seen"
+
+echo "== audio converter sizes =="
+for d in "$DEST"/*; do
+  [ -f "$d/librism_ffmpeg.so" ] || continue
+  du -h "$d/librism_ffmpeg.so" | awk -v a="$(basename "$d")" '{printf "  %-12s %s\n", a, $1}'
+done

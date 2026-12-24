@@ -118,7 +118,7 @@ pub fn native_library_dir(own_library: &str) -> Option<PathBuf> {
 }
 
 
-use crate::ffmpeg::PostProcess;
+use crate::ffmpeg::{PostProcess, with_suffix};
 use crate::model::Container;
 use crate::plan::StreamRole as PlanStreamRole;
 
@@ -150,6 +150,54 @@ pub fn can_finish_without_ffmpeg(job: &PostProcess) -> bool {
         return false;
     }
     true
+}
+
+/// Whether the pre-download gate should pass this job: everything the bundled runtime can
+/// finish — the plain single-track save, the engine's MP4 muxer on the shapes it accepts
+/// (one fragmented-MP4 video + one fragmented-MP4 audio track, no conversion), and the 0.7
+/// bundled audio converter. This is the gate's exact contract (jobs.rs), kept next to the
+/// finishers it mirrors so a new finisher must teach both or neither. The muxer itself
+/// still answers `None` on a malformed pair at run time — the gate only passes the shapes
+/// it means to accept, in the 0.4/0.6 contract: an H.264-style pair that the muxer merges
+/// into the choice's own MP4.
+pub fn finishable_on_device(job: &PostProcess, ffmpeg: Option<&std::path::PathBuf>) -> bool {
+    if can_finish_without_ffmpeg(job) {
+        return true;
+    }
+    if bundled_converter_can_convert(job, ffmpeg) {
+        return true;
+    }
+    // The muxer's input shape (0.4/0.6): exactly one separate video + one separate audio
+    // track, no conversion, no cut — the same precondition `merge_with_engine_muxer`
+    // demands, checked here so the gate refuses only what the muxer would decline. A pair
+    // that is not fragmented MP4 still fails AT the muxer with the honest message; the gate
+    // cannot know the codec boxes without reading the files, which it refuses to do before
+    // the download: for the resolver's answers the pair IS the muxer's shape (the pairing
+    // rule picks MP4-family pairs), so passing it here is the honest bet.
+    if job.audio_conversion.is_none() && job.cut.is_none() {
+        let has_video = job
+            .inputs
+            .iter()
+            .any(|i| i.role == PlanStreamRole::Video);
+        let has_audio = job
+            .inputs
+            .iter()
+            .any(|i| i.role == PlanStreamRole::Audio);
+        let media_count = job
+            .inputs
+            .iter()
+            .filter(|i| {
+                matches!(
+                    i.role,
+                    PlanStreamRole::Video | PlanStreamRole::Audio | PlanStreamRole::Muxed
+                )
+            })
+            .count();
+        if has_video && has_audio && media_count == 2 {
+            return true;
+        }
+    }
+    false
 }
 
 /// The extension the final file will carry when [`can_finish_without_ffmpeg`] holds.
@@ -240,6 +288,22 @@ pub fn merge_with_engine_muxer(job: &PostProcess) -> Result<Option<PathBuf>> {
 /// Why a quality cannot be finished on this build, in the picker's own words — with the
 /// alternatives that DO work, so it is never a dead end.
 pub fn unfinishable_error(job: &PostProcess) -> VideoError {
+    // An embed (a cover, chapters) on an otherwise single-track job: the plan should not
+    // have carried it (0.7 turns those off for sound only), so the way forward names it —
+    // never a fake merge or a fake conversion message.
+    if job.is_audio_only() && (job.embed_thumbnail || job.embed_chapters) {
+        let what = if job.embed_thumbnail && job.embed_chapters {
+            "the cover art and the chapter marks"
+        } else if job.embed_thumbnail {
+            "the cover art"
+        } else {
+            "the chapter marks"
+        };
+        return VideoError::Other(format!(
+            "Saving this sound track with {what} needs a conversion this build cannot do. \
+             Pick Audio · Original to save the track by itself, or a video quality."
+        ));
+    }
     // Sound only with a real conversion (MP3/Opus/FLAC from another codec) is the one case
     // the engine muxer cannot do: it copies media bytes, it does not encode.
     let conversion = job
@@ -268,6 +332,181 @@ pub fn unfinishable_error(job: &PostProcess) -> VideoError {
          are), or pick Audio only."
             .into(),
     )
+}
+
+/// Whether the APK's bundled audio converter (0.7) can turn this job's source into its
+/// target. The converter ships for the app's real inputs only: an AAC track (`.m4a`) or an
+/// Opus track (`.webm`/`.opus`/`.ogg`/`.oga`), as MP3, FLAC, Opus or M4A at the plan's
+/// bitrate — the four chips the picker offers. A WebM asked for as M4A copies its Opus
+/// stream into an MP4 shell: the file is well-formed (the muxer tags the stream Opus) but
+/// almost no player opens it, so it is refused here instead.
+pub fn bundled_converter_can_convert(job: &PostProcess, ffmpeg: Option<&std::path::PathBuf>) -> bool {
+    let Some(conv) = job.audio_conversion.as_ref() else {
+        return false;
+    };
+    if ffmpeg.filter(|p| p.is_file()).is_none() {
+        return false;
+    }
+    let media = job
+        .inputs
+        .iter()
+        .find(|i| matches!(i.role, PlanStreamRole::Audio | PlanStreamRole::Muxed));
+    let Some(src) = media else {
+        return false;
+    };
+    let ext = src.ext.trim_start_matches('.').to_ascii_lowercase();
+    let source_ok =
+        matches!(ext.as_str(), "m4a" | "mp4" | "aac" | "webm" | "opus" | "ogg" | "oga");
+    let target_ok = matches!(
+        conv.format,
+        crate::model::AudioFormat::Mp3
+            | crate::model::AudioFormat::Flac
+            | crate::model::AudioFormat::Opus
+            | crate::model::AudioFormat::M4a
+    );
+    // Copying an Opus stream into an MP4/M4A shell is not a real M4A.
+    let not_opus_into_m4a = !(matches!(ext.as_str(), "webm" | "opus" | "ogg" | "oga")
+        && conv.format == crate::model::AudioFormat::M4a);
+    source_ok && target_ok && not_opus_into_m4a
+}
+
+/// The APK's minimal audio converter (0.7): a sound-only job the plain finish cannot do
+/// (MP3/FLAC/Opus/M4A from the app's real inputs), run on the phone by the ffmpeg shipped
+/// in `nativeLibraryDir`. Progress follows ffmpeg's own reports; the download's cancel
+/// token kills the whole tree. The output is written to `<out>.rismtmp.<ext>` and moved
+/// into place only after ffmpeg succeeded and the file's head says what its name says —
+/// a cancelled or failed run leaves no half file and no fake success.
+pub async fn bundled_convert(
+    ffmpeg: &Path,
+    job: &PostProcess,
+    progress: Option<tokio::sync::mpsc::UnboundedSender<crate::progress::YtProgress>>,
+    cancel: &crate::CancellationToken,
+) -> Result<PathBuf> {
+    let conv = job
+        .audio_conversion
+        .as_ref()
+        .ok_or_else(|| VideoError::Other("not an audio conversion job".into()))?;
+    let media = job
+        .inputs
+        .iter()
+        .find(|i| matches!(i.role, PlanStreamRole::Audio | PlanStreamRole::Muxed))
+        .ok_or_else(|| VideoError::Other("the conversion job has no sound track".into()))?;
+    let src = media
+        .path
+        .clone()
+        .ok_or_else(|| VideoError::MissingInput(PathBuf::from(&media.file_name)))?;
+
+    let out_dir = job
+        .output_path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    if !out_dir.as_os_str().is_empty() {
+        tokio::fs::create_dir_all(&out_dir).await?;
+    }
+    let ext = job
+        .output_path
+        .extension()
+        .map(|e| e.to_string_lossy().into_owned())
+        .unwrap_or_else(|| conv.format.ext().to_string());
+    let out_tmp = with_suffix(&job.output_path, &format!(".rismtmp.{ext}"));
+    let _ = tokio::fs::remove_file(&out_tmp).await;
+
+    // The page's own title/artist ride along when there are any (cosmetic: a failed
+    // metadata file just means the tags are skipped).
+    let mut temps: Vec<PathBuf> = Vec::new();
+    let ffmeta = match job.metadata.as_ref() {
+        Some(m) => {
+            let p = with_suffix(&job.output_path, ".rismmeta.txt");
+            match tokio::fs::write(&p, crate::ffmpeg::ffmetadata(Some(m), &[])).await {
+                Ok(()) => {
+                    temps.push(p.clone());
+                    Some(p)
+                }
+                Err(_) => None,
+            }
+        }
+        None => None,
+    };
+
+    let args = crate::ffmpeg::build_ffmpeg_args(
+        job,
+        &crate::ffmpeg::FfmpegInputs {
+            main: src,
+            ffmetadata: ffmeta,
+            ..Default::default()
+        },
+        &out_tmp,
+    );
+    let stage = crate::progress::Stage::Converting;
+    let res = crate::ffmpeg::run_ffmpeg(ffmpeg, &args, job.duration, stage, progress.as_ref(), cancel)
+        .await;
+    if let Err(e) = res {
+        let _ = tokio::fs::remove_file(&out_tmp).await;
+        for t in &temps {
+            let _ = tokio::fs::remove_file(t).await;
+        }
+        return Err(e);
+    }
+    // The output is what its name says (a real MP4/M4A, an Ogg/Opus, an MP3 or FLAC), not a
+    // web page or a truncated shell: a file that fails the head check is no success.
+    let head_ok = {
+        use tokio::io::AsyncReadExt;
+        let mut head = [0u8; 12];
+        let mut f = tokio::fs::File::open(&out_tmp).await?;
+        let read = f.read_exact(&mut head).await.is_ok();
+        let ext_s = ext.to_ascii_lowercase();
+        let mp4 = matches!(
+            head[4..8],
+            [b'f', b't', b'y', b'p']
+                | [b'm', b'o', b'o', b'v']
+                | [b'm', b'd', b'a', b't']
+                | [b'f', b'r', b'e', b'e']
+                | [b'w', b'i', b'd', b'e']
+                | [b's', b'k', b'i', b'p']
+        );
+        let ogg = head[..4] == [0x4F, 0x67, 0x67, 0x53]; // "OggS"
+        let id3 = &head[..3] == b"ID3";
+        let mp3_sync = head[0] == 0xFF && (head[1] & 0xE0) == 0xE0;
+        let flac = &head[..4] == b"fLaC";
+        match ext_s.as_str() {
+            "mp4" | "m4a" | "m4v" | "mov" => mp4,
+            "opus" | "ogg" | "oga" => ogg,
+            "mp3" => id3 || mp3_sync,
+            "flac" => flac,
+            _ => read,
+        }
+    };
+    if !head_ok {
+        let _ = tokio::fs::remove_file(&out_tmp).await;
+        return Err(VideoError::Other(
+            "The converted file is not what it says it is. The track may be damaged — try \
+             Audio · Original instead."
+                .into(),
+        ));
+    }
+    crate::tools::atomic_replace(&out_tmp, &job.output_path)?;
+    for t in &temps {
+        let _ = tokio::fs::remove_file(t).await;
+    }
+    if job.delete_inputs {
+        for i in &job.inputs {
+            if let Some(p) = &i.path
+                && p != &job.output_path
+            {
+                let _ = tokio::fs::remove_file(p).await;
+            }
+        }
+    }
+    if let Some(tx) = progress {
+        let _ = tx.send(crate::progress::YtProgress {
+            stage: crate::progress::Stage::Finished,
+            percent: Some(100.0),
+            filename: Some(job.output_path.to_string_lossy().into_owned()),
+            ..Default::default()
+        });
+    }
+    Ok(job.output_path.clone())
 }
 
 #[cfg(test)]
@@ -893,5 +1132,222 @@ mod tests {
         let msg = unfinishable_error(&job).to_string();
         assert!(msg.contains(".m4a") && msg.contains(".mp3"), "{msg}");
         assert!(msg.contains("Pick the original"), "{msg}");
+    }
+
+    #[test]
+    fn an_embed_on_a_sound_track_is_named_not_dressed_up_as_a_merge_or_conversion() {
+        // The 0.6 phone bug's message half: an Opus WebM track with embeds on failed with a
+        // fake "conversion" message; an M4A track with them on failed with a fake "merge"
+        // message. Whatever the track, the truth is the embeds, and the way out is the
+        // original-format row.
+        use crate::ffmpeg::AudioConversion;
+        use crate::model::AudioFormat;
+        let job = |fmt: AudioFormat, src_ext: &str, codec: &str| PostProcess {
+            inputs: vec![crate::ffmpeg::PostInput {
+                role: PlanStreamRole::Audio,
+                file_name: format!("a.{src_ext}"),
+                path: None,
+                language: None,
+                name: None,
+                codec: Some(codec.into()),
+                ext: src_ext.into(),
+            }],
+            output_path: PathBuf::from(format!("/out/song.{}", fmt.ext())),
+            container: Container::Mp4,
+            audio_conversion: Some(AudioConversion {
+                format: fmt,
+                bitrate_kbps: None,
+                source_codec: Some(codec.into()),
+            }),
+            metadata: None,
+            chapters: Vec::new(),
+            embed_subtitles: false,
+            embed_thumbnail: true,
+            embed_chapters: true,
+            write_subtitles: false,
+            subtitle_format: Default::default(),
+            write_thumbnail: false,
+            sponsorblock: None,
+            duration: None,
+            delete_inputs: true,
+            cut: None,
+        };
+        for (fmt, ext, codec) in [
+            (AudioFormat::Opus, "webm", "opus"),
+            (AudioFormat::M4a, "m4a", "mp4a.40.2"),
+        ] {
+            let job = job(fmt, ext, codec);
+            assert!(!can_finish_without_ffmpeg(&job), "embeds block the save");
+            let msg = unfinishable_error(&job).to_string();
+            assert!(msg.contains("cover art") && msg.contains("chapter"), "{msg}");
+            assert!(msg.contains("Audio · Original"), "{msg}");
+            // Never the two fake messages the phone saw.
+            assert!(
+                !msg.contains("two files in a format"),
+                "an audio-only job is never a merge failure: {msg}"
+            );
+            assert!(
+                !msg.contains("saving it as"),
+                "the embeds are named, not a fake conversion: {msg}"
+            );
+        }
+    }
+
+    fn conv_job(fmt: crate::model::AudioFormat, src_ext: &str, codec: Option<&str>) -> PostProcess {
+        PostProcess {
+            inputs: vec![crate::ffmpeg::PostInput {
+                role: PlanStreamRole::Audio,
+                file_name: format!("a.{src_ext}"),
+                path: None,
+                language: None,
+                name: None,
+                codec: codec.map(str::to_string),
+                ext: src_ext.into(),
+            }],
+            output_path: PathBuf::from(format!("/out/song.{}", fmt.ext())),
+            container: Container::Mp4,
+            audio_conversion: Some(crate::ffmpeg::AudioConversion {
+                format: fmt,
+                bitrate_kbps: if fmt == crate::model::AudioFormat::Mp3 { Some(320) } else { None },
+                source_codec: codec.map(str::to_string),
+            }),
+            metadata: None,
+            chapters: Vec::new(),
+            embed_subtitles: false,
+            embed_thumbnail: false,
+            embed_chapters: false,
+            write_subtitles: false,
+            subtitle_format: Default::default(),
+            write_thumbnail: false,
+            sponsorblock: None,
+            duration: None,
+            delete_inputs: false,
+            cut: None,
+        }
+    }
+
+    #[test]
+    fn the_bundled_converter_takes_the_apps_real_inputs_to_the_four_chips() {
+        use crate::model::AudioFormat;
+        let ff = Some(PathBuf::from("/n/lib/librism_ffmpeg.so"));
+        // AAC (M4A) and Opus (WebM) are the app's real sources; MP3/FLAC/Opus/M4A the chips.
+        for (fmt, src, codec) in [
+            (AudioFormat::Mp3, "m4a", "mp4a.40.2"),
+            (AudioFormat::Flac, "m4a", "mp4a.40.2"),
+            (AudioFormat::Opus, "m4a", "mp4a.40.2"),
+            (AudioFormat::M4a, "m4a", "mp4a.40.2"),
+            (AudioFormat::Mp3, "webm", "opus"),
+            (AudioFormat::Flac, "webm", "opus"),
+            (AudioFormat::Opus, "webm", "opus"),
+        ] {
+            assert!(
+                bundled_converter_can_convert(&conv_job(fmt, src, Some(codec)), ff.as_ref()),
+                "{src} -> {fmt:?} is one of the four chips"
+            );
+        }
+        // A WebM asked for as M4A would hide an Opus stream in an MP4 shell: refused.
+        assert!(!bundled_converter_can_convert(
+            &conv_job(AudioFormat::M4a, "webm", Some("opus")),
+            ff.as_ref()
+        ));
+        // No converter binary: nothing converts (the honest refusal stays).
+        assert!(!bundled_converter_can_convert(
+            &conv_job(AudioFormat::Mp3, "m4a", Some("mp4a.40.2")),
+            None
+        ));
+        // Not an audio-conversion job at all.
+        let mut video = conv_job(AudioFormat::Mp3, "m4a", Some("mp4a.40.2"));
+        video.audio_conversion = None;
+        assert!(!bundled_converter_can_convert(&video, ff.as_ref()));
+        // A converter path that is not on disk is no converter.
+        assert!(!bundled_converter_can_convert(
+            &conv_job(AudioFormat::Mp3, "m4a", Some("mp4a.40.2")),
+            Some(&PathBuf::from("/missing/librism_ffmpeg.so"))
+        ));
+        // Video re-encodes stay with the honest refusal: the converter is sound-only.
+        let mut video = conv_job(AudioFormat::Mp3, "m4a", Some("mp4a.40.2"));
+        video.inputs[0].role = PlanStreamRole::Video;
+        assert!(!bundled_converter_can_convert(&video, ff.as_ref()));
+    }
+
+    #[test]
+    fn the_gate_passes_what_the_device_can_finish_and_nothing_else() {
+        use crate::model::AudioFormat;
+        let ff = Some(PathBuf::from("/n/lib/librism_ffmpeg.so"));
+        // The 0.4/0.6 merge shape — one separate video + one separate audio track, no
+        // conversion: the engine muxer's own input. The gate must pass it (0.6's 1080p+
+        // downloads ARE this shape; refusing it broke them before anything downloaded).
+        let pair = |vext: &str, aext: &str| PostProcess {
+            inputs: vec![
+                crate::ffmpeg::PostInput {
+                    role: PlanStreamRole::Video,
+                    file_name: format!("v.{vext}"),
+                    path: None,
+                    language: None,
+                    name: None,
+                    codec: Some("avc1.640028".into()),
+                    ext: vext.into(),
+                },
+                crate::ffmpeg::PostInput {
+                    role: PlanStreamRole::Audio,
+                    file_name: format!("a.{aext}"),
+                    path: None,
+                    language: None,
+                    name: None,
+                    codec: Some("mp4a.40.2".into()),
+                    ext: aext.into(),
+                },
+            ],
+            output_path: PathBuf::from("/out/final.mp4"),
+            container: Container::Mp4,
+            audio_conversion: None,
+            metadata: None,
+            chapters: Vec::new(),
+            embed_subtitles: false,
+            embed_thumbnail: false,
+            embed_chapters: false,
+            write_subtitles: false,
+            subtitle_format: Default::default(),
+            write_thumbnail: false,
+            sponsorblock: None,
+            duration: None,
+            delete_inputs: true,
+            cut: None,
+        };
+        assert!(
+            finishable_on_device(&pair("mp4", "m4a"), ff.as_ref()),
+            "the muxer merge shape passes the gate"
+        );
+        // A pair plus a conversion is NOT the muxer's shape: refused.
+        let mut wrong = pair("mp4", "m4a");
+        wrong.audio_conversion = Some(crate::ffmpeg::AudioConversion {
+            format: AudioFormat::Mp3,
+            bitrate_kbps: Some(320),
+            source_codec: Some("mp4a.40.2".into()),
+        });
+        assert!(!finishable_on_device(&wrong, ff.as_ref()));
+        // Two audio tracks is not the muxer's shape either.
+        let mut doubled = pair("m4a", "m4a");
+        doubled.inputs[0].role = PlanStreamRole::Audio;
+        assert!(!finishable_on_device(&doubled, ff.as_ref()));
+        // A video re-encode (a cut) stays refused on a pair...
+        let mut cut = pair("mp4", "m4a");
+        cut.cut = Some(crate::ffmpeg::Cut {
+            start: 0.0,
+            length: 1.0,
+            main_offset: 0.0,
+            audio_offset: 0.0,
+        });
+        assert!(!finishable_on_device(&cut, ff.as_ref()));
+        // ...and the converter chip shape still passes.
+        assert!(finishable_on_device(
+            &conv_job(AudioFormat::Mp3, "m4a", Some("mp4a.40.2")),
+            ff.as_ref()
+        ));
+        // The plain single-track save passes without any converter present.
+        assert!(finishable_on_device(
+            &conv_job(AudioFormat::Opus, "webm", Some("opus")),
+            None
+        ));
     }
 }

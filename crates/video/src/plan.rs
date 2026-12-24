@@ -507,8 +507,11 @@ fn plan_accelerated(
         }
     }
 
-    // Thumbnail.
-    if (opts.embed_thumbnail || opts.write_thumbnail)
+    // Thumbnail. Never for a sound-only output (0.7): its cover art is not worth a download
+    // the plan cannot use — embedding it would make an otherwise finishable audio job fail
+    // after the whole track was already fetched (the 0.6 phone bug).
+    if !audio_only
+        && (opts.embed_thumbnail || opts.write_thumbnail)
         && let Some(url) = &info.thumbnail
     {
         let ext = thumb_ext(url);
@@ -572,18 +575,20 @@ fn plan_accelerated(
         },
         audio_conversion,
         metadata: opts.embed_metadata.then(|| metadata_for(info)),
-        chapters: if whole && opts.embed_chapters {
+        chapters: if whole && opts.embed_chapters && !audio_only {
             info.chapters.clone()
         } else {
             Vec::new()
         },
         embed_subtitles: whole && opts.embed_subtitles && !audio_only,
-        embed_thumbnail: opts.embed_thumbnail,
-        embed_chapters: whole && opts.embed_chapters,
+        embed_thumbnail: opts.embed_thumbnail && !audio_only,
+        embed_chapters: whole && opts.embed_chapters && !audio_only,
         write_subtitles: whole && opts.write_subtitles && !audio_only,
         subtitle_format: opts.subtitle_format,
-        write_thumbnail: opts.write_thumbnail,
-        sponsorblock,
+        write_thumbnail: opts.write_thumbnail && !audio_only,
+        // A sound-only output carries no SponsorBlock chapters either (0.7): they are
+        // chapters, and chapters would block the save-the-track finish.
+        sponsorblock: if audio_only { None } else { sponsorblock },
         duration: section.map(|s| s.length()).or(info.duration),
         delete_inputs,
         cut: section.map(|s| Cut {

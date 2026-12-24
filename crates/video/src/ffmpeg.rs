@@ -619,7 +619,8 @@ fn path_of(input: &PostInput) -> Result<PathBuf> {
     Ok(p)
 }
 
-fn with_suffix(output: &Path, suffix: &str) -> PathBuf {
+/// `<out>.rismtmp.<ext>` of the post-process step and the bundled audio converter share it.
+pub(crate) fn with_suffix(output: &Path, suffix: &str) -> PathBuf {
     let stem = output
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
