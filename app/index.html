@@ -2,7 +2,11 @@
 <html lang="en" data-theme="dark" data-accent="rism" data-density="comfortable">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- 0.9: the page scale is locked at 1 from the web side as well as the WebView side. Blink:
+         "If user-scalable = no, lock the min/max scale to the computed initial scale" — so no
+         gesture can change the scale of the whole interface. The system's text size (the text
+         zoom) is a separate factor Blink applies to text only; it keeps working. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#090a0f" />
     <title>Rism</title>
     <style>

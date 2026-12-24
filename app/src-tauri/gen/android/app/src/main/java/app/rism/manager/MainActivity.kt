@@ -38,7 +38,9 @@ import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.File
 import java.io.FileInputStream
@@ -79,6 +81,16 @@ class MainActivity : TauriActivity() {
     @Volatile private var webViewRef: WeakReference<WebView>? = null
     @Volatile private var activityRef: WeakReference<MainActivity>? = null
     @Volatile private var appContextRef: WeakReference<Context>? = null
+    // 0.9: the last insets Android reported, in physical pixels. Kept here whatever the
+    // WebView's state is when they arrive, so an inset that lands before the WebView exists is
+    // not lost (0.8 pushed them straight into the page and dropped them when there was none).
+    @Volatile private var insetTopPx: Int = 0
+    @Volatile private var insetBottomPx: Int = 0
+    @Volatile private var insetsSeen: Boolean = false
+    /** The handle of the document-start script currently registered, to replace it when the
+     *  insets change: the script carries the values, and a document that begins to load must get
+     *  the current ones. */
+    @Volatile private var insetsScriptHandle: ScriptHandler? = null
     @Volatile private var cachedDownloadDir: String? = null
     @Volatile private var pendingPermLatch: CountDownLatch? = null
     @Volatile private var pendingPermResult: Boolean = false
@@ -1235,20 +1247,47 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  private fun syncSafeAreaCssVars(insets: WindowInsetsCompat) {
-    val wv = webViewRef?.get() ?: return
-    val density = resources.displayMetrics.density.coerceAtLeast(1f)
+  /**
+   * 0.9: the safe area reaches the first document. 0.8 wrote `--native-sat/--native-sab` with
+   * `evaluateJavascript` from `onWebViewCreate` — against `about:blank`, before the real document
+   * existed — so the first document laid out with zero insets: the header sat under the clock and
+   * the bottom navigation was cut in half (the owner's 0.8 screenshot).
+   *
+   * Two channels, because a new document has a new window:
+   * - a script registered to run when a document BEGINS to load carries the current values into
+   *   every document, before the first paint;
+   * - `pushInsets` writes them into the page that is showing right now.
+   * The values are kept in [insetTopPx]/[insetBottomPx] first, so the WebView not existing yet
+   * (the common case at first launch: the insets arrive before it is created) loses nothing.
+   */
+  private fun applyInsets(insets: WindowInsetsCompat) {
     val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
     val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-    val topPx = maxOf(sys.top, ime.top)
-    val bottomPx = maxOf(sys.bottom, ime.bottom)
-    val topDp = (topPx / density).toInt()
-    val bottomDp = (bottomPx / density).toInt()
-    wv.evaluateJavascript(
-      "document.documentElement.style.setProperty('--native-sat','${topDp}px');" +
-        "document.documentElement.style.setProperty('--native-sab','${bottomDp}px');",
-      null
-    )
+    insetTopPx = WebViewContract.insetTop(sys.top, ime.top)
+    insetBottomPx = WebViewContract.insetBottom(sys.bottom, ime.bottom)
+    insetsSeen = true
+    pushInsets()
+  }
+
+  /** The kept insets, to the WebView: into every document to come and the one showing now. */
+  private fun pushInsets() {
+    val wv = webViewRef?.get() ?: return
+    if (!insetsSeen) return
+    val density = resources.displayMetrics.density.coerceAtLeast(1f)
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+      try {
+        // Replace, never stack: the old script would keep writing the old values.
+        insetsScriptHandle?.remove()
+        insetsScriptHandle = WebViewCompat.addDocumentStartJavaScript(
+          wv,
+          WebViewContract.documentStartScript(insetTopPx, insetBottomPx, density),
+          setOf("*")
+        )
+      } catch (_: Throwable) {
+        // A WebView that is going away: the next one registers its own script on creation.
+      }
+    }
+    WebViewContract.pushInsets({ js -> wv.evaluateJavascript(js, null) }, insetTopPx, insetBottomPx, density)
   }
 
   private fun dispatchResumeEvent() {
@@ -1286,7 +1325,7 @@ class MainActivity : TauriActivity() {
     try {
       findViewById<View>(android.R.id.content)?.let { content ->
         ViewCompat.setOnApplyWindowInsetsListener(content) { _, insets ->
-          try { syncSafeAreaCssVars(insets) } catch (_: Throwable) {}
+          try { applyInsets(insets) } catch (_: Throwable) {}
           insets
         }
       }
@@ -1383,6 +1422,11 @@ class MainActivity : TauriActivity() {
       // (the page's size, not the text's: the text zoom above is untouched).
       WebViewContract.applyTo(webView)
       webViewRef = WeakReference(webView)
+      // The insets Android reported before this WebView existed go to it now — into every
+      // document it will load, the first one included.
+      try { pushInsets() } catch (t: Throwable) {
+        recordCrashLog(this, TAG_CRASH, "pushInsets on create failed safely", t)
+      }
       applyWebViewAlgorithmicDarkening()
       ViewCompat.requestApplyInsets(webView)
     } catch (t: Throwable) {
