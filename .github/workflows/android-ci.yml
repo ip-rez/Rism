@@ -182,11 +182,11 @@ jobs:
           JNI=app/src-tauri/gen/android/app/src/main/jniLibs
           bash .github/scripts/pack-media-runtime.sh "$JNI" "${{ runner.temp }}/media-runtime-work"
 
-      - name: Install host codec dev packages (the smoke build links the same encoder libs)
+      - name: Install host codec dev packages (the argv proof links the same encoder libs)
         run: |
-          # The 0.7 build step's host smoke compiles ffmpeg with the SAME enable set as the
-          # Android binaries and runs all four conversions with the app's exact argv. That
-          # configure needs the encoder headers/libs on the host (the runner image ships
+          # The 0.7 build step's host argv proof compiles ffmpeg with the SAME enable set as
+          # the Android binaries and runs all four conversions with the app's exact argv.
+          # That configure needs the encoder headers/libs on the host (the runner image ships
           # pkg-config but none of these dev packages); the pinned-source cross builds below
           # bring their own static copies for the APK.
           sudo apt-get update -qq
@@ -200,8 +200,9 @@ jobs:
           # The 0.7 phone-side converter behind Audio · Convert: jniLibs/<abi>/librism_ffmpeg.so.
           # Audio-only (the four chips' decoders/encoders/muxers only), LGPL, statically linked
           # against its pinned libmp3lame/libopus/libvorbis/libogg/libflac — sources and
-          # checksums in media-runtime.lock.json (_audio-convert). The step below reports the
-          # per-ABI size; the 50 MB APK cap is enforced per APK later either way.
+          # checksums in media-runtime.lock.json (_audio-convert). The step's host argv proof
+          # (same enable set, the app's exact commands, all four chips) runs before anything
+          # is packed; the 50 MB APK cap is enforced per APK later either way.
           JNI=app/src-tauri/gen/android/app/src/main/jniLibs
           bash .github/scripts/build-ffmpeg.sh "${{ runner.temp }}/ffmpeg-build" "$JNI"
 
