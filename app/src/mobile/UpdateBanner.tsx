@@ -5,7 +5,7 @@ import { api, inTauri, type UpdateInfo } from "../lib/api";
 import { Icon } from "../design/icons";
 import { formatBytes } from "../lib/format";
 import { haptic } from "./haptics";
-import { androidVersionNewer, dispatch, reduceUpdater, useUpdater } from "./updaterStore";
+import { androidVersionNewer, dispatch, isVerifying, reduceUpdater, useUpdater } from "./updaterStore";
 import type { MobileSheet } from "./mobileStore";
 
 /** Where the release that was just installed is kept, so the next start can say what is new. */
@@ -14,6 +14,7 @@ export const INSTALLED_KEY = "rism.installed.v1";
 export function UpdateBanner({ openSheet }: { openSheet: (sheet: MobileSheet) => void }) {
   const s = useUpdater();
   if (!s.banner || !s.info) return null;
+  const verifying = isVerifying(s);
   const downloading = s.step === "downloading" || s.step === "verifying";
   const paused = s.step === "paused";
   const pct = s.progress == null ? null : Math.round(s.progress * 100);
@@ -24,7 +25,7 @@ export function UpdateBanner({ openSheet }: { openSheet: (sheet: MobileSheet) =>
       </span>
       <span className="m-perm-banner__text m-tnum">
         {downloading
-          ? s.step === "verifying"
+          ? verifying
             ? t("Verifying update…")
             : t("Updating {pct} % · {received}", { pct: ltr(pct ?? "…"), received: ltr(formatBytes(s.received)) })
           : paused
@@ -146,7 +147,8 @@ export function forgetInstalled(running: string | null = runningVersion): Update
     // Still the version the update was downloaded on (or older): the install never happened.
     if (!running || (!androidVersionNewer(running, v.current ?? "") && running !== v.version)) return null;
     return {
-      version: v.version,
+      // The name the user knows ("0.8-beta" — what Settings shows), not the tag's SemVer.
+      version: running,
       current: v.current ?? "",
       notes: v.notes ?? "",
       size: 0,

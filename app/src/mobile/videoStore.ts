@@ -508,11 +508,14 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
     case "pickConvert":
       if (s.step !== "ready" && s.step !== "preparing") return s;
       // 0.8: a chip is a sound-only choice; it selects the sound (the Original row's track).
+      const sound = a.fmt ? (s.info && audioTwoRows(s.info, s.embedded)?.originalChoice) || null : null;
       return {
         ...s,
         convertFormat: a.fmt,
-        choice: a.fmt && s.info ? (audioTwoRows(s.info, s.embedded)?.originalChoice ?? s.choice) : s.choice,
-        category: a.fmt ? "music" : s.category,
+        choice: sound ?? s.choice,
+        // The category follows the pick, as everywhere (a page with no sound row keeps its
+        // video pick and its Video category — never a video labelled Music).
+        category: sound ? "music" : categoryOf(s.choice),
       };
     case "start":
       // From the menu too: the download waits for the whole answer by itself and goes on.

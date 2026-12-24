@@ -34,8 +34,9 @@ class WebViewContractTest {
 
   @Test
   fun `the system text size is never forced back`() {
-    // Accessibility: a user with large text on their phone keeps it. The policy has no way
-    // to touch the text zoom (ZoomSettings cannot), and the stand-in's value is untouched.
+    // Accessibility: a user with large text on their phone keeps it. This is a type-level
+    // pin: ZoomSettings has no member that could touch the text zoom, so the policy cannot
+    // change it by construction — the assertion documents that, it cannot fail on its own.
     val s = RecordingSettings(textZoom = 185)
     WebViewContract.applyZoomPolicy(s)
     assertEquals(185, s.textZoom)

@@ -77,6 +77,14 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
   // and the button read "Download MP3" (or M4A), and the engine was asked to convert. The
   // remembered format still names the chip a tap starts from; nothing rides on its own.
 
+  // 0.8 (review of bug 6): the ONE place a page's read is cancelled. Cancelling anywhere
+  // else (an effect cleanup that also runs on a mere step change) killed the background
+  // poll that brings the whole answer — the only way out of "preparing".
+  const leavePage = (url: string | null | undefined) => {
+    const leaving = url ?? useVideo.getState().url;
+    if (leaving) void api.cancelPageRead(leaving).catch(() => {});
+  };
+
   // A link handed over by Add URL (the core recognised a video page): read it at once.
   useEffect(() => {
     if (!open) return;
@@ -85,6 +93,7 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
       dispatchVideo({ type: "detect", url: initialUrl });
     } else {
       setDraft("");
+      leavePage(useVideo.getState().url);
       dispatchVideo({ type: "reset" });
       // 0.8 (bug 12): with the clipboard setting on, its link is offered (a tap reads it);
       // never read or pasted by itself.
@@ -97,6 +106,11 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
     }
     return () => {
       clipSeq.current += 1;
+      // Closed: the read of the page that was on screen is cancelled (the state itself is
+      // kept, so a download in flight goes on — the home screen shows it).
+      if (useVideo.getState().step !== "downloading" && useVideo.getState().step !== "paused" && useVideo.getState().step !== "merging" && useVideo.getState().step !== "starting") {
+        leavePage(null);
+      }
     };
   }, [open, initialUrl]);
 
@@ -124,7 +138,11 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
     return () => {
       alive = false;
       window.clearTimeout(timer);
-      if (s.url) void api.cancelPageRead(s.url).catch(() => {});
+      // 0.8 (review of bug 6): NOT here. This cleanup also runs when the step merely moves
+      // on (detecting → preparing when the quick menu lands), and cancelling there killed
+      // the core's background poll — the only thing that ever brings `PageResolved`, the
+      // one way out of "preparing". The read is cancelled where the page is really left:
+      // `leavePage` (close, another link, the sheet reset).
     };
   }, [s.step, s.url]);
 
@@ -204,6 +222,8 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
   const detectFor = (raw: string) => {
     const url = raw.trim();
     if (!url) return;
+    // Another link than the one on screen: the old page's read is cancelled.
+    if (url !== useVideo.getState().url) leavePage(useVideo.getState().url);
     haptic("light");
     if (!/^https?:\/\/\S+$/i.test(url)) {
       // Not a link at all: said at once, before any network.
@@ -216,7 +236,9 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
   const detect = () => detectFor(draft);
 
   const start = async () => {
-    if (!s.choice || !s.url) return;
+    // 0.8: the same gate as the button (canStart) — the reducer refuses it too; this only
+    // keeps the haptic from firing for a download that will not start.
+    if (!s.choice || !s.url || !s.canStart) return;
     haptic("light");
     dispatchVideo({ type: "start" });
     try {
@@ -259,6 +281,7 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
   const close = () => {
     // A download in flight goes on; the home screen shows it. Everything else is dropped.
     if (s.step !== "downloading" && s.step !== "paused" && s.step !== "merging" && s.step !== "starting") {
+      leavePage(s.url);
       dispatchVideo({ type: "cancel" });
     }
     onClose();
@@ -269,7 +292,9 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
       open={open}
       title={videoTitle(s.step)}
       onClose={close}
-      footer={<Actions s={s} act={act} onRetry={() => s.url && dispatchVideo({ type: "detect", url: s.url })} onDetect={detect} draft={draft} />}
+      // Retry reads the page anew: the read left over from before (a menu that never became
+      // the whole answer) is cancelled first, or the core would hand the same menu back.
+      footer={<Actions s={s} act={act} onRetry={() => s.url && (leavePage(s.url), dispatchVideo({ type: "detect", url: s.url }))} onDetect={detect} draft={draft} />}
     >
       {s.step === "idle" ? (
         <UrlForm
@@ -539,7 +564,18 @@ function Thumb({ src, duration }: { src?: string | null; duration?: number | nul
   );
 }
 
+/** How long "Reading the link…" may stay before it says what is really happening: the
+ *  reader's own ceiling for one ask (12 s). After it, the read is asked once more (0.8, bug 5)
+ *  and the page is being got ready — said in those words, not left as "reading". */
+export const READING_SLOW_MS = 12_000;
+
 function Detecting({ url }: { url: string }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    const timer = window.setTimeout(() => setSlow(true), READING_SLOW_MS);
+    return () => window.clearTimeout(timer);
+  }, [url]);
   return (
     <div className="vid-detect" role="status" aria-live="polite">
       <div className="vid-card" aria-hidden="true">
@@ -549,7 +585,17 @@ function Detecting({ url }: { url: string }) {
           <span className="m-skeleton vid-skel vid-skel--l2" />
         </div>
       </div>
-      <p className="vid-detect__text">{t("Reading the link…")}</p>
+      {/* One line, one height: the words change, nothing moves. */}
+      <p className="vid-detect__text">
+        {slow ? (
+          <span className="vid-detect__slow">
+            <span className="vid-preparing__dot" aria-hidden="true" />
+            <span>{t("Getting the video ready…")}</span>
+          </span>
+        ) : (
+          t("Reading the link…")
+        )}
+      </p>
       <p className="m-row__desc vid-detect__url">{url}</p>
     </div>
   );
@@ -559,6 +605,9 @@ function PickQuality({ info, choice, preparing }: { info: VideoInfo; choice: Vid
   const rows = qualityRows(info, true);
   const usable = rows.filter((r) => !r.note);
   const convertFormat = useVideo((s) => s.convertFormat);
+  // The chip a tap on the Convert row starts from: read reactively (Settings can change
+  // while the sheet is open).
+  const audioFormat = useApp((st) => st.settings?.video.audioFormat);
   // 0.7: the sheet carries exactly TWO audio choices — Audio · Original (the track as the
   // page has it) and Audio · Convert (its chips live inside this same sheet). The engine's
   // four audio rows are folded away here.
@@ -571,7 +620,7 @@ function PickQuality({ info, choice, preparing }: { info: VideoInfo; choice: Vid
   return (
     <div className="vid-pick">
       <div className="vid-card">
-        <Thumb src={info.thumbnail} duration={info.duration} />
+        <Thumb key={info.thumbnail ?? "none"} src={info.thumbnail} duration={info.duration} />
         <div className="vid-card__body">
           <h3 className="vid-card__title">{info.title}</h3>
           {/* One line that never changes height: the uploader and the length — or, while the
@@ -643,7 +692,7 @@ function PickQuality({ info, choice, preparing }: { info: VideoInfo; choice: Vid
             convertActive={convertActive}
             convertFormat={convertFormat}
             choice={choice}
-            remembered={storedConvertFormat(useApp.getState().settings?.video.audioFormat) ?? "mp3"}
+            remembered={storedConvertFormat(audioFormat) ?? "mp3"}
           />
         ) : null}
       </div>
@@ -782,7 +831,7 @@ function Running({ s }: { s: State }) {
   return (
     <div className="vid-run" role="status" aria-live="off">
       <div className="vid-card">
-        <Thumb src={s.info?.thumbnail} duration={s.info?.duration} />
+        <Thumb key={s.info?.thumbnail ?? "none"} src={s.info?.thumbnail} duration={s.info?.duration} />
         <div className="vid-card__body">
           <h3 className="vid-card__title">{s.info?.title}</h3>
           <CategoryTag category={s.category} />

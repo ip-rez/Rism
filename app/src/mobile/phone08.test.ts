@@ -29,7 +29,8 @@ describe("0.8 · bug 1 — the whole app can never be pinch-zoomed", () => {
     const onCreate = kt().slice(kt().indexOf("override fun onWebViewCreate("), kt().indexOf("override fun onNewIntent("));
     // The activity applies the policy on the WebView the moment it exists (the same function
     // the JVM test covers), and the policy turns zoom off at the WebView itself.
-    expect(onCreate, "applied when the WebView is created").toContain("WebViewContract.applyTo(webView)");
+    // Anchored as a code line: a call left behind in a comment must not satisfy this.
+    expect(onCreate).toMatch(/^\s*WebViewContract\.applyTo\(webView\)\s*$/m);
     const policy = contract().slice(contract().indexOf("fun applyZoomPolicy("), contract().indexOf("const val PAGE_SCALE_PERCENT"));
     expect(policy).toContain("settings.setZoomSupported(false)");
     // …and the one place the policy meets Android's WebView turns that into the platform's
@@ -140,6 +141,15 @@ describe("0.8 · bug 3 — one source of truth for the audio pick", () => {
     s = reduceVideo(s, { type: "pick", choice: V1080 });
     expect(s.convertFormat).toBeNull();
   });
+
+  it("a chip on a page with no sound row never labels a video as Music (review finding)", () => {
+    const silent = { ...INFO, choices: [V1080] } as unknown as VideoInfo;
+    let s = reduceVideo(reduceVideo(initialVideo(), { type: "detect", url: YT }), { type: "detected", info: silent });
+    s = reduceVideo(s, { type: "pickConvert", fmt: "mp3" });
+    expect(s.choice?.id).toBe("v1080");
+    expect(s.category).toBe("video");
+    expect(audioSelection(s, silent).mode).toBe("video");
+  });
 });
 
 describe("0.8 · bug 13 — a safe default quality", () => {
@@ -228,6 +238,52 @@ describe("0.8 · bug 4 — the sheet shows the download's real numbers", () => {
     expect(agg.total).toBe(0);
     expect(agg.fraction).toBeNull();
     expect(agg.received).toBe(5_000_000);
+  });
+});
+
+describe("0.8 · bug 6 (review finding) — the whole answer is never cancelled by a step change", () => {
+  const sheet = () => process.getBuiltinModule("node:fs").readFileSync(new URL("./VideoSheet.tsx", import.meta.url), "utf8");
+
+  it("the read is cancelled only where the page is left — never in the detect effect's cleanup", () => {
+    // The detect effect's deps are [step, url]: its cleanup runs when the quick menu lands
+    // (detecting → preparing). Cancelling there killed the core's background poll, the only
+    // thing that brings PageResolved — every fresh YouTube link then ended in "took too
+    // long to get ready" after 60 s, where 0.7 would have downloaded.
+    const src = sheet();
+    const effect = src.slice(src.indexOf('if (s.step !== "detecting" || !s.url) return;'), src.indexOf("}, [s.step, s.url]);"));
+    expect(effect, "the cleanup must not cancel the page's read").not.toContain("cancelPageRead");
+    // …and it is cancelled exactly once, through one function, for the places the page is
+    // really left: closed, another link, the sheet reset.
+    expect(src.match(/cancelPageRead/g)?.length).toBe(1);
+    expect(src).toContain("const leavePage = (url: string | null | undefined) => {");
+    const close = src.slice(src.indexOf("const close = () => {"), src.indexOf("const close = () => {") + 600);
+    expect(close).toContain("leavePage(s.url)");
+    expect(src).toMatch(/dispatchVideo\(\{ type: "reset" \}\)/);
+    expect(src.indexOf("leavePage(useVideo.getState().url);") < src.indexOf('dispatchVideo({ type: "reset" });')).toBe(true);
+  });
+});
+
+describe("0.8 · bug 11 (review finding) — the Rust gate really runs the phone file-name test", () => {
+  it("the test the CI names sits inside settings.rs's `mod tests`, so the filter matches it", () => {
+    // `cargo test --lib settings::tests::<name>` with a filter that matches NOTHING runs an
+    // empty suite and exits 0 — a silent false green. The module used to close early (a
+    // stray brace), leaving the last three tests outside it under another path.
+    const rs = process
+      .getBuiltinModule("node:fs")
+      .readFileSync(new URL("../../../crates/core/src/settings.rs", import.meta.url), "utf8");
+    const modStart = rs.indexOf("mod tests {");
+    expect(modStart).toBeGreaterThan(0);
+    const body = rs.slice(modStart);
+    const close = body.search(/\n\}\n/);
+    expect(close, "the module closes before the file ends").toBeGreaterThan(0);
+    const inside = body.slice(0, close);
+    const outside = body.slice(close);
+    for (const name of ["pre_beta_accent_and_sound_ids_map_onto_the_current_names", "pre_beta_database_file_moves_onto_the_current_name", "the_phone_file_name_drops_the_raw_video_id"]) {
+      expect(inside, `${name} is inside mod tests`).toContain(`fn ${name}(`);
+      expect(outside, `${name} is not left outside`).not.toContain(`fn ${name}(`);
+    }
+    // No `#[test]` at all may sit after the module closes.
+    expect(outside).not.toContain("#[test]");
   });
 });
 

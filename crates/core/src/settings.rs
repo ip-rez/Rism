@@ -905,7 +905,6 @@ mod tests {
             .unwrap();
         assert!(!s.downloads.seed_after_complete);
     }
-}
 
     #[test]
     fn pre_beta_accent_and_sound_ids_map_onto_the_current_names() {
@@ -954,3 +953,4 @@ mod tests {
         // Off the phone nothing changes (the desktop keeps its default).
         assert_eq!(legacy.clone().with_phone_file_template(false).video.file_template, "%(title)s [%(id)s].%(ext)s");
     }
+}

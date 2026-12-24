@@ -4,7 +4,7 @@
 import { ltr, t } from "../lib/i18n";
 import { Icon } from "../design/icons";
 import { formatDate } from "../lib/format";
-import { useUpdater } from "./updaterStore";
+import { isVerifying, useUpdater } from "./updaterStore";
 
 export function UpdateEntry({ version, onOpen }: { version: string; onOpen: () => void }) {
   const s = useUpdater();
@@ -17,19 +17,21 @@ export function UpdateEntry({ version, onOpen }: { version: string; onOpen: () =
 
   const status = checking
     ? t("Checking…")
-    : s.step === "downloading" || s.step === "verifying"
-      ? t("Downloading {pct} %", { pct: ltr(pct ?? "…") })
-      : s.step === "paused"
-        ? t("Paused at {pct} %", { pct: ltr(pct ?? 0) })
-        : ready || s.step === "installing" || s.step === "awaiting"
-          ? t("Ready to install")
-          : found
-            ? t("Version {version} is available", { version: ltr(s.info?.version ?? "") })
-            : fresh
-              ? t("You're on the latest version")
-              : s.checkedAt
-                ? t("Last checked {when}", { when: ltr(formatDate(s.checkedAt)) })
-                : t("From github.com/ip-rez/Rism, verified before installing");
+    : isVerifying(s)
+      ? t("Verifying…")
+      : s.step === "downloading"
+        ? t("Downloading {pct} %", { pct: ltr(pct ?? "…") })
+        : s.step === "paused"
+          ? t("Paused at {pct} %", { pct: ltr(pct ?? 0) })
+          : ready || s.step === "installing" || s.step === "awaiting"
+            ? t("Ready to install")
+            : found
+              ? t("Version {version} is available", { version: ltr(s.info?.version ?? "") })
+              : fresh
+                ? t("You're on the latest version")
+                : s.checkedAt
+                  ? t("Last checked {when}", { when: ltr(formatDate(s.checkedAt)) })
+                  : t("From github.com/ip-rez/Rism, verified before installing");
 
   return (
     <button

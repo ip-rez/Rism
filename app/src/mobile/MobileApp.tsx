@@ -87,9 +87,12 @@ export function MobileApp() {
     setRunningVersion(version);
     const installed = forgetInstalled(version);
     if (!installed) return;
+    // The user lands somewhere sensible: the home screen (Downloads), then the welcome.
+    setTab("downloads");
+    clearDrillDown();
     dispatchUpdate({ type: "installed", info: installed });
     openSheet({ kind: "update" });
-  }, [ready, version, openSheet]);
+  }, [ready, version, openSheet, setTab, clearDrillDown]);
 
   // Looks for a newer version by itself, once a day, quietly (a found update shows as a
   // banner on the home screen, never a dialog).
