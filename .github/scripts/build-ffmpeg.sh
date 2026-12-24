@@ -121,7 +121,7 @@ for ARCH in "${ARCHS[@]}"; do
 
   for name in ogg vorbis opus lame flac; do
     read -r url _ < <(src_of "$name")
-    tb="$W/$name$(ext_of "$url").tarball"; fetch_src "$name" "$tb"
+    tb="$W/$name$(ext_of "$url")"; fetch_src "$name" "$tb"
     src="$W/src/$name"; extract_src "$name" "$tb" "$src"
     case "$name" in
       ogg)    build_lib "$name" "$src" "$local_prefix" "$ARCH" --disable-curl ;;
@@ -137,7 +137,7 @@ for ARCH in "${ARCHS[@]}"; do
   done
 
   read -r url _ < <(src_of ffmpeg)
-  tb="$W/ffmpeg$(ext_of "$url").tarball"; fetch_src ffmpeg "$tb"
+  tb="$W/ffmpeg$(ext_of "$url")"; fetch_src ffmpeg "$tb"
   fsrc="$W/src/ffmpeg"; extract_src ffmpeg "$tb" "$fsrc"
   triple="$(triple_of "$ARCH")"; api="$(api_of "$ARCH")"
   bin="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -191,7 +191,7 @@ done
 echo "== host argv proof: the app's argv against all four chips =="
 PROOF="$WORK/host-argv-proof"; rm -rf "$PROOF"; mkdir -p "$PROOF/src"
 read -r url _ < <(src_of ffmpeg)
-tb="$PROOF/ffmpeg$(ext_of "$url").tarball"; fetch_src ffmpeg "$tb"
+tb="$PROOF/ffmpeg$(ext_of "$url")"; fetch_src ffmpeg "$tb"
 extract_src ffmpeg "$tb" "$PROOF/src/ffmpeg"
 (
   cd "$PROOF/src/ffmpeg"
