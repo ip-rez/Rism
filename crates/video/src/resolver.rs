@@ -973,7 +973,8 @@ mod tests {
         let videos: Vec<_> = menu.choices.iter().filter(|c| c.kind == crate::model::ChoiceKind::Video).collect();
         assert_eq!(videos.len(), 1, "so the sheet has a quality to show and to pick");
         assert_eq!(videos[0].height, Some(1080));
-        assert_eq!(videos[0].est_size, Some(257_619_653), "the size the menu shows");
+        // The menu's size for a picture with separate sound is the pair's (video + audio).
+        assert_eq!(videos[0].est_size, Some(257_619_653 + 4_083_640), "the size the menu shows");
         let json = serde_json::to_value(crate::model::Probe::Video(Box::new(menu))).unwrap();
         assert_eq!(json["formats"][0]["url"], serde_json::Value::Null, "said as null on the wire");
     }
