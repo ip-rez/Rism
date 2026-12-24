@@ -241,7 +241,7 @@ button {
   font-weight: 500;
   margin-top: 1px;
   /* 0.8 (bug 11): a summary is never cut to "1 Active · 1 Do…" — it wraps to a second line
-     (two at most) inside the space the title leaves. The bar's own min-height grows with it. */
+     (two at most) inside the space the title leaves; the bar grows with its content. */
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -2063,6 +2063,16 @@ button {
    sheet's own scroll observer in UpdateSheet.tsx). */
 .m-sheet__body:has(> .upd) {
   interpolate-size: allow-keywords;
+  /* 0.8 (bug 2, review): ONE height for the whole journey. The body used to take each
+     state's natural height (369 px checking, 756 px available, 520 px downloading…), so the
+     sheet's bottom edge moved ~250 px at three transitions. Now it is a fixed box: the
+     content sits at its top and, when a state has more to say (a long What's new), it
+     scrolls under the fixed footer (`.upd-scrolls` fades its last lines). */
+  height: min(62dvh, 540px);
+  /* `flex: 0 0 auto`, or the sheet column's `flex: 1` on every body grows this box straight
+     back to the content's height (measured: the fixed height alone changed nothing). */
+  flex: 0 0 auto;
+  min-height: 0;
 }
 .m-sheet__body.upd-scrolls {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
@@ -2567,6 +2577,19 @@ button {
   flex: 1 1 100%;
   min-width: 0;
 }
+/* 0.8 (bug 2, review): the updater's footer keeps one row's height whether the state has
+   buttons or not, so the sheet's bottom edge never moves. */
+.m-sheet__footer > .upd-footer {
+  flex: 1 1 100%;
+  min-width: 0;
+  /* One row, or two lines of a wrapped second label ("Open releases page" at 320 px in
+     Persian): the tallest the actions get is 92 px, so the reserve is that — every state's
+     footer is then the same height (measured: max−min 17 px before, 0.25 px after). */
+  min-height: 92px;
+  display: flex;
+  align-items: center;
+}
+.upd-footer > .upd-actions { flex: 1 1 100%; }
 /* 0.8 (bug 2): ONE row, one height, in every state. It used to stack two buttons (104 px)
    in some states and one (48 px) in others: the sheet's bottom edge jumped at every step.
    A state's second action sits beside the first and takes its natural width. */
@@ -2580,11 +2603,27 @@ button {
   margin-top: 0;
 }
 .upd-actions > .m-btn {
-  flex: 1 1 0;
+  /* The primary action never shrinks below its own label (review: "Download again" was
+     crushed to 68 px for 162 px of text when the second label was the long one) — and
+     `width: auto` takes its `m-btn--full` width (100 %) away from its flex basis, or it
+     takes the whole row and pushes the second action off the sheet edge (measured). */
+  flex: 1 0 auto;
+  width: auto;
   min-width: 0;
   min-height: 48px;
 }
-.upd-actions > .m-btn + .m-btn { flex: 0 1 auto; }
+/* The second action keeps its own width (its `m-btn--full` width is taken away): with the
+   width left at 100 % its basis was the whole row and it squeezed the primary button to a
+   sliver (review, measured in a browser: "Download" 48 px for 88 px of text). */
+.upd-actions > .m-btn + .m-btn {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  /* …so a long second label wraps to two lines inside its button instead of starving the
+     primary one. */
+  white-space: normal;
+  text-align: center;
+}
 
 /* ---- the download's numbers --------------------------------------------------------------- */
 .upd-dl {
@@ -2616,6 +2655,11 @@ button {
   font-size: 13px;
   color: var(--m-text-2);
   font-variant-numeric: tabular-nums;
+  /* 0.8 (review): one line at phone widths — the three figures fit at 12.5 px (they wrapped
+     to two lines at 13 px in a 312 px row). */
+  flex-wrap: nowrap;
+  font-size: 12.5px;
+  gap: 4px 10px;
 }
 .upd-dl__stats > span {
   unicode-bidi: isolate;
@@ -2840,6 +2884,14 @@ button {
 /* Reading the page: a skeleton in the card's exact shape, so nothing jumps when it is read. */
 .vid-detect { display: flex; flex-direction: column; gap: 14px; padding: 4px 2px 6px; }
 .vid-detect__text { margin: 0; text-align: center; font-size: 15px; font-weight: 600; color: var(--m-text); }
+/* 0.8 (bug 5): the same line, the same voice, once the read is taking long — only the
+   words change (and a breathing dot says it is still working). */
+.vid-detect__slow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  unicode-bidi: plaintext;
+}
 .vid-detect .vid-thumb.m-skeleton { aspect-ratio: 16 / 9; border-radius: 12px; }
 .vid-detect .vid-card__body { gap: 10px; padding-top: 4px; }
 .vid-detect__url {
@@ -2983,16 +3035,25 @@ button {
 }
 .vid-chip:active { transform: none; }
 .vid-chip.is-disabled { opacity: 0.45; }
-/* 0.8 (bug 3): the pressed chip is unmistakable — the accent fills it, the count is on the
-   accent's ink, and it carries a check so it is not colour alone. */
+/* 0.8 (bug 3): the pressed chip is unmistakable — the accent fills it, its text goes bold
+   and the count sits on the accent's ink; weight and fill, so it is not colour alone. */
 .vid-chip.is-pressed,
 .m-chip.vid-chip.is-pressed {
   background: var(--m-accent);
   border-color: var(--m-accent);
   color: var(--m-accent-ink);
+  font-weight: 750;
   box-shadow: 0 0 0 2px rgb(var(--m-accent-rgb) / 0.22);
 }
 .vid-chip.is-pressed .m-chip__n { color: var(--m-accent-ink); opacity: 0.85; }
+/* 0.8 (bug 12): the clipboard's offered link — a pill that hugs its text and truncates,
+   never a stretched full-width block inside the form. */
+.m-clip-suggest {
+  align-self: flex-start;
+  max-width: 100%;
+  margin-top: 2px;
+}
+.m-clip-suggest > .m-truncate { min-width: 0; }
 .vid-chip.is-disabled .m-chip__n { color: var(--m-text-3); }
 /* The Convert row is a div with radio semantics (the chips are real buttons inside it):
    it keeps the row look and gets the same focus/active feedback as its button sibling. */

@@ -152,6 +152,14 @@ export function initialUpdater(): UpdaterState {
   };
 }
 
+/** 0.8 (bug 2/7, review): whether the APK is being CHECKED right now — every byte is in
+ *  and the core has not yet said it is verified. One reader for the whole UI: the sheet's
+ *  stage, rail and buttons, the home banner and the Settings row all ask this, so none of
+ *  them can say "downloading" while another says "verifying". */
+export function isVerifying(s: Pick<UpdaterState, "step" | "progress">): boolean {
+  return s.step === "verifying" || (s.step === "downloading" && s.progress != null && s.progress >= 1);
+}
+
 function readLater(): string | null {
   try {
     const v = JSON.parse(localStorage.getItem(LATER_KEY) ?? "null") as { version?: string } | null;

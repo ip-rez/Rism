@@ -280,10 +280,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_DIR: ${{ runner.temp }}/release
           TAG: v0.8.0-beta.1
-          COMMIT_SHA: ${{ github.sha }}
-          RUN_NUM: ${{ github.run_number }}
           VERSION_DISPLAY: 0.8-beta
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           mkdir -p "$RELEASE_DIR"
           # Each verified APK is copied under the name the in-app updater parses:

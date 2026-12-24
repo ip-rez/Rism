@@ -29,8 +29,6 @@ export type UpdaterView =
       received: number;
       total: number;
       progress: number | null;
-      /** Kept from the first shape of this view; the step already says whether it is verifying. */
-      verifying?: boolean;
       /** Bytes a second and seconds left, as the device reports them. */
       speed?: number;
       eta?: number;
@@ -252,13 +250,7 @@ export function installNoteText(note: string | null | undefined): string | null 
 /** 0.8 (bug 2): the three stops, on screen in every state. The rail is the sheet's one fixed
  *  frame: it used to be unmounted outside the journey (checking, up to date, an error, the
  *  welcome), which is what made the content jump and the steps disappear. */
-export const RAIL_STEPS = ["download", "verify", "install"] as const;
-export function railSteps(_step: UpdaterView["step"]): readonly string[] {
-  return RAIL_STEPS;
-}
-/** 0.8 (bug 2): the footer holds ONE row of buttons in every state, so it never changes
- *  height while the journey moves; a state's second action sits beside the first. */
-export const FOOTER_ROWS = 1;
+const RAIL_STEPS = ["download", "verify", "install"] as const;
 
 /** Which of the three stops a state is on (0 = download, 1 = verify, 2 = install), whether
  *  it is being worked on, and whether the whole journey is done. -1: not started yet. The
@@ -273,8 +265,7 @@ function railOf(view: UpdaterView): { current: number; active: boolean; done: bo
     case "paused":
       return { current: 0, active: false, done: false };
     case "downloading":
-      // 0.8 (bug 7): every byte in means the file is being checked (the command still runs).
-      return view.progress === 1 ? { current: 1, active: true, done: false } : { current: 0, active: true, done: false };
+      return { current: 0, active: true, done: false };
     case "verifying":
       return { current: 1, active: true, done: false };
     case "ready":
@@ -455,7 +446,8 @@ function DownloadFigures({ view }: { view: Extract<UpdaterView, { step: "downloa
   const speed = "speed" in view ? (view.speed ?? 0) : 0;
   // Same fraction the bar draws (the store's, from received/total): one rounding for all.
   const pct = view.progress == null ? null : Math.round(Math.min(1, Math.max(0, view.progress)) * 100);
-  const verifying = view.step === "verifying" || pct === 100;
+  // One reader says so: the view's step (the store stays `downloading` at 100 %).
+  const verifying = view.step === "verifying";
   const eta = paused || verifying ? null : deriveEta(view.received, view.total, speed);
   return (
     <div className={`upd-dl${paused ? " is-paused" : ""}`}>

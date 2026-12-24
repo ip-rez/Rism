@@ -7,7 +7,7 @@ import { t } from "../lib/i18n";
 import { api, onAppEvent } from "../lib/api";
 import { BottomSheet } from "./BottomSheet";
 import { UpdateActions, UpdateBody, RELEASES_URL, deriveEta, type UpdaterView } from "./UpdateBody";
-import { dispatch, updaterStepLabel, useUpdater, type UpdaterState } from "./updaterStore";
+import { dispatch, isVerifying, updaterStepLabel, useUpdater, type UpdaterState } from "./updaterStore";
 import { openUrl } from "../lib/links";
 import { haptic } from "./haptics";
 import { rememberInstalled } from "./UpdateBanner";
@@ -36,8 +36,12 @@ export const SPEED_WINDOW_MS = 3_000;
 const SPEED_MIN_SPAN_MS = 500;
 
 export function smoothedRate(prev: Smoothed | null, received: number, at: number): Smoothed {
+  const lastAt = prev?.window[prev.window.length - 1]?.[0] ?? 0;
   // A new download (or a resume): the bytes on disk are a starting point, not a burst.
-  if (!prev || received < prev.window[prev.window.length - 1]?.[1]) {
+  // 0.8 (review): a STALL is the same — after a gap longer than half the window the line
+  // was not running, and counting the gap as time would report a crawl (4 MB/s → 0.3 MB/s)
+  // until the stall scrolled out. The window starts over from this sample.
+  if (!prev || received < prev.window[prev.window.length - 1]?.[1] || at - lastAt > SPEED_WINDOW_MS / 2) {
     return { window: [[at, received]], speed: 0 };
   }
   const window = ([...prev.window, [at, received]] as Array<[number, number]>).filter(
@@ -49,24 +53,9 @@ export function smoothedRate(prev: Smoothed | null, received: number, at: number
   return { window, speed };
 }
 
-/** The speed and the time left, from two progress events. Pure: the tests feed it pairs.
- *  (Kept for the pairs it is tested with; the sheet reads [`smoothedRate`].) */
-export function rateFrom(
-  prev: { at: number; received: number } | null,
-  now: { at: number; received: number },
-  total: number,
-): { speed: number; eta: number } {
-  if (!prev || now.at <= prev.at || now.received < prev.received) return { speed: 0, eta: 0 };
-  const dt = (now.at - prev.at) / 1000;
-  if (dt > SPEED_STALE_MS / 1000) return { speed: 0, eta: 0 };
-  const speed = (now.received - prev.received) / dt;
-  const eta = speed > 0 && total > now.received ? (total - now.received) / speed : 0;
-  return { speed, eta };
-}
-
 /** Marks the sheet body that holds an update as scrolling (`upd-scrolls`) while its content is
  *  taller than it is. Reads layout once per state change and on resize; never on scroll. */
-function useBodyScrollFade(open: boolean, step: UpdaterState["step"]) {
+function useBodyScrollFade(open: boolean, step: UpdaterState["step"], notes: string | null | undefined) {
   useEffect(() => {
     if (!open) return;
     let frame = 0;
@@ -89,7 +78,9 @@ function useBodyScrollFade(open: boolean, step: UpdaterState["step"]) {
       ro?.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [open, step]);
+    // `notes` too: a longer note can arrive for the same release (a cached check answers
+    // without them, a fresh one with them) without the step changing.
+  }, [open, step, notes]);
 }
 
 /** What the sheet draws for a state. */
@@ -104,7 +95,10 @@ export function viewOf(s: UpdaterState): UpdaterView | null {
     case "downloading":
     case "verifying":
       return {
-        step: s.step,
+        // 0.8 (review): the sheet draws "verifying" the moment every byte is in (the core
+        // still checks the APK) — one fact read by the stage, the rail, the buttons, the
+        // banner and the Settings row (`isVerifying`).
+        step: isVerifying(s) ? "verifying" : "downloading",
         received: s.received,
         total: s.total,
         progress: s.progress,
@@ -135,7 +129,7 @@ export function UpdateSheet({ open, onClose }: { open: boolean; onClose: () => v
   const view = viewOf(state);
   // The sheet's body fades at its edge only while it really scrolls (a long release note
   // under the fixed footer). One observer, re-armed when the state changes the content.
-  useBodyScrollFade(open, state.step);
+  useBodyScrollFade(open, state.step, state.info?.notes);
 
   // The download's progress comes from the device as it goes (even when the sheet is closed
   // and the download continues behind the home banner). 0.8 (bug 7): the speed is read over
@@ -292,7 +286,10 @@ export function UpdateSheet({ open, onClose }: { open: boolean; onClose: () => v
       open={open}
       // The stage inside the body says where things stand, in large type; the header would
       // only repeat it. It still names the dialog for screen readers.
-      title={t(updaterStepLabel(state.step))}
+      // 0.8 (review): the dialog's accessible name comes from the VIEW's step — at 100 %
+      // the store still says `downloading` while the sheet says "Verifying…", and TalkBack
+      // must announce what the user sees.
+      title={t(updaterStepLabel(view.step))}
       quietHeader
       onClose={() => {
         dispatch({ type: "close" });
@@ -300,7 +297,13 @@ export function UpdateSheet({ open, onClose }: { open: boolean; onClose: () => v
       }}
       // The buttons sit in the sheet's fixed footer: a long release note scrolls, the one
       // button the user needs never leaves the screen.
-      footer={<UpdateActions view={view} {...actions} />}
+      // 0.8 (bug 2, review): the footer is the same box in every state — a reserved row for
+      // the buttons, kept when a state has none (it used to collapse to its padding).
+      footer={
+        <div className="upd-footer">
+          <UpdateActions view={view} {...actions} />
+        </div>
+      }
     >
       <UpdateBody view={view} />
     </BottomSheet>

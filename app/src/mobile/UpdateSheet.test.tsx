@@ -37,9 +37,11 @@ describe("update sheet", () => {
     // The step itself says whether it is verifying (one field, not two to keep in step).
     expect(viewOf(s)).toMatchObject({ step: "downloading", progress: 0.1 });
     s = reduceUpdater(s, { type: "progress", received: 100, total: 100 });
-    // 0.8 (bug 7): the last byte is still the download (at 100 %); the sheet reads
-    // "verifying" off the progress until the core confirms the APK.
-    expect(viewOf(s)).toMatchObject({ step: "downloading", progress: 1 });
+    // 0.8 (bug 7, review): the store stays `downloading` at 100 % until the core confirms
+    // the APK, and the VIEW says "verifying" from that one fact (`isVerifying`) — the stage,
+    // the rail, the buttons, the banner and the Settings row all read the same.
+    expect(s.step).toBe("downloading");
+    expect(viewOf(s)).toMatchObject({ step: "verifying", progress: 1 });
     s = reduceUpdater(s, { type: "downloaded", path: "/x.apk" });
     expect(viewOf(s)?.step).toBe("ready");
     s = reduceUpdater(s, { type: "install" });
@@ -184,12 +186,12 @@ describe("update sheet", () => {
 
   it("downloading shows honest numbers and an indeterminate bar when the size is unknown", () => {
     const html = renderToStaticMarkup(
-      <UpdateBody view={{ step: "downloading", received: 5, total: 10, progress: 0.5, verifying: false }} />,
+      <UpdateBody view={{ step: "downloading", received: 5, total: 10, progress: 0.5 }} />,
     );
     expect(html).toContain("50 %");
     expect(html).toContain('aria-valuenow="50"');
     const indeterminate = renderToStaticMarkup(
-      <UpdateBody view={{ step: "downloading", received: 5, total: 0, progress: null, verifying: false }} />,
+      <UpdateBody view={{ step: "downloading", received: 5, total: 0, progress: null }} />,
     );
     expect(indeterminate).toContain("m-bar--indeterminate");
     expect(indeterminate).not.toContain("%");
@@ -210,8 +212,8 @@ describe("update sheet", () => {
     const A = (view: Parameters<typeof UpdateActions>[0]["view"]) =>
       renderToStaticMarkup(<UpdateActions view={view} onDownload={noop} onInstall={noop} onCancel={noop} onRetry={noop} onReleases={noop} />);
     expect(A({ step: "available", info: INFO })).toContain("Download");
-    expect(A({ step: "downloading", received: 1, total: 2, progress: 0.5, verifying: false })).toContain("Cancel");
-    expect(A({ step: "verifying", received: 2, total: 2, progress: 1, verifying: true })).toMatch(/<button[^>]*disabled/);
+    expect(A({ step: "downloading", received: 1, total: 2, progress: 0.5 })).toContain("Cancel");
+    expect(A({ step: "verifying", received: 2, total: 2, progress: 1 })).toMatch(/<button[^>]*disabled/);
     expect(A({ step: "ready" })).toContain("Install");
     expect(A({ step: "awaiting" })).toContain("I cancelled it");
     expect(A({ step: "error", message: "x", canRetry: true })).toContain("Retry");
@@ -246,7 +248,7 @@ describe("what the first real renders showed (fa/en × light/dark)", () => {
   it("the actions take the whole footer, and their block is in the stylesheet", () => {
     expect(css).toMatch(/\.m-sheet__footer > \.upd-actions\s*\{\s*flex: 1 1 100%/);
     expect(css).toMatch(/\.upd-actions\s*\{[^}]*flex-direction: row[^}]*min-height: 48px/);
-    expect(css).toMatch(/\.upd-actions > \.m-btn\s*\{[^}]*flex: 1 1 0/);
+    expect(css).toMatch(/\.upd-actions > \.m-btn\s*\{[^}]*flex: 1 0 auto/);
   });
   // Persian showed `beta-0.5`, `MB 26.0` and an untranslated "Verify".
   it("figures are isolated left-to-right runs and the rail stops are Persian", () => {
