@@ -173,4 +173,46 @@ describe("0.9 · the shell is built on the insets the native side sets", () => {
     // 0.8 (bug 12): toasts sit under the top bar — so they need the top inset too.
     expect(s).toMatch(/\.m-toast-stack\s*\{[^}]*top:\s*calc\(var\(--m-sat\) \+ 12px\)/s);
   });
+
+  it("the header keeps its title on a narrow phone; the speed pill gives way, never the title", () => {
+    // Measured in the 0.9 render matrix: the title had 57 px at 375, 42 px at 360 ("Rism" cut)
+    // and 2 px at 320 (gone) — the speed pill does not shrink (flex-shrink: 0), so the title's
+    // `min-width: 0` took the loss. The title has a floor; the pill truncates instead.
+    const titles = css().match(/\.m-topbar__titles\s*\{[^}]*\}/s);
+    expect(titles![0]).toMatch(/min-width:\s*56px/);
+    const pill = css().match(/\.m-speed-pill\s*\{[^}]*\}/s);
+    expect(pill![0]).toMatch(/min-width:\s*0/);
+    expect(pill![0]).toMatch(/overflow:\s*hidden/);
+  });
+
+  it("the status filter never stacks one label over another on a narrow phone", () => {
+    // Same matrix at 320: five equal buttons at 52 px each with labels that need ~60 —
+    // "Active 8" landed on "Finished 9". A button is never squeezed below its label.
+    const btn = css().match(/\.m-seg__btn\s*\{[^}]*\}/s);
+    expect(btn![0]).toMatch(/flex:\s*1 0 auto/);
+    expect(btn![0]).toMatch(/white-space:\s*nowrap/);
+    const seg = css().match(/\.m-seg\s*\{[^}]*\}/s);
+    expect(seg![0]).toMatch(/overflow-x:\s*auto/);
+  });
+
+  it("the first-launch onboarding never clips its buttons on a short phone", () => {
+    // Seen in the 0.9 render matrix (320×568 CSS px, 20/16 insets): the overlay is a fixed,
+    // overflow:hidden column, the card cannot shrink, and "Skip" fell off the bottom edge — the
+    // owner's 0.7 words: "the button fell off the screen". The overlay itself clears the
+    // insets, and when the content is taller than the screen it scrolls instead of clipping.
+    const overlay = css().match(/\.m-onb-overlay\s*\{[^}]*\}/s);
+    expect(overlay, "the overlay rule exists").not.toBeNull();
+    expect(overlay![0]).toMatch(/padding:\s*calc\(var\(--m-sat\) \+ 18px\) 22px calc\(var\(--m-sab\) \+ 22px\)/);
+    expect(overlay![0]).toMatch(/overflow-y:\s*auto/);
+    expect(overlay![0]).not.toMatch(/overflow:\s*hidden/);
+    // The buttons never shrink; the stage and the card give back the room on a short screen…
+    expect(css()).toMatch(/\.m-onb__actions\s*\{[^}]*flex-shrink:\s*0/s);
+    const short = css().match(/@media \(max-height:\s*640px\)\s*\{[\s\S]*?\n\}/);
+    expect(short, "a short-height rule for the onboarding exists").not.toBeNull();
+    for (const sel of [".m-onb__stage", ".m-onb__crystal-card", ".m-onb__card", ".m-onb__title", ".m-onb__desc", ".m-onb__stage-wrap"]) {
+      expect(short![0], `${sel} is compacted on a short screen`).toContain(sel);
+    }
+    // …and the result, measured in the 0.9 render matrix at 320×568 with 20/16 insets: the
+    // overlay's scrollHeight equals its clientHeight and "Skip" ends 44 px above the safe edge.
+  });
 });
