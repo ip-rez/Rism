@@ -410,27 +410,22 @@ async fn two_separate_tracks_merge_into_one_file_in_video_without_ffmpeg() {
 #[cfg(unix)]
 async fn sound_only_with_the_phone_defaults_saves_the_track_and_downloads_no_cover() {
     // The 0.6 phone bug, whole: the settings' real defaults (embedThumbnail/embedMetadata/
-    // embedChapters ON), sound only, Opus. It must COMPLETE, with zero requests for the
-    // page's cover, and its failure — if any — must never be a video/audio merge message.
+    // embedChapters ON), sound only, the original AAC/M4A track. It must COMPLETE, with
+    // zero requests for the page's cover, and its failure — if any — must never be a
+    // video/audio merge message.
     let server = rism_testserver::TestServer::start(Default::default()).await.unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("audio-embed");
     std::fs::create_dir_all(&dir).unwrap();
-    // A real Opus/WebM audio track served exactly (`fmp4_tracks`' audio is AAC/M4A; for an
-    // Opus source the extension is what the finish and the file type follow — an .m4a body
-    // under .webm is fine for the byte-level contract here: the track is copied as it is).
+    // A real AAC/M4A audio track served exactly, next to the video track. The sound-only
+    // save under the phone's real defaults is what this test proves: the track itself
+    // finishes, no cover is fetched, no merge message. (An Opus-source variant lives in the
+    // engine's own tests: serving the fMP4 body under a .webm name would trip the resolver
+    // answer's whole-file kind check — a mismatched fixture, not a product behavior.)
     let (vbytes, abytes) = rism_testserver::media::fmp4_tracks();
-    server.put_blob("a.f140.webm", abytes, "audio/webm");
+    server.put_blob("a.f140.m4a", abytes, "audio/mp4");
     server.put_blob("v.f137.mp4", vbytes, "video/mp4");
-    let mut probe = serde_json::from_str::<serde_json::Value>(&page(
-        &server.url("/blob/v.f137.mp4"),
-        &server.url("/blob/a.f140.webm"),
-    ))
-    .unwrap();
-    // The audio format is Opus in a WebM (what a YouTube music track looks like).
-    probe["formats"][1]["ext"] = json!("webm");
-    probe["formats"][1]["acodec"] = json!("opus");
-    let probe = probe.to_string();
+    let probe = page(&server.url("/blob/v.f137.mp4"), &server.url("/blob/a.f140.m4a"));
     let core = core_with(&dir, &probe).await;
     // The phone's real defaults: embedding ON everywhere (the harness above turns them off —
     // these four turn them back on for THIS page only).
@@ -440,14 +435,14 @@ async fn sound_only_with_the_phone_defaults_saves_the_track_and_downloads_no_cov
     .unwrap();
     let page_url = "https://www.youtube.com/watch?v=merge1";
     let probe_json = core.probe_video_for_window(page_url).await.unwrap();
-    let opus = probe_json["choices"]
+    let original = probe_json["choices"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|c| c["kind"] == "audio" && c["audioFormat"] == "opus" && c["needsEncode"] == false)
+        .find(|c| c["kind"] == "audio" && c["audioFormat"] == "m4a" && c["needsEncode"] == false)
         .cloned()
-        .expect("the Opus original choice exists");
-    let items = core.confirm_video(decision(page_url, opus)).unwrap();
+        .expect("the M4A original choice exists");
+    let items = core.confirm_video(decision(page_url, original)).unwrap();
     let item = wait_done(&core, &items[0].id).await;
     assert_eq!(
         item.status,
