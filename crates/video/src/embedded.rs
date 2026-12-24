@@ -347,13 +347,25 @@ pub fn bundled_converter_can_convert(job: &PostProcess, ffmpeg: Option<&std::pat
     if ffmpeg.filter(|p| p.is_file()).is_none() {
         return false;
     }
+    // The converter converts ONE sound track into a sound file. A job that also carries a
+    // video track (a pair + a conversion, which no plan builds but the gate must not wave
+    // through) would be finished by the muxer with the conversion silently dropped — a
+    // wrong file; a job with two sound tracks is just as ambiguous. Exactly one media
+    // input, and it is not video.
     let media = job
         .inputs
         .iter()
-        .find(|i| matches!(i.role, PlanStreamRole::Audio | PlanStreamRole::Muxed));
-    let Some(src) = media else {
+        .filter(|i| {
+            matches!(
+                i.role,
+                PlanStreamRole::Audio | PlanStreamRole::Muxed | PlanStreamRole::Video
+            )
+        })
+        .collect::<Vec<_>>();
+    if media.len() != 1 || media[0].role == PlanStreamRole::Video {
         return false;
-    };
+    }
+    let src = media[0];
     let ext = src.ext.trim_start_matches('.').to_ascii_lowercase();
     let source_ok =
         matches!(ext.as_str(), "m4a" | "mp4" | "aac" | "webm" | "opus" | "ogg" | "oga");
