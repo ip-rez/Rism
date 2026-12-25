@@ -146,3 +146,39 @@ describe("1.2 · bug 2 — App updates finds a paused download again, straight t
     state.mockRestore();
   });
 });
+
+describe("1.2 · bug 3 — after an update only What's new; the latest-version sheet only when the user checks", () => {
+  const INFO = { version: "1.2.0-beta.1", current: "1.1.0-beta.1", notes: "- Fix", size: 29_400_000, publishedAt: null, canInstall: true };
+
+  it("an automatic check never redraws the welcome sheet", () => {
+    // Rez: What's new showed, and one or two seconds later "You're on the latest version ·
+    // Checked today" came over it. Nobody had tapped App updates: the 5 s automatic check did.
+    const welcome = reduceUpdater({ ...initialUpdater(), later: null }, { type: "installed", info: INFO });
+    expect(welcome.open).toBe(true);
+    const checked = reduceUpdater(welcome, { type: "check", manual: false });
+    expect(checked.step, "the automatic check leaves the welcome alone").toBe("installed");
+    const answered = reduceUpdater(checked, { type: "up_to_date" });
+    expect(answered.step, "…and so does its answer").toBe("installed");
+    expect(answered.info?.version, "What's new is still there").toBe(INFO.version);
+    expect(answered.open).toBe(true);
+  });
+
+  it("an automatic check's answer never opens a sheet", () => {
+    const idle = { ...initialUpdater(), later: null, open: false };
+    const checked = reduceUpdater(idle, { type: "check", manual: false });
+    expect(checked.open, "a check nobody asked for opens nothing").toBe(false);
+    expect(reduceUpdater(checked, { type: "up_to_date" }).open).toBe(false);
+    const found = reduceUpdater(checked, { type: "update_available", info: INFO });
+    expect(found.open).toBe(false);
+    expect(found.banner, "the banner says it quietly").toBe(true);
+  });
+
+  it("a user's check shows the latest-version sheet", () => {
+    const checked = reduceUpdater({ ...initialUpdater(), later: null }, { type: "check", manual: true });
+    expect(checked.open).toBe(true);
+    const answered = reduceUpdater(checked, { type: "up_to_date" });
+    expect(answered.step).toBe("up_to_date");
+    expect(answered.open).toBe(true);
+    expect(answered.manual).toBe(false);
+  });
+});
