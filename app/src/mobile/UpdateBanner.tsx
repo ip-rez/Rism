@@ -5,7 +5,7 @@ import { api, inTauri, type UpdateInfo } from "../lib/api";
 import { Icon } from "../design/icons";
 import { formatBytes } from "../lib/format";
 import { haptic } from "./haptics";
-import { androidVersionNewer, dispatch, isVerifying, reduceUpdater, useUpdater } from "./updaterStore";
+import { androidVersionNewer, dispatch, isVerifying, reduceUpdater, useUpdater, type UpdaterState } from "./updaterStore";
 import type { MobileSheet } from "./mobileStore";
 
 /** Where the release that was just installed is kept, so the next start can say what is new. */
@@ -112,7 +112,9 @@ export async function manualCheck(openSheet: (sheet: MobileSheet) => void): Prom
  *  Checking, GitHub said "available", and there was no Resume anywhere. */
 export async function openUpdate(openSheet: (sheet: MobileSheet) => void): Promise<void> {
   const s = useUpdater.getState();
-  if (s.step === "available" || s.step === "downloading" || s.step === "verifying" || s.step === "paused" || s.step === "ready") {
+  // Everything with an update in hand shows where it is — the installer steps too (a tap
+  // on App updates while the system dialog is up must not start a check behind it).
+  if (IN_HAND.has(s.step)) {
     haptic("light");
     dispatch({ type: "open_sheet" });
     openSheet({ kind: "update" });
@@ -137,6 +139,18 @@ export async function openUpdate(openSheet: (sheet: MobileSheet) => void): Promi
   }
 }
 let opening: Promise<void> | null = null;
+
+/** The steps that hold an update; App updates shows it, never checks over it. */
+const IN_HAND: ReadonlySet<UpdaterState["step"]> = new Set([
+  "available",
+  "downloading",
+  "verifying",
+  "paused",
+  "ready",
+  "installing",
+  "awaiting",
+  "permission",
+]);
 
 /** Remembers the release that is about to be installed, for the welcome after the restart. */
 export function rememberInstalled(info: UpdateInfo): void {

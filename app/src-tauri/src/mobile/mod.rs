@@ -235,9 +235,10 @@ pub fn run_shell() {
     app.manage(updater::UpdaterState::new());
     // 1.2: an update APK never outlives its install. The old process was replaced while the
     // installer ran, so its own cleanup could not be counted on; the first start of the new
-    // version removes what is left (and a stale `.part`). Only the updates folder is touched.
+    // version removes the finished APK it left. A `.part` is kept on purpose: it is a paused
+    // download, found again by `update_state` and resumed. Only the updates folder is touched.
     {
-        let swept = updater::sweep_updates_dir(&updater::update_dir(app.handle()));
+        let swept = rism_core::updater::sweep_updates_dir(&updater::update_dir(app.handle()));
         if swept > 0 {
             tracing::info!("rism: removed {swept} update file(s) left from the last update");
         }

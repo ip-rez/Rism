@@ -2180,6 +2180,10 @@ button {
 }
 .m-sheet__body.upd-scrolls {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
+  /* 1.2 (review, 320×640): the fade used to sit on the progress bar itself and the size/speed
+     line under it, with nothing saying "there is more". The scrolling content now ends a
+     fade's height lower, so a scrolled state shows its last figures whole, above the fade. */
+  padding-bottom: calc(20px + 28px);
 }
 /* `plaintext`: every sentence takes its direction from its own first strong character, so an
    English note in an RTL sheet reads as English (no "again." jumping to the start), and a
@@ -2346,6 +2350,10 @@ button {
 }
 .upd-stage__title {
   margin: 0;
+  /* 1.2 (review): the title takes its direction from its own first strong character, like
+     every other sentence here (`unicode-bidi` is not inherited). In a Persian sheet the
+     version used to read before the name: "1.2.0-beta.1 Rism is ready to use". */
+  unicode-bidi: plaintext;
   font-size: 20px;
   font-weight: 700;
   line-height: 1.25;
@@ -2586,12 +2594,23 @@ button {
 .upd-notes ul {
   margin: 0 0 8px;
   padding-inline-start: 20px;
+  /* 1.2 (review): the bullet is drawn inside the item's own text run, not as a list marker.
+     A marker follows the LIST's direction while the line, being plaintext, follows its own
+     first strong character — so in a Persian sheet an English note had its bullets on the
+     far right and its text starting on the far left, 300 px apart. */
+  list-style: none;
 }
 .upd-notes li {
   margin: 4px 0;
   padding-inline-start: 2px;
 }
-.upd-notes li::marker { color: var(--m-accent); }
+.upd-notes li::before {
+  content: "•";
+  display: inline-block;
+  width: 1.1em;
+  margin-inline-end: 0.25em;
+  color: var(--m-accent);
+}
 .upd-notes strong { color: var(--m-text); font-weight: 700; }
 .upd-notes a {
   color: var(--m-accent);

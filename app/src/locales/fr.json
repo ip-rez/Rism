@@ -1582,6 +1582,6 @@
   "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus est petit et bon ; idéal dans les applications qui le lisent, pas dans chaque voiture ou télévision.",
   "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A se lit presque partout. Il est ré-encodé à 256 kbit/s.",
   "Download {fmt} again": "Télécharger {fmt} à nouveau",
-  "Converting to {format} didn't work. Try Audio · Original instead.": "La conversion en {format} a échoué. Essaie plutôt Audio · Original.",
-  "The conversion didn't work. Try Audio · Original instead.": "La conversion a échoué. Essaie plutôt Audio · Original."
+  "Converting to {format} didn't work. Try Audio · Original instead.": "La conversion en {format} a échoué. Essayez plutôt Audio · Original.",
+  "The conversion didn't work. Try Audio · Original instead.": "La conversion a échoué. Essayez plutôt Audio · Original."
 }

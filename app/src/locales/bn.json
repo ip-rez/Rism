@@ -1558,6 +1558,6 @@
   "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus ছোট এবং ভালো; এটি চালাতে পারে এমন অ্যাপে সবচেয়ে ভালো, প্রতিটি গাড়ি বা টিভিতে নয়।",
   "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A প্রায় সব জায়গায় চলে। ২৫৬ kbps-এ আবার এনকোড করা হয়।",
   "Download {fmt} again": "আবার ডাউনলোড {fmt}",
-  "Converting to {format} didn't work. Try Audio · Original instead.": "{format}-এ রূপান্তর হয়নি। এর পরিবর্তে অডিও · আসল বিকল্পটি চেষ্টা করুন।",
-  "The conversion didn't work. Try Audio · Original instead.": "রূপান্তর হয়নি। অডিও · আসল বিকল্পটি চেষ্টা করুন।"
+  "Converting to {format} didn't work. Try Audio · Original instead.": "{format}-এ রূপান্তর হয়নি। এর পরিবর্তে «মূল অডিও» বিকল্পটি চেষ্টা করুন।",
+  "The conversion didn't work. Try Audio · Original instead.": "রূপান্তর হয়নি। এর পরিবর্তে «মূল অডিও» বিকল্পটি চেষ্টা করুন।"
 }
