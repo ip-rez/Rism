@@ -215,14 +215,16 @@ async fn convert_with_chip(
         "the item is named after the chip from the start"
     );
     // 1.1: the card's quality label is the FINAL format, from the start — never the source
-    // row's "M4A (original AAC)".
+    // row's "M4A (original AAC)" — EXCEPT the m4a chip on an m4a source: that chip IS the
+    // original track (the same bytes are saved, no encoder runs), so the richer original
+    // label is the truth here (the rename test owns that case too).
     assert_eq!(
         items[0].media.as_ref().and_then(|m| m.quality.as_deref()),
         Some(match chip {
             "mp3" => "MP3",
             "flac" => "FLAC",
             "opus" => "OPUS",
-            _ => "M4A",
+            _ => "M4A (original AAC)",
         }),
         "the chip {chip} labels the item after the chip"
     );

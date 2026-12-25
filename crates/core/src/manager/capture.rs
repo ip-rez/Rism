@@ -1026,6 +1026,9 @@ impl Core {
         duration: Option<f64>,
         playlist: Option<&PlaylistPlace>,
     ) -> NewItem {
+        // The extension that names the file also names the label (1.1); computed once and
+        // reused by both.
+        let ext = jobs::video_ext(choice, options, settings);
         let media = MediaInfo {
             title: title.clone(),
             thumbnail,
@@ -1037,9 +1040,8 @@ impl Core {
             // other containers keep the row's own label (`2160p · VP9`, `Audio · Opus
             // (original)`), which already tells the truth.
             quality: if jobs::choice_is_audio(choice) {
-                let ext = jobs::video_ext(choice, options, settings);
                 match ext.as_str() {
-                    "mp3" | "flac" | "opus" => Some(ext.to_uppercase()),
+                    "mp3" | "flac" | "opus" | "wav" => Some(ext.to_uppercase()),
                     "m4a" => {
                         let original = jobs::effective_choice_json(choice, options)
                             .get("needsEncode")
@@ -1063,7 +1065,6 @@ impl Core {
             section: None,
         };
         let title = media.title.clone().unwrap_or_else(|| "Video".into());
-        let ext = jobs::video_ext(choice, options, settings);
         let stem = rism_video::template::render_name(
             &settings.video.file_template,
             &known_fields(&title, &url, playlist),
