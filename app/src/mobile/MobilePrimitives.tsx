@@ -39,6 +39,18 @@ export function MobileSwitch({
   );
 }
 
+/** Whether the ticker eases from `from` to `to`, or shows `to` at once. 1.2 (bug 1): a
+ *  whole-number step snaps. The percent used to ease 13 → 14 through 13.2, 13.5 … on every
+ *  frame — sixteen re-renders of a 40 px text per change, several changes a second — and
+ *  under an animated sheet the WebView left the old glyphs under the new ones ("13 on 14").
+ *  A fraction (a byte count, a speed) still eases, so its digits do not flicker. Pure. */
+export function shouldTween(from: number, to: number): boolean {
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return false;
+  const delta = Math.abs(to - from);
+  if (delta < 0.001) return false;
+  return !(Number.isInteger(from) && Number.isInteger(to));
+}
+
 /** Smooth eased numeric ticker for speed and percentage without digit jitter (tabular figures). */
 /** A file's name as a person reads it (1.0, bug 10): the title, then the page id and the
  *  extension as ONE left-to-right, unbreakable piece. In a Persian line the id used to be cut
@@ -70,14 +82,13 @@ export function AnimatedNumber({
   const currentRef = useRef(value);
 
   useEffect(() => {
-    if (reduced || !Number.isFinite(value)) {
+    const startVal = currentRef.current;
+    if (reduced || !shouldTween(startVal, value)) {
       currentRef.current = value;
       setShown(value);
       return;
     }
-    const startVal = currentRef.current;
     const delta = value - startVal;
-    if (Math.abs(delta) < 0.001) return;
     const startTs = performance.now();
     const duration = 260;
     let raf = 0;
