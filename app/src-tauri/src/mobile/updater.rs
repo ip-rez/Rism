@@ -137,12 +137,12 @@ pub async fn check(app: AppHandle) -> CmdResult<Option<UpdateInfo>> {
                 can_install: true,
             };
             let state = UpdaterState::state(&app);
-            *state.pending.lock().unwrap() = Some(u.clone());
+            *state.pending.lock().unwrap() = Some((*u).clone());
             // 1.2 (bug 2): a part of THIS release on disk is a paused download this process
             // no longer remembers (the app was restarted while it was paused). Remembered
             // again here, so the next `update_state` names it and its Resume continues.
             if rism_core::updater::paused_on_disk(Some(&u), &update_dir(&app)).is_some() {
-                *state.paused_update.lock().unwrap() = Some(u);
+                *state.paused_update.lock().unwrap() = Some(*u);
             }
             Ok(Some(info))
         }
