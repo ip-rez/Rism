@@ -221,15 +221,27 @@ async fn convert_with_chip(
     (tmp, item, path, size, fmt, duration)
 }
 
-fn band(chip: &str) -> (u64, u64) {
+/// The honest band for one chip, FROM THE PRODUCT'S OWN RULES, not from this fixture's
+/// audio content: MP3 and Opus are encoded at the converter's fixed rates (320/160 kbps —
+/// run 51759600446 measured MP3 at 803,668 B for 20 s, inside its band), and FLAC is
+/// LOSSLESS of the decoded source, so it must be bigger than the lossy source's bytes
+/// (measured 1,048,261 B ≈ 419 kbps for a 20 s mono tone — a fixed 1.2 MB floor that
+/// guessed the tone's compressibility was WRONG and failed that run). `source_len` is the
+/// AAC source's size.
+fn band(chip: &str, source_len: u64) -> (u64, u64) {
     match chip {
         // 320 kbps → 800 KB; a real MP3 of 20 s is 780–830 KB.
         "mp3" => (760_000, 860_000),
-        // Lossless: a mono 44.1 kHz tone is ~800 kbps, about 2 MB for 20 s. The floor rejects
-        // a file truncated to a few seconds (100 KB would have accepted one second of it).
-        "flac" => (1_200_000, 3_000_000),
-        // 160 kbps → 400 KB.
-        "opus" => (300_000, 500_000),
+        // Lossless of the decoded source: bigger than the lossy file itself (an AAC source
+        // decoded and re-flac'd cannot get smaller than it), and a sanity ceiling of 8×
+        // (a truncated file is smaller; a wrongly-encoded one would blow past).
+        "flac" => (source_len + 1, source_len.saturating_mul(8).max(1)),
+        // Opus is asked at 160 kbps but libopus encodes VBR: a plain tone lands well under
+        // the nominal rate. The band is the nominal rate's 40–160 % for the length.
+        "opus" => {
+            let nominal = 160_000 / 8 * SECS as u64; // 400 KB for 20 s
+            (nominal * 4 / 10, nominal * 16 / 10)
+        }
         // The source's own file type is NOT a conversion: the same AAC bytes, a rename. The
         // four-chip test checks that by byte equality, not by this band.
         "m4a" => (0, u64::MAX),
@@ -281,7 +293,7 @@ async fn the_four_chips_produce_four_real_files_from_the_m4a_the_phone_downloade
             fmt.contains(container),
             "{chip}: ffprobe says the file is `{fmt}`, not `{container}`"
         );
-        let (lo, hi) = band(chip);
+        let (lo, hi) = band(chip, m4a.len() as u64);
         assert!(
             (lo..=hi).contains(&size),
             "{chip}: {size} bytes is outside the honest band {lo}–{hi}"
