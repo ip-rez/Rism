@@ -710,7 +710,7 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
         return { ...s, step: "error", error: err, errorKind: err.kind, detail: null, convertProgress: null };
       }
       // A conversion keeps its stage through the core's own re-announcements of the item.
-      if (s.step === "converting" && a.status !== "paused") return { ...s, step: "converting" };
+      if (s.step === "converting" && a.status !== "paused") return s;
       return { ...s, step: a.status === "paused" ? "paused" : "downloading" };
     case "phase":
       // "Finishing up" (the item is processing) and back; only while a download is in flight.
