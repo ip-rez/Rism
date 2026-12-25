@@ -214,6 +214,18 @@ async fn convert_with_chip(
         Some(chip),
         "the item is named after the chip from the start"
     );
+    // 1.1: the card's quality label is the FINAL format, from the start — never the source
+    // row's "M4A (original AAC)".
+    assert_eq!(
+        items[0].media.as_ref().and_then(|m| m.quality.as_deref()),
+        Some(match chip {
+            "mp3" => "MP3",
+            "flac" => "FLAC",
+            "opus" => "OPUS",
+            _ => "M4A",
+        }),
+        "the chip {chip} labels the item after the chip"
+    );
     let item = wait_done(&core, &items[0].id).await;
     let path = item.path();
     let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
@@ -343,6 +355,12 @@ async fn the_same_format_as_the_source_is_a_rename_and_no_encoder_runs() {
     let items = core
         .confirm_video(sheet_decision(page_url, original, "m4a"))
         .unwrap();
+    // 1.1: the same-file rename keeps the ORIGINAL's richer label — nothing converted.
+    assert_eq!(
+        items[0].media.as_ref().and_then(|m| m.quality.as_deref()),
+        Some("M4A (original AAC)"),
+        "the unconverted original keeps its original AAC label"
+    );
     let item = wait_done(&core, &items[0].id).await;
     assert_eq!(
         item.status,
@@ -393,6 +411,12 @@ async fn the_original_row_is_saved_as_it_is_whatever_the_audio_setting_says() {
         item.error.clone().unwrap_or_default()
     );
     assert_eq!(item.file_name, "Convert Me [conv1].m4a", "Original is never converted by a setting");
+    // 1.1: with no chip the track is the original — the label says so, whatever the setting.
+    assert_eq!(
+        items[0].media.as_ref().and_then(|m| m.quality.as_deref()),
+        Some("M4A (original AAC)"),
+        "the Original row labels the item original AAC even with an mp3 setting"
+    );
     let (fmt, _) = ffprobe_info(&ffprobe, &item.path());
     assert!(fmt.contains("mp4"), "still the AAC track: `{fmt}`");
 }
