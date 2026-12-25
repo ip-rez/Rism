@@ -3,19 +3,14 @@
 import { motion } from "motion/react";
 import { Icon } from "../design/icons";
 import { t } from "../lib/i18n";
-import { patchSettings } from "../lib/actions";
-import { useApp } from "../lib/store";
 import type { IconName } from "../design/icons/names";
 import type { MobileTab } from "./mobileStore";
-import { AnimatedSpeed } from "./MobilePrimitives";
 
 export function MobileTopBar({
   title,
   subtitle,
   showBack,
   onBack,
-  totalSpeed,
-  activeCount,
   searchOpen,
   onToggleSearch,
   menuOpen,
@@ -26,17 +21,12 @@ export function MobileTopBar({
   subtitle?: string;
   showBack?: boolean;
   onBack?: () => void;
-  totalSpeed: number;
-  activeCount: number;
   searchOpen: boolean;
   onToggleSearch: () => void;
   menuOpen: boolean;
   onToggleMenu: () => void;
   showSearchButton?: boolean;
 }) {
-  const settings = useApp((s) => s.settings);
-  const limiterOn = !!settings?.downloads.speedLimiterEnabled;
-
   return (
     <header className="m-topbar">
       {showBack ? (
@@ -58,35 +48,9 @@ export function MobileTopBar({
         {subtitle ? <div className="m-topbar__sub m-tnum">{subtitle}</div> : null}
       </div>
 
-      {totalSpeed > 0 ? (
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.94 }}
-          className={`m-speed-pill${activeCount > 0 ? " m-speed-pill--active" : ""}`}
-          onClick={() =>
-            void patchSettings({
-              downloads: { speedLimiterEnabled: !limiterOn },
-            })
-          }
-          aria-label={t("Speed limiter")}
-        >
-          {activeCount > 0 ? <span className="m-pulse-dot" /> : null}
-          <Icon name={limiterOn ? "speed-limiter" : "arrow-down"} size={15} />
-          <AnimatedSpeed bps={totalSpeed} className="m-tnum" />
-        </motion.button>
-      ) : showSearchButton ? (
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.9 }}
-          className={`m-icon-btn${searchOpen ? " m-icon-btn--active" : ""}`}
-          aria-label={t("Search")}
-          onClick={onToggleSearch}
-        >
-          <Icon name="search" size={20} />
-        </motion.button>
-      ) : null}
-
-      {totalSpeed > 0 && showSearchButton ? (
+      {/* 1.3 (Rez, 01:23): one speed indicator — the card's own. The header's pill is gone,
+          so the search button is here whenever the tab has one, whatever is downloading. */}
+      {showSearchButton ? (
         <motion.button
           type="button"
           whileTap={{ scale: 0.9 }}

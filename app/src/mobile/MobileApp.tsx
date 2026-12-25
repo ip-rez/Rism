@@ -42,7 +42,6 @@ export function MobileApp() {
   const ready = useApp((s) => s.ready);
   const version = useApp((s) => s.version);
   const itemsMap = useApp((s) => s.items);
-  const progressMap = useApp((s) => s.progress);
   const queues = useApp((s) => s.queues);
   const categories = useApp((s) => s.categories);
   const search = useApp((s) => s.search);
@@ -315,11 +314,6 @@ export function MobileApp() {
   }, [searchOpen]);
 
   const c = useMemo(() => counts({ items: itemsMap } as Parameters<typeof counts>[0]), [itemsMap]);
-  const totalSpeed = useMemo(() => {
-    let sum = 0;
-    for (const p of Object.values(progressMap)) sum += p.speed || 0;
-    return sum;
-  }, [progressMap]);
 
   const handleRefresh = useCallback(async () => {
     await Promise.all([
@@ -407,8 +401,6 @@ export function MobileApp() {
             subtitle={headerSub}
             showBack={tab === "downloads" && !!filterLabel}
             onBack={clearDrillDown}
-            totalSpeed={totalSpeed}
-            activeCount={c.active}
             searchOpen={searchOpen}
             onToggleSearch={() => {
               haptic("light");

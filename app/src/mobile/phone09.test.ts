@@ -243,45 +243,29 @@ describe("0.9 · the shell is built on the insets the native side sets", () => {
     expect(s).toMatch(/\.m-toast-stack\s*\{[^}]*top:\s*calc\(var\(--m-sat\) \+ 12px\)/s);
   });
 
-  it("the header keeps its title on a narrow phone; the speed pill gives way, never the title", () => {
+  it("the header keeps its title on a narrow phone; the summary gives way, never the title", () => {
     // Measured in the 0.9 render matrix: the title had 57 px at 375, 42 px at 360 and 2 px at 320
-    // — the speed pill does not shrink (flex-shrink: 0), so the title's `min-width: 0` took the
-    // loss. The title has a floor; the pill truncates instead.
+    // — a sibling did not shrink (flex-shrink: 0), so the title's `min-width: 0` took the loss.
+    // The title has a floor; the summary is what gives. (1.3: the 0.9 speed pill is gone — one
+    // speed indicator, the card's — so its own truncation rules went with it.)
     const titles = css().match(/\.m-topbar__titles\s*\{[^}]*\}/s);
     expect(titles![0]).toMatch(/min-width:\s*max\(56px,\s*fit-content\)/);
-    const pill = css().match(/\.m-speed-pill\s*\{[^}]*\}/s);
-    expect(pill![0]).toMatch(/min-width:\s*0/);
-    expect(pill![0]).toMatch(/overflow:\s*hidden/);
-    // …and the pill truncates with an ellipsis, so the number — the part that matters — stays.
-    // Without this the pill clipped mid-glyph and, in RTL, cut the leading digits (independent
-    // review: "s 70.4" instead of "70.4 MB/s"). The pill is left-to-right whatever the page's
-    // direction: the number is first and the unit — what an ellipsis gives up — is last.
-    expect(pill![0]).toMatch(/direction:\s*ltr/);
-    expect(pill![0]).toMatch(/white-space:\s*nowrap/);
-    const pillText = css().match(/\.m-speed-pill \.m-tnum\s*\{[^}]*\}/s);
-    expect(pillText![0]).toMatch(/min-width:\s*0/);
-    expect(pillText![0]).toMatch(/text-overflow:\s*ellipsis/);
+    const sub = css().match(/\.m-topbar__sub\s*\{[^}]*\}/s);
+    expect(sub![0]).toMatch(/overflow:\s*hidden/);
+    expect(sub![0]).toMatch(/text-overflow:\s*ellipsis/);
   });
 
-  it("on a 320 px phone the speed number is still whole — the bar and its gaps give way", () => {
+  it("on a 320 px phone the bar and its gaps give way", () => {
     // Measured in the 0.9 render matrix at 320×568 (Downloads, the tab WITH the search
-    // button): the pill's fixed chrome (a 7 px dot, two 7 px gaps, a 15 px icon, 24 px of
-    // padding) left its label 25 px, and the number alone needs 27.6 — so "70.6 MB/s" came
-    // out as "7…" (both directions): the one part the pill is for, cut. At 360 the label had
-    // 58 px ("71.4 M…", the number whole). There is nothing else to give on that width but the
-    // bar's own padding and gaps, so below 340 px they tighten; 360 and up are untouched.
+    // button): there was nothing to give on that width but the bar's own padding and gaps, so
+    // below 340 px they tighten; 360 and up are untouched. (1.3: kept as it was — the narrow
+    // title and its summary still need the room.)
     const narrow = css().match(/@media \(max-width:\s*340px\)\s*\{[^}]*\.m-topbar\s*\{[^}]*\}/s);
     expect(narrow, "a ≤340 px block tightens the top bar").not.toBeNull();
     expect(narrow![0]).toMatch(/padding:\s*calc\(var\(--m-sat\) \+ 14px\) 12px 10px/);
     const bar = css().match(/\.m-topbar\s*\{[^}]*\}/s);
     expect(bar![0]).toMatch(/gap:\s*10px/);
     expect(narrow![0]).toMatch(/gap:\s*8px/);
-    // …and the pill's own padding: the whole number — "73.2", the decimal included — is 36 px,
-    // so the bar alone (38 px for the label) left it as "73.…". With 8 px side padding the
-    // label has 46: the number whole, the unit what gives.
-    const narrowPill = css().match(/@media \(max-width:\s*340px\)\s*\{[^}]*\}\s*\.m-speed-pill\s*\{[^}]*\}/s);
-    expect(narrowPill, "the ≤340 px block tightens the pill too").not.toBeNull();
-    expect(narrowPill![0]).toMatch(/padding:\s*0 8px/);
     // …and nothing above 340 px changes: the rule is the only width query in the sheet.
     expect(css().match(/@media \(max-width:/g)?.length).toBe(1);
   });
@@ -290,11 +274,8 @@ describe("0.9 · the shell is built on the insets the native side sets", () => {
     // Independent review, measured on the live code: on tabs other than Downloads there is no
     // search button, and the title's flat floor lost: at 375 in Persian "دسته‌بندی‌ها" had 111
     // of 123 px (the owner's phone), at 360 "Categories" 96 of 105, at 320 every tab.
-    const pill = css().match(/\.m-speed-pill\s*\{[^}]*\}/s);
-    // The pill gives way first and most…
-    expect(pill![0]).toMatch(/flex-shrink:\s*999/);
-    // …and the title's floor is the title's own width, the summary left out of it (its inline
-    // size is contained). Measured after: the title 123 of 123 at 375, the pill 124 → 112.
+    // The title's floor is the title's own width, the summary left out of it (its inline size
+    // is contained).
     const titles = css().match(/\.m-topbar__titles\s*\{[^}]*\}/s);
     expect(titles![0]).toMatch(/min-width:\s*max\(56px,\s*fit-content\)/);
     expect(css()).toMatch(/\.m-topbar__sub\s*\{[^}]*contain:\s*inline-size/s);
