@@ -196,11 +196,12 @@ fn opus_is_written_into_an_ogg_container_never_a_muxer_named_opus() {
 }
 
 #[test]
-fn mp3_keeps_its_320k_and_encodes_at_the_fast_lame_level() {
-    // 1.2 (Rez): "MP3 is slow, FLAC is fast — I want both fast." LAME's compression level
-    // (0 fastest … 9 slowest, default 5) only trades encode time for quality DECISIONS; in
-    // CBR (`-b:a`) the stream's bitrate is what it says whatever the level. The app asks for
-    // level 1 and keeps `-b:a 320k`: the output bitrate does not move, the encode is quicker.
+fn mp3_keeps_its_bitrate_whatever_the_encoder_is_asked() {
+    // 1.2 (Rez: "MP3 is slow, FLAC is fast — I want both fast"). LAME's compression level was
+    // tried for this and measured on CI against the minimal build the APK ships: 116 ms at
+    // level 1 against 115 ms at the default — no effect (in CBR the stream's bitrate is
+    // `-b:a` whatever the level). The level is not passed. What stays pinned is what must not
+    // regress: the 320k ask, and the VBR ask.
     let mut job = base_job(Path::new("a.mp3"));
     job.audio_conversion = Some(AudioConversion {
         format: AudioFormat::Mp3,
@@ -213,9 +214,11 @@ fn mp3_keeps_its_320k_and_encodes_at_the_fast_lame_level() {
     };
     let a = build_ffmpeg_args(&job, &inputs, Path::new("a.tmp.mp3"));
     assert!(a.contains(&"-b:a".to_string()) && a.contains(&"320k".to_string()), "{a:?}");
-    let level = a.windows(2).find(|w| w[0] == "-compression_level").map(|w| w[1].clone());
-    assert_eq!(level.as_deref(), Some("1"), "{a:?}");
-    // A VBR ask (`-q:a`) has no bitrate to keep: the level still only says how hard LAME tries.
+    assert!(
+        !a.contains(&"-compression_level".to_string()),
+        "nothing is passed that was measured to do nothing: {a:?}"
+    );
+    // A VBR ask (`-q:a`) has no bitrate to keep.
     job.audio_conversion = Some(AudioConversion {
         format: AudioFormat::Mp3,
         bitrate_kbps: None,
@@ -243,8 +246,7 @@ fn args_audio_conversions() {
     assert!(a.contains("-i a.webm -i t.jpg -f ffmetadata -i m.txt -map 0:a:0 -map 1:v:0 -c:v copy -disposition:v:0 attached_pic"), "{a}");
     assert!(
         a.contains(
-            // 1.2: LAME's compression level sits between the encoder and its bitrate.
-            "-c:a libmp3lame -compression_level 1 -b:a 320k -id3v2_version 3 -map_metadata 2 -map_chapters 2 -f mp3"
+            "-c:a libmp3lame -b:a 320k -id3v2_version 3 -map_metadata 2 -map_chapters 2 -f mp3"
         ),
         "{a}"
     );

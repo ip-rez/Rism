@@ -599,8 +599,9 @@ async fn opus_source_converts_to_flac_and_refuses_m4a_before_downloading() {
 
 /// 1.2: how long each chip's encode takes with the APP'S OWN ARGV (never a hand-written
 /// command), on the same 20 s source — the number Rez asked for ("FLAC is much faster than
-/// MP3; I want both fast"). MP3 is timed twice: with LAME's default level (what 1.1 shipped)
-/// and with the level the app asks for now, so CI itself prints the before/after. Run by CI
+/// MP3; I want both fast"). LAME's compression level was tried for a faster
+/// MP3 and measured here on CI against the minimal build (116 ms at level 1 vs 115 ms at
+/// the default — no effect), so the app does not pass it. Run by CI
 /// twice: with the host ffmpeg, and again with the minimal build the APK ships (the proof
 /// build with the identical enable set) — the second one is the phone's converter. Prints
 /// `1.2 timing <chip> [<variant>]: <ms>`; CI requires a line per chip. The numbers are
@@ -664,14 +665,9 @@ fn the_four_chips_conversion_timing_with_the_apps_own_argv() {
     time_it("flac", args_for(&tmp.path().join("t.flac"), rism_video::AudioFormat::Flac, None));
     time_it("opus", args_for(&tmp.path().join("t.opus"), rism_video::AudioFormat::Opus, Some(160)));
     time_it("m4a", args_for(&tmp.path().join("t.m4a"), rism_video::AudioFormat::M4a, None));
-    // The before: the same MP3 argv with LAME's default level (what 1.1 shipped = level 5).
-    let mut before = args_for(&tmp.path().join("t-before.mp3"), rism_video::AudioFormat::Mp3, Some(320));
-    let i = before.iter().position(|a| a == "-compression_level").expect("the app sets the level");
-    before.drain(i..i + 2);
-    time_it("mp3 before", before);
-    // The output bitrate did not move with the level: the MP3 is still 320 kbps (±2 %).
+    // The output is what it says: the MP3 is 320 kbps (±2 %).
     let ffprobe = which("ffprobe").expect("ffprobe is on PATH in CI");
     let kbps = ffprobe_bitrate(&ffprobe, &tmp.path().join("t.mp3")) / 1000;
-    assert!((314..=326).contains(&kbps), "the MP3 is 320 kbps whatever the level, ffprobe says {kbps} kb/s");
+    assert!((314..=326).contains(&kbps), "the MP3 is 320 kbps, ffprobe says {kbps} kb/s");
     eprintln!("1.2 timing mp3 bitrate: {kbps} kb/s (ffprobe)");
 }
