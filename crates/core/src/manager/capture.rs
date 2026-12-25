@@ -1030,10 +1030,31 @@ impl Core {
             title: title.clone(),
             thumbnail,
             duration,
-            quality: choice
-                .get("label")
-                .and_then(|v| v.as_str())
-                .map(String::from),
+            // 1.1: the card names the FINAL file's format, not the source row's label —
+            // a converted FLAC kept reading "M4A (original AAC)" on the phone. The same
+            // rule that names the file (`video_ext`) names the label; `original AAC`
+            // stays only for the track saved exactly as the page has it. Video rows and
+            // other containers keep the row's own label (`2160p · VP9`, `Audio · Opus
+            // (original)`), which already tells the truth.
+            quality: if jobs::choice_is_audio(choice) {
+                let ext = jobs::video_ext(choice, options, settings);
+                match ext.as_str() {
+                    "mp3" | "flac" | "opus" => Some(ext.to_uppercase()),
+                    "m4a" => {
+                        let original = jobs::effective_choice_json(choice, options)
+                            .get("needsEncode")
+                            != Some(&serde_json::Value::Bool(true));
+                        Some(if original {
+                            "M4A (original AAC)".into()
+                        } else {
+                            "M4A".into()
+                        })
+                    }
+                    _ => choice.get("label").and_then(|v| v.as_str()).map(String::from),
+                }
+            } else {
+                choice.get("label").and_then(|v| v.as_str()).map(String::from)
+            },
             site: url::Url::parse(&url)
                 .ok()
                 .and_then(|u| u.host_str().map(String::from)),
