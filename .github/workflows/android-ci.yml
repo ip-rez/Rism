@@ -310,14 +310,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_DIR: ${{ runner.temp }}/release
-          TAG: v1.0.0-beta.1
-          VERSION_DISPLAY: 1.0-beta
+          TAG: v1.1.0-beta.1
+          VERSION_DISPLAY: 1.1-beta
         run: |
           mkdir -p "$RELEASE_DIR"
           # Each verified APK is copied under the name the in-app updater parses:
-          # `Rism-<version>-<abi>.apk` (Rism-1.0-beta-arm64-v8a.apk for this beta line).
+          # `Rism-<version>-<abi>.apk` (Rism-1.1-beta-arm64-v8a.apk for this beta line).
           # Sizes go into the release notes (`abi<TAB>MB` per line). apks.tsv is written in app/.
-          VERSION_DISPLAY="1.0-beta"
+          VERSION_DISPLAY="1.1-beta"
           : > "$RELEASE_DIR/sizes.tsv"
           while IFS=$'\t' read -r abi bytes path; do
             cp "$path" "$RELEASE_DIR/Rism-${VERSION_DISPLAY}-${abi}.apk"
@@ -329,21 +329,15 @@ jobs:
           # The sizes go to the build log (the report reads them from there), not to the note.
           sizes = [l.split("\t") for l in pathlib.Path(os.environ["RELEASE_DIR"], "sizes.tsv").read_text().splitlines() if l]
           print("APK sizes (MB): " + ", ".join(f"{abi}={mb}" for abi, mb in sizes))
-          # What is new in this release (1.0): in the user's words, short, and nothing a person
+          # What is new in this release (1.1): in the user's words, short, and nothing a person
           # cannot act on — no commit, build, package or size talk in this part (the updater
           # sheet shows exactly this section). Truthful: what changed in the code, and no claim
           # about a phone it has not been tried on.
           whats_new = (
               "## What's new\n\n"
-              "- **Audio · Convert now really converts.** Pick MP3, FLAC, Opus or M4A and the "
-              "file you get is that format, with a Converting step you can follow and cancel.\n"
-              "- **The Downloading sheet shows the real progress.** Percent, downloaded size, "
-              "speed and time left, the same numbers as the card.\n"
-              "- **Sheet fixes.** A new download no longer shows the previous file's Saved "
-              "sheet, only one sheet opens at a time, and a download you already have asks "
-              "before it is taken again.\n"
-              "- **Cleaner details.** The header stays on one line, file names read correctly "
-              "in Persian, and the speed no longer jumps to an impossible number at the start.\n\n"
+              "- **The format under a finished download is the file's own.** A converted FLAC, "
+              "MP3 or Opus card no longer says M4A (original AAC); that label is kept only for "
+              "the unconverted original track, and your earlier downloads are corrected too.\n\n"
           )
           # The note IS the What's new. The 0.8 updater on a phone shows this whole body under
           # its "Show all", so there is no commit, build, package or size talk anywhere in it:

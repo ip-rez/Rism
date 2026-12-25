@@ -18,11 +18,11 @@ exclude = ["vendor/drag"]
 # tag `v1.0.0-beta.1`. A future final line is e.g. 1.0.0 → display `1.0`.
 # Each beta step raises the Android versionCode by at least 1000 (0.2-beta = 2001001,
 # 0.4-beta = 2003001, 0.5-beta = 2004001, 0.6-beta = 2005001, 0.7-beta = 2006001, 0.8-beta = 2007001,
-# 0.9-beta = 2008001, 1.0-beta = 2009001) so fixes in between have room and the order never
-# turns back. The ladder counts beta STEPS: the step after 0.9-beta is 2009001 whatever the
-# version's first number says (a 0.x-only formula would go BELOW 0.9's code and the 0.9 → 1.0
-# update would be refused).
-version = "1.0.0-beta.1"
+# 0.9-beta = 2008001, 1.0-beta = 2009001, 1.1-beta = 2010001) so fixes in between have room
+# and the order never turns back. The ladder counts beta STEPS: the step after 0.9-beta is
+# 2009001 whatever the version's first number says (a 0.x-only formula would go BELOW 0.9's
+# code and the 0.9 → 1.0 update would be refused).
+version = "1.1.0-beta.1"
 edition = "2024"
 license-file = "LICENSE"
 publish = false
