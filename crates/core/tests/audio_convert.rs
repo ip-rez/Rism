@@ -178,11 +178,15 @@ async fn original_choice(core: &Core, page_url: &str, ext: &str) -> serde_json::
 }
 
 /// Runs the whole path for one chip and returns the finished file's facts.
+///
+/// The temp dir is RETURNED and the caller keeps it: it is the download folder, and a helper
+/// that dropped it deleted the finished file before the caller could read it (the 51753738606
+/// run: `fs::read → NotFound` on the first chip, with no proof line printed).
 async fn convert_with_chip(
     chip: &'static str,
     source: &[u8],
     source_name: &str,
-) -> (rism_core::model::DownloadItem, std::path::PathBuf, u64, String, f64) {
+) -> (tempfile::TempDir, rism_core::model::DownloadItem, std::path::PathBuf, u64, String, f64) {
     let server = rism_testserver::TestServer::start(Default::default()).await.unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("convert");
@@ -191,7 +195,7 @@ async fn convert_with_chip(
         (Some(f), Some(p)) => (f, p),
         _ => {
             eprintln!("ffmpeg/ffprobe not on PATH, skipping {chip}");
-            return (rism_core::model::DownloadItem::default(), PathBuf::new(), 0, String::new(), 0.0);
+            return (tmp, rism_core::model::DownloadItem::default(), PathBuf::new(), 0, String::new(), 0.0);
         }
     };
     let blob = format!("a.f140.{source_name}");
@@ -214,7 +218,7 @@ async fn convert_with_chip(
     let path = item.path();
     let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     let (fmt, duration) = if path.is_file() { ffprobe_info(&ffprobe, &path) } else { (String::new(), 0.0) };
-    (item, path, size, fmt, duration)
+    (tmp, item, path, size, fmt, duration)
 }
 
 fn band(chip: &str) -> (u64, u64) {
@@ -236,7 +240,7 @@ fn band(chip: &str) -> (u64, u64) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[cfg(unix)]
 async fn the_four_chips_produce_four_real_files_from_the_m4a_the_phone_downloaded() {
-    let (ffmpeg, ffprobe) = match (which("ffmpeg"), which("ffprobe")) {
+    let (ffmpeg, _ffprobe) = match (which("ffmpeg"), which("ffprobe")) {
         (Some(f), Some(p)) => (f, p),
         _ => {
             eprintln!("ffmpeg/ffprobe not on PATH, skipping");
@@ -252,7 +256,8 @@ async fn the_four_chips_produce_four_real_files_from_the_m4a_the_phone_downloade
         ("opus", "ogg"),
         ("m4a", "mov,mp4,m4a,3gp,3g2,mj2"),
     ] {
-        let (item, path, size, fmt, duration) = convert_with_chip(chip, &m4a, "m4a").await;
+        // The dir is kept alive for the whole iteration: it IS the download folder.
+        let (_dir, item, path, size, fmt, duration) = convert_with_chip(chip, &m4a, "m4a").await;
         assert_eq!(
             item.status,
             Status::Completed,
