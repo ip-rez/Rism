@@ -1548,5 +1548,13 @@
   "Large file": "Büyük dosya",
   "Offer links from the clipboard": "Panodaki bağlantıları öner",
   "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "Açık: «Adres Ekle» açıldığında panodaki bağlantı önerilir. Siz dokunana kadar hiçbir şey okunmaz.",
-  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Kapalı: «Pano»ya dokunmadıkça Rism panonuza bakmaz."
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Kapalı: «Pano»ya dokunmadıkça Rism panonuza bakmaz.",
+  "Converting": "Dönüştürülüyor",
+  "{fmt} is the source's own format: the same file, no conversion": "{fmt} kaynağın kendi biçimidir: aynı dosya, dönüştürme yok",
+  "no conversion": "dönüştürme yok",
+  "Converting to {fmt}": "{fmt} biçimine dönüştürülüyor",
+  "Same as the source: saved as it is, no conversion.": "Kaynağın aynısı olarak kaydedilir, dönüştürme yok.",
+  "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 her yerde çalar ve küçük kalır. Kaynaktan yeniden kodlanır.",
+  "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus küçük ve iyidir; onu çalan uygulamalarda en iyisidir, her arabada veya televizyonda değil.",
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A neredeyse her yerde çalar. 256 kbps ile yeniden kodlanır."
 }

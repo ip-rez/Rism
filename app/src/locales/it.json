@@ -1572,5 +1572,13 @@
   "Large file": "File grande",
   "Offer links from the clipboard": "Suggerisci link dagli appunti",
   "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "Attivo: aprendo «Aggiungi indirizzo» viene suggerito il link negli appunti. Nulla viene letto finché non lo tocchi.",
-  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Disattivo: Rism non guarda mai i tuoi appunti a meno che tu non tocchi «Appunti»."
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Disattivo: Rism non guarda mai i tuoi appunti a meno che tu non tocchi «Appunti».",
+  "Converting": "Conversione in corso",
+  "{fmt} is the source's own format: the same file, no conversion": "{fmt} è il formato originale della fonte: lo stesso file, nessuna conversione",
+  "no conversion": "nessuna conversione",
+  "Converting to {fmt}": "Conversione in {fmt}",
+  "Same as the source: saved as it is, no conversion.": "Salvato com'è dalla fonte, nessuna conversione.",
+  "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 si riproduce ovunque e resta piccolo. Viene ricodificato dalla fonte.",
+  "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus è piccolo e buono; al meglio nelle app che lo riproducono, non in ogni auto o TV.",
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A si riproduce quasi ovunque. Viene ricodificato a 256 kbps."
 }

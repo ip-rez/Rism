@@ -1523,5 +1523,13 @@
   "Large file": "大文件",
   "Offer links from the clipboard": "提议剪贴板中的链接",
   "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "开启：打开“添加地址”时，会提议剪贴板中的链接。在您点按之前不会读取任何内容。",
-  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "关闭：除非您点按“剪贴板”，否则 Rism 绝不会查看您的剪贴板。"
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "关闭：除非您点按“剪贴板”，否则 Rism 绝不会查看您的剪贴板。",
+  "Converting": "正在转换",
+  "{fmt} is the source's own format: the same file, no conversion": "{fmt} 是来源本身的格式：同一个文件，不转换",
+  "no conversion": "不转换",
+  "Converting to {fmt}": "正在转换为 {fmt}",
+  "Same as the source: saved as it is, no conversion.": "按来源原样保存，不转换。",
+  "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 到处都能播放，体积也小。它由来源重新编码。",
+  "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus 体积小、质量好；最适合能播放它的应用，并非每台汽车音响或电视都支持。",
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A 几乎到处都能播放。它以 256 kbps 重新编码。"
 }

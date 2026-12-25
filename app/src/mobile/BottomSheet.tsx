@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Icon } from "../design/icons";
 import { t } from "../lib/i18n";
+import { useMobileUi } from "./mobileStore";
 
 export function BottomSheet({
   open,
@@ -29,6 +30,11 @@ export function BottomSheet({
 }) {
   const dragStartY = useRef<number | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  // 1.0 (bug 5): when this sheet was REPLACED by another one, it leaves at once — no exit
+  // beside the sheet that takes its place. The 0.9 phone showed Add URL and Choose quality
+  // stacked for the length of the old one's exit, their texts inside each other.
+  const replaced = useMobileUi((s) => s.sheetReplaced);
+  const exitNow = !open && replaced;
 
   // Always scrub any manual drag transform/transition when opening or closing so no ghost offset remains.
   useEffect(() => {
@@ -57,8 +63,8 @@ export function BottomSheet({
           className="m-sheet-scrim"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+          exit={exitNow ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0 }}
+          transition={exitNow ? { duration: 0 } : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
@@ -71,8 +77,8 @@ export function BottomSheet({
             aria-label={title}
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            exit={exitNow ? { y: "100%", transition: { duration: 0 } } : { y: "100%" }}
+            transition={exitNow ? { duration: 0 } : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
           >
             <div

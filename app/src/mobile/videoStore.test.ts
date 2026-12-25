@@ -351,15 +351,20 @@ describe("video flow", () => {
     expect(storedConvertFormat("mp3")).toBe("mp3");
     expect(storedConvertFormat("wav")).toBeNull();
     expect(storedConvertFormat(undefined)).toBeNull();
-    // Approximate size before the download: MP3 from its own 320 kbps, FLAC from the
-    // lossless rate (~900 kbps — 3–5× the compressed source), others from the source.
-    const m4a = INFO.choices.find((c) => c.id === "a-m4a")!;
-    expect(chipEstimate(m4a, "mp3", 596)).toContain("22.7"); // 320 kbps × 596 s ≈ 22.7 MB
-    expect(chipEstimate(m4a, "mp3", null)).toBe(""); // no basis, no number
-    const flac = chipEstimate(m4a, "flac", 596); // ~900 kbps × 596 s ≈ 63.9 MB
-    expect(flac).toContain("63.9");
-    expect(chipEstimate(m4a, "opus", 596)).toContain("9"); // the source's own size
-    expect(chipEstimate(m4a, "opus", null)).toContain("9"); // engine estimate still there
+    // Approximate size before the download: EVERY chip from its own rate (1.0, bug 7 — Opus
+    // and M4A used to show the source's size: "OPUS 37.8 MB" on a 37.8 MB AAC track, which is
+    // not what Opus makes). MP3 320 kbps, FLAC ~900 kbps (3–5× the compressed source), Opus
+    // 160 kbps, M4A 256 kbps — the converter's own settings.
+   const m4a = INFO.choices.find((c) => c.id === "a-m4a")!;
+   expect(chipEstimate(m4a, "mp3", 596)).toContain("22.7"); // 320 kbps × 596 s ≈ 22.7 MB
+   expect(chipEstimate(m4a, "mp3", null)).toBe(""); // no basis, no number
+   const flac = chipEstimate(m4a, "flac", 596); // ~900 kbps × 596 s ≈ 63.9 MB
+   expect(flac).toContain("63.9");
+    expect(chipEstimate(m4a, "opus", 596)).toContain("11.4"); // 160 kbps × 596 s ≈ 11.4 MB
+    expect(chipEstimate(m4a, "opus", null)).toBe(""); // no length, no number: never the source's size
+    // The chip that IS the source's file type makes the same file: the source's size stands.
+    expect(chipEstimate(m4a, "m4a", 596)).toContain("9");
+    expect(chipEstimate(m4a, "m4a", null)).toContain("9");
     // Same-format chips are the original file: no re-encode.
     expect(chipIsOriginalFormat(m4a, "m4a")).toBe(true);
     expect(chipIsOriginalFormat(m4a, "mp3")).toBe(false);

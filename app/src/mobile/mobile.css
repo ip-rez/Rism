@@ -245,13 +245,13 @@ button {
   color: var(--m-text-3);
   font-weight: 500;
   margin-top: 1px;
-  /* 0.8 (bug 11): a summary is never cut to "1 Active · 1 Do…" — it wraps to a second line
-     (two at most) inside the space the title leaves; the bar grows with its content. */
+  /* 1.0 (bug 10): ONE line. The 0.8 rule wrapped it to two and the bar grew; the 0.9 phone
+     showed "1 Active · 2 Downloads" broken in half. The summary keeps its whole height and
+     is cut with an ellipsis only on a phone too narrow for it (the title keeps its floor). */
   overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 100%;
   /* Each run takes its own direction (Persian words, Latin digits): no re-ordered counts. */
   unicode-bidi: plaintext;
   /* 0.9: the summary wraps inside the space the title leaves; it never widens the title's box
@@ -655,17 +655,20 @@ button {
   font-weight: 650;
   line-height: 1.28;
   color: var(--m-text);
+  /* 1.0 (bug 10): a Persian title, an emoji and ".m4a" each take their own direction and
+     keep their order; the extension never jumps to the front of the line. */
+  unicode-bidi: plaintext;
 }
 
 .m-card__sub {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
+  /* 1.0 (bug 10): the line wraps its chips instead of cutting them with "…". */
+  flex-wrap: wrap;
   gap: 6px;
   font-size: 11.5px;
   color: var(--m-text-3);
   min-width: 0;
-  overflow: hidden;
 }
 
 .m-status-chip {
@@ -3124,7 +3127,12 @@ button {
    it keeps the row look and gets the same focus/active feedback as its button sibling. */
 div.vid-row { width: 100%; }
 div.vid-row:focus-visible { outline: 2px solid var(--m-accent); outline-offset: -2px; }
-.vid-flac-note { margin-top: 8px; padding: 0 2px; }
+/* 1.0 (bug 8): the selected chip's own note, inside the Convert row under its chips — whole,
+   never under the footer. It has its line from the first frame, so the rows below it do not
+   jump when a chip is picked: the Convert row is the last one, the note is its last line. */
+.vid-fmt-note { margin: 8px 2px 0; unicode-bidi: plaintext; }
+/* The chip that is the source's own file type says so in words, where the size would be. */
+.vid-chip__same { font-size: 11px; opacity: 0.9; }
 @media (prefers-reduced-motion: reduce) {
   .vid-chip, .vid-row { transition: none; }
 }
@@ -3140,6 +3148,26 @@ div.vid-row:focus-visible { outline: 2px solid var(--m-accent); outline-offset: 
   unicode-bidi: plaintext;
 }
 .vid-run__stats > span { unicode-bidi: isolate; direction: ltr; }
+
+/* 1.0: the converting stage under the download's own figures — the download is whole (its
+   bar is full), the converter's bar and percent are the thing that moves now. */
+.vid-run__convert {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--m-text);
+  unicode-bidi: plaintext;
+}
+.vid-run__convert > span { unicode-bidi: isolate; }
+/* The sheet's and the Saved card's names take their own direction (1.0, bug 10). */
+.vid-card__title, .upd-status__name { unicode-bidi: plaintext; }
+
+/* 1.0 (bug 9): the Download button's label changes with the chip. The label sits in a box
+   that is already its widest, so "Download" → "Download MP3" moves nothing: no re-centering
+   under the finger, no second layout in the same frame. */
+.vid-dl-label { display: inline-flex; justify-content: center; min-width: 9.5em; }
 
 /* The error's explanation and the "Details" toggle: a breath between them. */
 .upd-error__body > p + p { margin-top: 8px; }

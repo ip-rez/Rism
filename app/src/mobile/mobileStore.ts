@@ -38,6 +38,9 @@ interface MobileUiState {
   pendingInstallItemId: string | null;
   pendingInstallFileName: string | null;
   sheet: MobileSheet | null;
+  /** 1.0 (bug 5): a sheet was open when another one opened — the old one must not play its
+   *  exit beside the new one (two sheets stacked on the 0.9 phone). Cleared by closeSheet. */
+  sheetReplaced: boolean;
   setFilterStatus: (f: DownloadFilter) => void;
   setLastAddedId: (id: string | null) => void;
   openQueueItems: (q: Queue, label: string) => void;
@@ -61,6 +64,7 @@ export const useMobileUi = create<MobileUiState>((set) => ({
   pendingInstallItemId: null,
   pendingInstallFileName: null,
   sheet: null,
+  sheetReplaced: false,
   setFilterStatus: (filterStatus) => set({ filterStatus }),
   setLastAddedId: (lastAddedId) => set({ lastAddedId }),
   openQueueItems: (q, label) =>
@@ -90,6 +94,6 @@ export const useMobileUi = create<MobileUiState>((set) => ({
   setSearchOpen: (searchOpen) => set({ searchOpen }),
   setPendingInstall: (pendingInstallItemId, pendingInstallFileName = null) =>
     set({ pendingInstallItemId, pendingInstallFileName }),
-  openSheet: (sheet) => set({ sheet }),
-  closeSheet: () => set({ sheet: null }),
+  openSheet: (sheet) => set((s) => ({ sheet, sheetReplaced: s.sheet !== null && s.sheet.kind !== sheet.kind })),
+  closeSheet: () => set({ sheet: null, sheetReplaced: false }),
 }));

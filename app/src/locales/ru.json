@@ -1598,5 +1598,13 @@
   "Large file": "Большой файл",
   "Offer links from the clipboard": "Предлагать ссылки из буфера обмена",
   "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "Вкл.: при открытии «Добавить адрес» предлагается ссылка из буфера обмена. Ничего не читается, пока вы не нажмёте на неё.",
-  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Выкл.: Rism не заглядывает в буфер обмена, пока вы не нажмёте «Буфер обмена»."
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Выкл.: Rism не заглядывает в буфер обмена, пока вы не нажмёте «Буфер обмена».",
+  "Converting": "Преобразование",
+  "{fmt} is the source's own format: the same file, no conversion": "{fmt} — собственный формат источника: тот же файл, без преобразования",
+  "no conversion": "без преобразования",
+  "Converting to {fmt}": "Преобразование в {fmt}",
+  "Same as the source: saved as it is, no conversion.": "Сохраняется как есть в источнике, без преобразования.",
+  "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 воспроизводится везде и остаётся маленьким. Он заново кодируется из источника.",
+  "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus маленький и хороший; лучше всего в приложениях, которые его играют, не в каждой машине или телевизоре.",
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A воспроизводится почти везде. Он заново кодируется в 256 кбит/с."
 }
