@@ -103,9 +103,27 @@ jobs:
       - name: Typecheck, test & build Android mobile frontend
         run: npm run typecheck && npm test && npx vite build --config vite.android.config.ts
 
+      - name: Install host ffmpeg, ffprobe and codec dev packages
+        run: |
+          # BEFORE the Rust tests: the 1.0 audio-conversion tests make a real AAC .m4a,
+          # convert it with the app's own argv and read the result back with ffprobe. The
+          # tests skip themselves without ffmpeg on PATH, so it is installed HERE — a test
+          # that silently never ran is not a green build. (The runner image ships it; this
+          # step makes that a fact instead of an assumption.)
+          # The codec dev packages are for the build step's host argv proof, which compiles
+          # ffmpeg with the SAME enable set as the Android binaries (the runner image ships
+          # pkg-config but none of these); the cross builds below bring their own static copies.
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg libmp3lame-dev libopus-dev libvorbis-dev libogg-dev libflac-dev
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
+
       - name: Verify Rism/<Category> real download & path tests (Rust)
         working-directory: .
         run: |
+          # A failing cargo test behind a pipe must fail the step, not be swallowed by tee.
+          set -o pipefail
           cargo test --manifest-path Cargo.toml -p rism-engine --lib http::client::tests:: -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-engine --test http parallel_32_connections_aggregate_faster_than_single_stream -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-core --lib categories::tests:: -- --nocapture
@@ -151,6 +169,27 @@ jobs:
           # its own sound tracks saved as they are (an .m4a for AAC, a .webm for Opus).
           cargo test --manifest-path Cargo.toml -p rism-video --lib resolver:: -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-video --test choices -- --nocapture
+          # 1.0: Audio · Convert REALLY converts. The 0.9 phone saved the same 37.8 MB .m4a for
+          # "Download FLAC": the sheet sends the Original row's choice with the chip as an
+          # override, and the plan read the row's own format (a rename). The test that already
+          # existed sent the engine's ready-made MP3 row instead — green while the phone was
+          # broken. These run the picker's real path to a real FILE for each of the four chips
+          # (extension, size band, ffprobe reads it), plus: Opus source → FLAC / refuses M4A,
+          # the same format is a rename with no encoder run, Original is never converted by a
+          # setting, and a cancelled conversion leaves nothing. The host ffmpeg stands in for
+          # the APK's converter (same argv, the code the phone runs).
+          cargo test --manifest-path Cargo.toml -p rism-core --test audio_convert -- --nocapture 2>&1 | tee /tmp/audio-convert.log
+          # The four conversions RAN (each prints its file's size and what ffprobe says). The
+          # tests skip themselves without ffmpeg — a run that skipped is not a proof, so the
+          # four lines must be here, with no "skipping" anywhere.
+          for chip in mp3 flac opus m4a; do
+            grep -q "1.0 convert $chip:" /tmp/audio-convert.log || { echo "FAIL: the $chip conversion test did not run"; exit 1; }
+          done
+          ! grep -qi "skipping" /tmp/audio-convert.log || { echo "FAIL: an audio-conversion test skipped itself"; cat /tmp/audio-convert.log; exit 1; }
+          echo "audio convert proof: mp3 flac opus m4a all ran on a real file"
+          # 1.0: the speed meter never shows an unsmoothed first sample ("999 MB/s" at the start
+          # of a download on the 0.9 phone).
+          cargo test --manifest-path Cargo.toml -p rism-engine --lib speed::tests:: -- --nocapture
           # A stream's second ways (each once) and the whole-track checks, as pure rules.
           cargo test --manifest-path Cargo.toml -p rism-core --lib manager::jobs::tests:: -- --nocapture
           # The engine muxer the merge rides on.
@@ -184,17 +223,6 @@ jobs:
           # armeabi-v7a and x86_64. Gradle packages each APK with only its own ABI's files.
           JNI=app/src-tauri/gen/android/app/src/main/jniLibs
           bash .github/scripts/pack-media-runtime.sh "$JNI" "${{ runner.temp }}/media-runtime-work"
-
-      - name: Install host codec dev packages (the argv proof links the same encoder libs)
-        run: |
-          # The 0.7 build step's host argv proof compiles ffmpeg with the SAME enable set as
-          # the Android binaries and runs all four conversions with the app's exact argv.
-          # That configure needs the encoder headers/libs on the host (the runner image ships
-          # pkg-config but none of these dev packages); the pinned-source cross builds below
-          # bring their own static copies for the APK.
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
-            libmp3lame-dev libopus-dev libvorbis-dev libogg-dev libflac-dev
 
       - name: Build the minimal audio-only ffmpeg for every ABI (0.7; sources SHA-256 locked)
         working-directory: .
@@ -280,14 +308,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_DIR: ${{ runner.temp }}/release
-          TAG: v0.9.0-beta.1
-          VERSION_DISPLAY: 0.9-beta
+          TAG: v1.0.0-beta.1
+          VERSION_DISPLAY: 1.0-beta
         run: |
           mkdir -p "$RELEASE_DIR"
           # Each verified APK is copied under the name the in-app updater parses:
-          # `Rism-<version>-<abi>.apk` (Rism-0.9-beta-arm64-v8a.apk for this beta line).
+          # `Rism-<version>-<abi>.apk` (Rism-1.0-beta-arm64-v8a.apk for this beta line).
           # Sizes go into the release notes (`abi<TAB>MB` per line). apks.tsv is written in app/.
-          VERSION_DISPLAY="0.9-beta"
+          VERSION_DISPLAY="1.0-beta"
           : > "$RELEASE_DIR/sizes.tsv"
           while IFS=$'\t' read -r abi bytes path; do
             cp "$path" "$RELEASE_DIR/Rism-${VERSION_DISPLAY}-${abi}.apk"
@@ -299,19 +327,21 @@ jobs:
           # The sizes go to the build log (the report reads them from there), not to the note.
           sizes = [l.split("\t") for l in pathlib.Path(os.environ["RELEASE_DIR"], "sizes.tsv").read_text().splitlines() if l]
           print("APK sizes (MB): " + ", ".join(f"{abi}={mb}" for abi, mb in sizes))
-          # What is new in this release (0.9): in the user's words, short, and nothing a person
+          # What is new in this release (1.0): in the user's words, short, and nothing a person
           # cannot act on — no commit, build, package or size talk in this part (the updater
           # sheet shows exactly this section). Truthful: what changed in the code, and no claim
           # about a phone it has not been tried on.
           whats_new = (
               "## What's new\n\n"
-              "- **The screen is at its real size again.** Text and buttons are no longer enlarged "
-              "or shrunk, and pinching cannot zoom the whole app.\n"
-              "- **The header and the bottom bar are fully visible.** The title sits under the "
-              "clock, and Downloads, Queues, Categories and Settings sit above the gesture area.\n"
-              "- **Nothing is cut off on small phones.** The first-launch screens and the status "
-              "filter fit a narrow or short screen.\n\n"
-              "Your phone's text size setting still applies.\n\n"
+              "- **Audio · Convert now really converts.** Pick MP3, FLAC, Opus or M4A and the "
+              "file you get is that format, with a Converting step you can follow and cancel.\n"
+              "- **The Downloading sheet shows the real progress.** Percent, downloaded size, "
+              "speed and time left, the same numbers as the card.\n"
+              "- **Sheet fixes.** A new download no longer shows the previous file's Saved "
+              "sheet, only one sheet opens at a time, and a download you already have asks "
+              "before it is taken again.\n"
+              "- **Cleaner details.** The header stays on one line, file names read correctly "
+              "in Persian, and the speed no longer jumps to an impossible number at the start.\n\n"
           )
           # The note IS the What's new. The 0.8 updater on a phone shows this whole body under
           # its "Show all", so there is no commit, build, package or size talk anywhere in it:
