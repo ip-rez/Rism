@@ -228,4 +228,18 @@ describe("1.2 · performance — the update sheet does not re-render once per ne
     expect(seen[3]).toBeLessThan(4_200_000);
     c.stop();
   });
+
+  it("the stylesheet still parses: every block is closed (a lost brace silently unstyles everything after it)", () => {
+    // Seen in the first real render of 1.2: an edit left `.upd {` unclosed, every test was
+    // green (they read the CSS with regular expressions), and the browser threw
+    // "Unclosed block" — nothing after line 2198 was styled.
+    const css = readCss().replace(/\/\*[\s\S]*?\*\//g, "");
+    let depth = 0;
+    for (const ch of css) {
+      if (ch === "{") depth += 1;
+      if (ch === "}") depth -= 1;
+      expect(depth, "a block closes before the file ends").toBeGreaterThanOrEqual(0);
+    }
+    expect(depth, "every block is closed").toBe(0);
+  });
 });

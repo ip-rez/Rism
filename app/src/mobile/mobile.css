@@ -2203,6 +2203,7 @@ button {
      on its own compositor layer while it fills, and the WebView left the OLD paint of every
      status text under the new one ("13" on "14", "Starting…" in layers). The sheet itself
      still slides in (`.m-sheet`); the texts simply are there. */
+}
 
 /* ---- the stage: the mark, its ring, one line ------------------------------------------------ */
 /* One box for every state: 176px tall, the mark in the middle. The ring is an SVG circle whose
