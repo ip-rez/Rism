@@ -1656,5 +1656,6 @@
   "Same as the source: saved as it is, no conversion.": "يُحفظ كما هو في المصدر، دون تحويل.",
   "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 يعمل في كل مكان ويبقى صغيرًا. يُعاد ترميزه من المصدر.",
   "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus صغير وجيد؛ الأفضل في التطبيقات التي تشغّله، وليس في كل سيارة أو تلفاز.",
-  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A يعمل في معظم الأماكن. يُعاد ترميزه بمعدل 256 كيلوبت/ث."
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A يعمل في معظم الأماكن. يُعاد ترميزه بمعدل 256 كيلوبت/ث.",
+  "Download {fmt} again": "تنزيل {fmt} مرة أخرى"
 }

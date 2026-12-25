@@ -1556,5 +1556,6 @@
   "Same as the source: saved as it is, no conversion.": "Αποθηκεύεται όπως είναι στην πηγή, χωρίς μετατροπή.",
   "MP3 plays everywhere and stays small. It is re-encoded from the source.": "Το MP3 παίζει παντού και μένει μικρό. Κωδικοποιείται ξανά από την πηγή.",
   "Opus is small and good; best in apps that play it, not in every car or TV.": "Το Opus είναι μικρό και καλό· καλύτερο σε εφαρμογές που το παίζουν, όχι σε κάθε αυτοκίνητο ή τηλέβισο.",
-  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "Το M4A παίζει σχεδόν παντού. Κωδικοποιείται ξανά στα 256 kbps."
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "Το M4A παίζει σχεδόν παντού. Κωδικοποιείται ξανά στα 256 kbps.",
+  "Download {fmt} again": "Λήψη {fmt} ξανά"
 }

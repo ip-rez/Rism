@@ -1556,5 +1556,6 @@
   "Same as the source: saved as it is, no conversion.": "উৎস যেমন আছে তেমনই সংরক্ষিত, কোনো রূপান্তর নেই।",
   "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 সব জায়গায় চলে এবং ছোট থাকে। উৎস থেকে আবার এনকোড করা হয়।",
   "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus ছোট এবং ভালো; এটি চালাতে পারে এমন অ্যাপে সবচেয়ে ভালো, প্রতিটি গাড়ি বা টিভিতে নয়।",
-  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A প্রায় সব জায়গায় চলে। ২৫৬ kbps-এ আবার এনকোড করা হয়।"
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A প্রায় সব জায়গায় চলে। ২৫৬ kbps-এ আবার এনকোড করা হয়।",
+  "Download {fmt} again": "আবার ডাউনলোড {fmt}"
 }

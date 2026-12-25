@@ -1531,5 +1531,6 @@
   "Same as the source: saved as it is, no conversion.": "Disimpan apa adanya dari sumber, tanpa konversi.",
   "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 diputar di mana saja dan tetap kecil. Di-encode ulang dari sumber.",
   "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus kecil dan bagus; paling pas di aplikasi yang bisa memutarnya, bukan di setiap mobil atau TV.",
-  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A diputar hampir di mana saja. Di-encode ulang pada 256 kbps."
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A diputar hampir di mana saja. Di-encode ulang pada 256 kbps.",
+  "Download {fmt} again": "Unduh ulang {fmt}"
 }

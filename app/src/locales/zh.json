@@ -1531,5 +1531,6 @@
   "Same as the source: saved as it is, no conversion.": "按来源原样保存，不转换。",
   "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 到处都能播放，体积也小。它由来源重新编码。",
   "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus 体积小、质量好；最适合能播放它的应用，并非每台汽车音响或电视都支持。",
-  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A 几乎到处都能播放。它以 256 kbps 重新编码。"
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A 几乎到处都能播放。它以 256 kbps 重新编码。",
+  "Download {fmt} again": "再次下载 {fmt}"
 }

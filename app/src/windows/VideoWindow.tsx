@@ -264,7 +264,7 @@ export default function VideoWindow({ id }: { id: string }) {
   const confirm = async (mode: StartMode) => {
     if (!cap || !picked) return;
     setBusy(true);
-    const n = await attempt(
+    const started = await attempt(
       api.confirmVideo({
         captureId: cap.id,
         pageUrl: cap.pageUrl,
@@ -299,7 +299,8 @@ export default function VideoWindow({ id }: { id: string }) {
       t("Could not add the video"),
     );
     setBusy(false);
-    if (n !== undefined) void win.close();
+    // 1.0: the core answers with the items it started. Close only when it started something.
+    if (started && started.length > 0) void win.close();
   };
   const cancel = () => {
     if (cap) void api.cancelVideo(cap.id);

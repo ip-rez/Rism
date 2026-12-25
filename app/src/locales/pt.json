@@ -1580,5 +1580,6 @@
   "Same as the source: saved as it is, no conversion.": "Salvo como a fonte o oferece, sem conversão.",
   "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 toca em todo lugar e continua pequeno. É recodificado a partir da fonte.",
   "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus é pequeno e bom; melhor em apps que o reproduzem, não em todo carro ou TV.",
-  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A toca em quase todo lugar. É recodificado a 256 kbps."
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A toca em quase todo lugar. É recodificado a 256 kbps.",
+  "Download {fmt} again": "Baixar {fmt} novamente"
 }

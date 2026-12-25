@@ -1606,5 +1606,6 @@
   "Same as the source: saved as it is, no conversion.": "Uloženo tak, jak je zdroj, bez převodu.",
   "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 se přehrává všude a zůstává malé. Je znovu kódováno ze zdroje.",
   "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus je malý a dobrý; nejlepší v aplikacích, které ho přehrávají, ne v každém autě ani televizi.",
-  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A se přehrává skoro všude. Je znovu kódováno na 256 kbps."
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A se přehrává skoro všude. Je znovu kódováno na 256 kbps.",
+  "Download {fmt} again": "Stáhnout {fmt} znovu"
 }
