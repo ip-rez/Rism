@@ -68,6 +68,35 @@ internal object WebViewContract {
   /** The bottom inset: the navigation bar or the gesture area, or the keyboard when it is taller. */
   fun insetBottom(systemBarBottom: Int, imeBottom: Int): Int = maxOf(systemBarBottom, imeBottom)
 
+  /** The page's own background, in the theme the page is painted in (1.3). The window shows it
+   *  behind the WebView, so the screen behind the page is never the branded splash again
+   *  (Rez's 1.2 phone: a return from Recents showed the logo and a loading screen). */
+  // (Alpha << 24 | RGB, as an ARGB Int. Written this way because a whole-number cast is banned
+  // in this file by the 0.9 guard: there it truncated pixels, here it would only make a colour.)
+  val WINDOW_BG_LIGHT: Int = (0xFF shl 24) or 0xF2F4F9
+  val WINDOW_BG_DARK: Int = (0xFF shl 24) or 0x090A0F
+
+  /** `dark` is what the PAGE says it is (`set_bars_theme`), not the system's night mode: a
+   *  person can run Rism in Light on a dark phone. Unknown yet (the page has not said): the
+   *  system's night mode, which is the theme the activity started in. */
+  fun windowBackground(pageDark: Boolean?, systemNight: Boolean): Int =
+    if (pageDark ?: systemNight) WINDOW_BG_DARK else WINDOW_BG_LIGHT
+
+  /**
+   * What to do when Android kills the WebView's renderer (1.3). With nothing handling it the
+   * app is killed by the default behaviour — the "app restarted from scratch" of the 1.2 phone.
+   * Handled: the dead WebView is dropped and the activity is rebuilt, so wry makes a fresh
+   * WebView and the page boots again from the core (one cold start, at worst).
+   *
+   * A renderer that did not crash was killed for memory: on a phone under pressure that is the
+   * normal case, and the recovery is the same. The renderer is also made IMPORTANT and never
+   * waived when the app is not visible, so Android has less reason to kill it in the first place.
+   */
+  const val RENDERER_WAIVED_WHEN_NOT_VISIBLE: Boolean = false
+
+  /** Whether the activity should be rebuilt after the renderer went: always (crash or memory kill). */
+  fun recreateAfterRendererGone(didCrash: Boolean): Boolean = true
+
   /**
    * Physical pixels as CSS pixels, kept fractional. Android reports insets in physical pixels and
    * the page is laid out in CSS pixels (`density` of one per the other). `88px` at a density of

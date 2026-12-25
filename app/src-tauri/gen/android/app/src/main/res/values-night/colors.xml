@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.3: the page's own background in Dark (the page's background token). See values/colors.xml. -->
+    <color name="rism_window_bg">#090A0F</color>
+</resources>

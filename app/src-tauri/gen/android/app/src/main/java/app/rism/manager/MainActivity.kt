@@ -29,6 +29,8 @@ import android.provider.Settings
 import android.util.Log
 import android.view.View
 import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.RenderProcessGoneDetail
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
@@ -1236,6 +1238,14 @@ class MainActivity : TauriActivity() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       window.isNavigationBarContrastEnforced = false
     }
+    // 1.3: the window behind the page is the page's own flat colour, in the theme the PAGE is
+    // painted in (not the system's: Rism can run Light on a dark phone). The theme used to put
+    // the branded splash drawable there — gradient and logo — under a transparent WebView, so
+    // every frame the WebView did not paint on a return from Recents showed the logo (Rez's
+    // 1.2 phone: "as if the app had started over").
+    window.setBackgroundDrawable(
+      android.graphics.drawable.ColorDrawable(WebViewContract.windowBackground(barsDark, nightMode))
+    )
     applyWebViewAlgorithmicDarkening()
   }
 
@@ -1433,6 +1443,27 @@ class MainActivity : TauriActivity() {
       // The TEXT zoom is left alone: the system's font scale (an accessibility setting) applies.
       WebViewContract.applyTo(webView)
       webViewRef = WeakReference(webView)
+      // 1.3: the renderer is important even while Rism is only in Recents, and if Android kills
+      // it anyway the page is rebuilt instead of the app being killed (the 1.2 phone's
+      // "started over": Android's default when the renderer goes is to kill the app — see
+      // WebViewClient.onRenderProcessGone). wry owns the installed client (it answers every
+      // request through Rust), so it is wrapped, not replaced: the wrapper forwards everything
+      // and adds the one callback wry does not implement.
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        webView.setRendererPriorityPolicy(
+          WebView.RENDERER_PRIORITY_IMPORTANT,
+          WebViewContract.RENDERER_WAIVED_WHEN_NOT_VISIBLE
+        )
+        webView.webViewClient = RendererGuard(webView.webViewClient) { crashed ->
+          webViewRef = null
+          insetsScriptHandle = null
+          insetsScriptFor = null
+          if (WebViewContract.recreateAfterRendererGone(crashed)) {
+            recordCrashLog(this, TAG_CRASH, "WebView renderer went (crash=$crashed); rebuilding the page", null)
+            mainHandler.post { recreate() }
+          }
+        }
+      }
       // A script registered on the previous WebView died with it: the new one registers its own.
       insetsScriptHandle = null
       insetsScriptFor = null
@@ -1545,5 +1576,44 @@ class MainActivity : TauriActivity() {
     if (trimmed.isEmpty()) return null
     val match = urlPattern.find(trimmed)
     return match?.value?.trimEnd('.', ',', ';', ')', ']')
+  }
+}
+
+/**
+ * 1.3: the WebView client wry installed, with the one callback wry leaves to Android's default.
+ * Every request still goes to wry's client (it is what serves the app through Rust); only
+ * [onRenderProcessGone] is added. Android's default there returns `false`, which means "not
+ * handled" — and then the app is killed when the renderer crashes, or killed when the system
+ * takes the renderer for memory: the 1.2 phone came back from Recents as a cold start with the
+ * logo. Handled, the activity is rebuilt with a fresh WebView and the page boots from the core.
+ */
+private class RendererGuard(
+  private val inner: WebViewClient,
+  private val onGone: (crashed: Boolean) -> Unit,
+) : WebViewClient() {
+  override fun shouldInterceptRequest(
+    view: WebView,
+    request: android.webkit.WebResourceRequest
+  ): android.webkit.WebResourceResponse? = inner.shouldInterceptRequest(view, request)
+
+  override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean =
+    inner.shouldOverrideUrlLoading(view, request)
+
+  override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) =
+    inner.onPageStarted(view, url, favicon)
+
+  override fun onPageFinished(view: WebView, url: String) = inner.onPageFinished(view, url)
+
+  override fun onReceivedError(
+    view: WebView,
+    request: android.webkit.WebResourceRequest,
+    error: android.webkit.WebResourceError
+  ) = inner.onReceivedError(view, request, error)
+
+  override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+    // The WebView is dead: it cannot be used again (Android removes it from the hierarchy).
+    // The reference is dropped by the caller; the activity rebuilds and wry makes a new one.
+    onGone(detail.didCrash())
+    return true
   }
 }
