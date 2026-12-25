@@ -1175,31 +1175,50 @@ mod disk_state_tests {
     }
 
     #[test]
-    fn the_progress_gate_lets_a_burst_through_once_and_the_last_byte_always() {
-        // 1.2 (performance): 1,000 chunks read within the same 100 ms must not become 1,000
-        // bridge events. The gate is driven by a clock it is handed, so this is exact.
+    fn an_unfinished_burst_crosses_the_gate_once_and_shows_its_first_sample() {
+        // 1.2 (performance): 900 chunks read within the same 100 ms must not become 900
+        // bridge events. The gate is driven by a clock it is handed, so this is exact. The
+        // burst stays INCOMPLETE on purpose (its last chunk is short of the file): a report
+        // that completes the file has its own rule, pinned by the test below. (The first
+        // version of this test let the burst end exactly on the last byte and counted 2 —
+        // the gate was right, the test was not: CI run 56.)
         let mut g = ProgressGate::new(100);
         let clock = 1_000u64;
+        // 900 chunks of 30 KB in one window = 27 MB of a 29.4 MB APK (the 1.1 phone's).
+        let (total, chunk) = (29_400_000u64, 30_000u64);
         let mut passed = 0;
         let mut last_shown = 0;
-        for i in 1..=1000u64 {
-            if g.lets_pass(i * 30_000, 30_000_000, clock) {
+        for i in 1..=900u64 {
+            let received = i * chunk;
+            assert!(received < total, "the burst never completes the file");
+            if g.lets_pass(received, total, clock) {
                 passed += 1;
-                last_shown = i * 30_000;
+                last_shown = received;
             }
         }
         assert_eq!(passed, 1, "one event for the burst");
-        assert_eq!(last_shown, 30_000, "…the first sample; the sheet coalesces the rest");
+        assert_eq!(last_shown, chunk, "…the first sample; the sheet coalesces the rest");
         // The window passes: the next one goes through.
-        assert!(g.lets_pass(60_000, 30_000_000, clock + 100));
-        // Inside the window again: held back…
-        assert!(!g.lets_pass(90_000, 30_000_000, clock + 110));
-        // …but the byte that completes the file is never held.
-        assert!(g.lets_pass(30_000_000, 30_000_000, clock + 111), "the last byte always crosses");
+        assert!(g.lets_pass(60_000, total, clock + 100));
+        // Inside the window again: held back.
+        assert!(!g.lets_pass(90_000, total, clock + 110));
         // An unknown size never reads as complete (received >= 0 would always be true).
         assert!(!g.lets_pass(123, 0, clock + 112), "no size: not complete, held by the window");
-        // A clock that goes backwards (a clock adjustment) never panics.
+        // A clock that goes backwards (a clock adjustment) never panics and holds.
         assert!(!g.lets_pass(200, 1_000, clock - 5));
+    }
+
+    #[test]
+    fn the_byte_that_completes_the_file_always_crosses_even_inside_the_window() {
+        let mut g = ProgressGate::new(100);
+        let clock = 1_000u64;
+        assert!(g.lets_pass(1_000, 30_000_000, clock), "the first report");
+        assert!(!g.lets_pass(2_000, 30_000_000, clock + 10), "held inside the window");
+        assert!(
+            g.lets_pass(30_000_000, 30_000_000, clock + 11),
+            "the last byte is never held — the sheet must not stop short of 100 %"
+        );
+        assert!(g.lets_pass(30_000_000, 30_000_000, clock + 12), "…and a repeated last byte neither");
     }
 
     #[test]
