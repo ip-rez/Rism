@@ -189,6 +189,19 @@ jobs:
           done
           ! grep -qi "skipping" /tmp/audio-convert.log || { echo "FAIL: an audio-conversion test skipped itself"; cat /tmp/audio-convert.log; exit 1; }
           echo "audio convert proof: mp3 flac opus encoded from a real AAC .m4a and read back by ffprobe; m4a = the same file (no re-encode), byte for byte"
+          # 1.2: the Opus argv (bug 4) — the muxer is `ogg`, never `opus` (the 1.1 phone: "Requested
+          # output format 'opus' is not known"; the CI proof used to hand-write `-f ogg` and so
+          # never ran the app's own args).
+          cargo test --manifest-path Cargo.toml -p rism-video --test postprocess opus_is_written_into_an_ogg_container_never_a_muxer_named_opus -- --exact --nocapture
+          # 1.2: how long each chip's encode takes with the app's own argv (same 20 s source).
+          # The numbers are printed by the test and read by the report; a chip that did not run
+          # fails here (a skipped run proves nothing).
+          cargo test --manifest-path Cargo.toml -p rism-core --test audio_convert the_four_chips_conversion_timing_with_the_apps_own_argv -- --exact --nocapture 2>&1 | tee /tmp/audio-timing-host.log
+          for chip in mp3 flac opus m4a; do
+            grep -q "1.2 timing $chip:" /tmp/audio-timing-host.log || { echo "FAIL: no timing for $chip (host ffmpeg)"; cat /tmp/audio-timing-host.log; exit 1; }
+          done
+          ! grep -qi "skipping" /tmp/audio-timing-host.log || { echo "FAIL: the timing test skipped itself"; cat /tmp/audio-timing-host.log; exit 1; }
+          echo "1.2 conversion timing (host ffmpeg):"; grep "1.2 timing" /tmp/audio-timing-host.log | sed 's/ (args:.*//'
           # 1.0: the speed meter never shows an unsmoothed first sample ("999 MB/s" at the start
           # of a download on the 0.9 phone).
           cargo test --manifest-path Cargo.toml -p rism-engine --lib speed::tests:: -- --nocapture
@@ -238,6 +251,33 @@ jobs:
           # is packed; the 50 MB APK cap is enforced per APK later either way.
           JNI=app/src-tauri/gen/android/app/src/main/jniLibs
           bash .github/scripts/build-ffmpeg.sh "${{ runner.temp }}/ffmpeg-build" "$JNI"
+
+      - name: 1.2 — the conversion tests against the MINIMAL ffmpeg the APK ships
+        working-directory: app
+        run: |
+          set -euo pipefail
+          # The host ffmpeg accepts `-f opus` by extension guess, so the conversion tests
+          # above were green while the 1.1 phone refused it (bug 4). This runs the same tests
+          # — the four chips to real files, and the timing — on the proof build with the
+          # IDENTICAL enable set to the APK's converter: only `ogg`, no guesses. This is the
+          # phone's converter as close as CI gets.
+          MIN="${{ runner.temp }}/ffmpeg-build/host-argv-proof/install/bin"
+          test -x "$MIN/ffmpeg" || { echo "FAIL: the minimal proof ffmpeg is not at $MIN"; exit 1; }
+          export PATH="$MIN:$PATH"
+          echo "minimal ffmpeg: $(command -v ffmpeg)"
+          ffmpeg -hide_banner -muxers 2>/dev/null | grep -E " ogg | opus " || true
+          ! ffmpeg -hide_banner -muxers 2>/dev/null | grep -qE "^ [DE.]{2}opus " || { echo "FAIL: the minimal build claims a muxer named opus"; exit 1; }
+          cargo test --manifest-path Cargo.toml -p rism-core --test audio_convert the_four_chips_produce_four_real_files_from_the_m4a_the_phone_downloaded -- --exact --nocapture 2>&1 | tee /tmp/audio-convert-minimal.log
+          for chip in mp3 flac opus m4a; do
+            grep -q "1.0 convert $chip:" /tmp/audio-convert-minimal.log || { echo "FAIL: the $chip conversion did not run on the minimal ffmpeg"; cat /tmp/audio-convert-minimal.log; exit 1; }
+          done
+          ! grep -qi "skipping" /tmp/audio-convert-minimal.log || { echo "FAIL: a minimal-build conversion test skipped itself"; cat /tmp/audio-convert-minimal.log; exit 1; }
+          cargo test --manifest-path Cargo.toml -p rism-core --test audio_convert the_four_chips_conversion_timing_with_the_apps_own_argv -- --exact --nocapture 2>&1 | tee /tmp/audio-timing-minimal.log
+          for chip in mp3 flac opus m4a; do
+            grep -q "1.2 timing $chip:" /tmp/audio-timing-minimal.log || { echo "FAIL: no timing for $chip (minimal ffmpeg)"; cat /tmp/audio-timing-minimal.log; exit 1; }
+          done
+          ! grep -qi "skipping" /tmp/audio-timing-minimal.log || { echo "FAIL: the minimal timing test skipped itself"; exit 1; }
+          echo "1.2 conversion timing (MINIMAL ffmpeg = the APK's converter):"; grep "1.2 timing" /tmp/audio-timing-minimal.log | sed 's/ (args:.*//'
 
       - name: Build release APKs (arm64-v8a, armeabi-v7a, x86_64)
         env:
