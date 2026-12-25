@@ -9,11 +9,12 @@
 // arrives (`resolved`). A quality picked on the menu downloads as soon as it is ready — the
 // user never presses anything again.
 import { t } from "../lib/i18n";
+import { formatBytes, formatClock, formatSpeed } from "../lib/format";
 import { create } from "zustand";
 import type { VideoChoice, VideoInfo } from "../lib/api";
 import type { DownloadItem, Progress } from "../lib/types";
 
-export type VideoStep = "idle" | "detecting" | "preparing" | "ready" | "starting" | "downloading" | "paused" | "merging" | "done" | "error";
+export type VideoStep = "idle" | "detecting" | "preparing" | "ready" | "starting" | "downloading" | "paused" | "merging" | "converting" | "done" | "error";
 
 /** What went wrong, in the terms the sheet can act on. For YouTube and Instagram every read
  *  goes through Rism's resolver, so its answers are first: the device is offline, the
@@ -65,6 +66,9 @@ export interface VideoState {
   itemIds: string[];
   /** 0..1 across every item. */
   progress: number | null;
+  /** 1.0: how far the conversion is (0..1), read from the converter's own reports; null
+   *  while nothing is converting. */
+  convertProgress: number | null;
   received: number;
   total: number;
   speed: number;
@@ -113,6 +117,7 @@ export const initialVideo = (): VideoState => ({
   category: null,
   itemIds: [],
   progress: null,
+  convertProgress: null,
   received: 0,
   total: 0,
   speed: 0,
@@ -276,26 +281,74 @@ export function chipAvailable(choice: VideoChoice | null | undefined, fmt: Conve
   return !(fmt === "m4a" && opusShell);
 }
 
-/** The approximate size of a Convert chip's output (before the download). MP3 is computed
- *  from its own bitrate (320 kbps × length) and FLAC from its typical lossless rate
- *  (~900 kbps × length — 3–5× a compressed source; the source's size says nothing about
- *  either re-encode). The other chips keep roughly the source's size, so the engine's
- *  estimate for the original choice stands in; nothing is shown without a basis. */
+/** The rate each Convert chip's output is written at — the app's own encoder settings, the
+ *  same numbers the converter is given (`build_ffmpeg_args`): MP3 320 kbps, Opus 160 kbps,
+ *  M4A 256 kbps; FLAC from its typical lossless rate (~900 kbps, 3–5× a compressed source). */
+const CHIP_RATE: Record<ConvertFormat, number> = { mp3: 320_000, flac: 900_000, opus: 160_000, m4a: 256_000 };
+
+/** Whether the chip IS the source's own file type: picking it converts nothing. */
+export function chipNeedsNoConversion(choice: VideoChoice | null | undefined, fmt: ConvertFormat): boolean {
+  return chipIsOriginalFormat(choice, fmt);
+}
+
+/** The approximate size of a Convert chip's output (before the download): every chip from
+ *  its OWN bitrate × the length (1.0: Opus and M4A used to copy the source's size — "OPUS
+ *  37.8 MB" on a 37.8 MB AAC track, which is not what Opus makes). Nothing is shown without
+ *  a basis: no length, no size. */
 export function chipEstimate(
   choice: VideoChoice | null | undefined,
   fmt: ConvertFormat,
   duration: number | null | undefined,
 ): string {
-  const rate = fmt === "mp3" ? 320_000 : fmt === "flac" ? 900_000 : null;
-  if (rate !== null) {
-    if (!duration) return "";
-    const mb = ((rate / 8) * duration) / 1_048_576;
+  // The chip that is the track's own file type makes the same file: its size is the source's.
+  if (choice && chipNeedsNoConversion(choice, fmt)) {
+    const srcSize = choice.estSize && choice.estSize > 0 ? choice.estSize : null;
+    if (!srcSize) return "";
+    const mb = srcSize / 1_048_576;
     return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb >= 100 ? mb.toFixed(0) : mb.toFixed(1)} MB`;
   }
-  const srcSize = choice?.estSize && choice.estSize > 0 ? choice.estSize : null;
-  if (!srcSize) return "";
-  const mb = srcSize / 1_048_576;
+  if (!duration) return "";
+  const mb = ((CHIP_RATE[fmt] / 8) * duration) / 1_048_576;
   return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb >= 100 ? mb.toFixed(0) : mb.toFixed(1)} MB`;
+}
+
+/** The converter's own percent out of the core's line ("Converting 45%"); null when the line
+ *  is not a converting one or carries no percent yet. */
+export function detailPercent(detail: string | null | undefined): number | null {
+  const m = /^Converting\s+(\d+(?:\.\d+)?)%\s*$/i.exec((detail ?? "").trim());
+  return m ? Math.min(1, Number(m[1]) / 100) : null;
+}
+
+/** The one-line note under the chips, for the SELECTED chip only (1.0: the FLAC note used to
+ *  show for every chip and to be cut off under the footer). Each says what the person is
+ *  choosing; the chip that is the source's own type says no conversion is needed. */
+export function formatNote(fmt: ConvertFormat | null, choice: VideoChoice | null | undefined): string | null {
+  if (!fmt) return null;
+  if (choice && chipNeedsNoConversion(choice, fmt)) {
+    return t("Same as the source: saved as it is, no conversion.");
+  }
+  switch (fmt) {
+    case "mp3":
+      return t("MP3 plays everywhere and stays small. It is re-encoded from the source.");
+    case "flac":
+      return t("FLAC keeps every sample the source has but is far bigger; from a compressed source it adds no quality.");
+    case "opus":
+      return t("Opus is small and good; best in apps that play it, not in every car or TV.");
+    case "m4a":
+      return t("M4A plays almost everywhere. It is re-encoded at 256 kbps.");
+    default:
+      return null;
+  }
+}
+
+/** What the Downloading sheet shows, from ONE reading of the run (the card's own numbers):
+ *  the percent, the bytes, the speed and the time left — never a 0 % the card contradicts. */
+export function runFigures(s: Pick<VideoState, "progress" | "received" | "total" | "speed" | "eta">): { pct: string; bytes: string; speed: string; eta: string } {
+  const pct = s.progress == null ? "" : `${Math.round(s.progress * 100)} %`;
+  const bytes = s.total ? `${formatBytes(s.received)} / ${formatBytes(s.total)}` : s.received ? formatBytes(s.received) : "";
+  const speed = s.speed > 0 ? formatSpeed(s.speed) : "";
+  const eta = s.speed > 0 && s.eta > 0 ? `${formatClock(s.eta)} ${t("left")}` : "";
+  return { pct, bytes, speed, eta };
 }
 
 /** 0.8 (bug 13): the default quality never goes past 1080p…
@@ -464,7 +517,14 @@ export function aggregateRun(
 }
 
 /** The steps a download goes through once it started. */
-const RUNNING: ReadonlySet<VideoStep> = new Set(["starting", "downloading", "paused", "merging"]);
+const RUNNING: ReadonlySet<VideoStep> = new Set(["starting", "downloading", "paused", "merging", "converting"]);
+/** Whether a download is in flight in this step (it goes on when the sheet closes). */
+export function inFlight(step: VideoStep): boolean {
+  return RUNNING.has(step);
+}
+/** The steps in which the download's own progress ticks are taken (1.0: `merging` used to
+ *  drop them, so the sheet sat at "0 %" while the card counted the bytes). */
+const TICKING: ReadonlySet<VideoStep> = new Set(["downloading", "paused", "merging", "converting"]);
 
 export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
   switch (a.type) {
@@ -519,11 +579,13 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
       };
     case "start":
       // From the menu too: the download waits for the whole answer by itself and goes on.
-      return s.step === "ready" && s.canStart && s.choice ? { ...s, step: "starting", progress: null, received: 0, total: 0, speed: 0, eta: 0, detail: null } : s;
+      return s.step === "ready" && s.canStart && s.choice ? { ...s, step: "starting", progress: null, convertProgress: null, received: 0, total: 0, speed: 0, eta: 0, detail: null } : s;
     case "started":
-      return { ...s, step: "downloading", itemIds: a.itemIdList, progress: 0 };
+      // 1.0: no percent until the first byte is read — a 0 here read as "0 %" beside a card
+      // that was already counting (the indeterminate bar is what "nothing yet" looks like).
+      return { ...s, step: "downloading", itemIds: a.itemIdList, progress: null };
     case "progress": {
-      if (s.step !== "downloading" && s.step !== "paused") return s;
+      if (!TICKING.has(s.step)) return s;
       const done = a.total > 0 && a.received >= a.total;
       const now = a.now ?? Date.now();
       // Throttled: the WebView re-renders at most ~10×/s; the final tick is never dropped.
@@ -536,11 +598,17 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
           : (s.progress ?? 0) > 0 && s.total > 0
             ? s.progress
             : null;
-      return { ...s, step: "downloading", progress, received: a.received, total: a.total, speed: a.speed, eta: a.eta, lastProgressAt: now };
+      // The stage stays what it is while converting or finishing: only a paused download
+      // is woken back to "downloading" by a tick.
+      const step: VideoStep = s.step === "paused" ? "downloading" : s.step;
+      return { ...s, step, progress, received: a.received, total: a.total, speed: a.speed, eta: a.eta, lastProgressAt: now };
     }
     case "item":
+      // 1.0: only the items THIS sheet started. An event for another download of the same
+      // link (a person who tapped Download twice) used to finish the sheet with that file.
+      if (a.itemId && s.itemIds.length > 0 && !s.itemIds.includes(a.itemId)) return s;
       if (a.status === "completed") {
-        return { ...s, step: "done", progress: 1, donePath: a.path ?? null, doneName: a.fileName ?? null, detail: null };
+        return { ...s, step: "done", progress: 1, convertProgress: null, donePath: a.path ?? null, doneName: a.fileName ?? null, detail: null };
       }
       if (a.status === "error") {
         const err = explainVideoError(a.message ?? "", false);
@@ -549,11 +617,15 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
       return { ...s, step: a.status === "paused" ? "paused" : "downloading" };
     case "phase":
       // "Finishing up" (the item is processing) and back; only while a download is in flight.
-      if (s.step !== "downloading" && s.step !== "paused" && s.step !== "merging") return s;
-      return { ...s, step: a.step === "merging" ? "merging" : s.progress == null ? "downloading" : "downloading" };
+      if (s.step !== "downloading" && s.step !== "paused" && s.step !== "merging" && s.step !== "converting") return s;
+      return a.step === "merging" ? { ...s, step: "merging" } : s;
     case "detail":
-      // The download's own one line ("Preparing the video…"): only while it runs.
-      return RUNNING.has(s.step) ? { ...s, detail: a.text } : s;
+      // The download's own one line ("Preparing the video…"): only while it runs. The
+      // converter's line ("Converting 45%") names the converting stage and its percent (1.0).
+      if (!RUNNING.has(s.step) || s.step === "paused") return s;
+      const pct = detailPercent(a.text);
+      if (pct != null) return { ...s, step: "converting", convertProgress: pct, detail: a.text };
+      return { ...s, step: s.step === "converting" ? "converting" : s.step, detail: a.text };
     case "retry":
       return s.step === "error" && s.url ? { ...initialVideo(), step: "detecting", url: s.url } : s;
     case "reset":

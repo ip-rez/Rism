@@ -1572,5 +1572,13 @@
   "Large file": "Arquivo grande",
   "Offer links from the clipboard": "Oferecer links da área de transferência",
   "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "Ligado: ao abrir «Adicionar endereço», o link da área de transferência é oferecido. Nada é lido até você tocá-lo.",
-  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Desligado: o Rism nunca olha sua área de transferência a menos que toque em «Área de transferência»."
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Desligado: o Rism nunca olha sua área de transferência a menos que toque em «Área de transferência».",
+  "Converting": "Convertendo",
+  "{fmt} is the source's own format: the same file, no conversion": "{fmt} é o próprio formato da fonte: o mesmo arquivo, sem conversão",
+  "no conversion": "sem conversão",
+  "Converting to {fmt}": "Convertendo para {fmt}",
+  "Same as the source: saved as it is, no conversion.": "Salvo como a fonte o oferece, sem conversão.",
+  "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 toca em todo lugar e continua pequeno. É recodificado a partir da fonte.",
+  "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus é pequeno e bom; melhor em apps que o reproduzem, não em todo carro ou TV.",
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A toca em quase todo lugar. É recodificado a 256 kbps."
 }

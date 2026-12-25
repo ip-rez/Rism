@@ -1523,5 +1523,13 @@
   "Large file": "大きいファイル",
   "Offer links from the clipboard": "クリップボードのリンクを提案する",
   "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "オン: 「リンクを追加」を開くと、クリップボードのリンクが提案されます。タップするまで何も読み取られません。",
-  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "オフ: 「クリップボード」をタップしない限り、Rism はクリップボードを見ません。"
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "オフ: 「クリップボード」をタップしない限り、Rism はクリップボードを見ません。",
+  "Converting": "変換中",
+  "{fmt} is the source's own format: the same file, no conversion": "{fmt} はソース自身の形式です: 同じファイル、変換なし",
+  "no conversion": "変換なし",
+  "Converting to {fmt}": "{fmt} に変換中",
+  "Same as the source: saved as it is, no conversion.": "ソースのまま保存されます、変換なし。",
+  "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 はどこでも再生でき、サイズも小さいままです。ソースから再エンコードされます。",
+  "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus は小さくて良好です。再生できるアプリでは最適ですが、すべての車やテレビで再生できるわけではありません。",
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A はほとんどどこでも再生できます。256 kbps で再エンコードされます。"
 }

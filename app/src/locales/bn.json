@@ -1548,5 +1548,13 @@
   "Large file": "বড় ফাইল",
   "Offer links from the clipboard": "ক্লিপবোর্ড থেকে লিংক প্রস্তাব করা",
   "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "চালু: «লিংক যোগ করুন» খুললে ক্লিপবোর্ডের লিংক প্রস্তাব করা হয়। আপনি ট্যাপ না করা পর্যন্ত কিছুই পড়া হয় না।",
-  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "বন্ধ: আপনি «ক্লিপবোর্ড» এ ট্যাপ না করলে Rism আপনার ক্লিপবোর্ডের দিকে তাকায় না।"
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "বন্ধ: আপনি «ক্লিপবোর্ড» এ ট্যাপ না করলে Rism আপনার ক্লিপবোর্ডের দিকে তাকায় না।",
+  "Converting": "রূপান্তর চলছে",
+  "{fmt} is the source's own format: the same file, no conversion": "{fmt} হলো উৎসের নিজের ফরম্যাট: একই ফাইল, কোনো রূপান্তর নেই",
+  "no conversion": "কোনো রূপান্তর নেই",
+  "Converting to {fmt}": "{fmt}-এ রূপান্তর চলছে",
+  "Same as the source: saved as it is, no conversion.": "উৎস যেমন আছে তেমনই সংরক্ষিত, কোনো রূপান্তর নেই।",
+  "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 সব জায়গায় চলে এবং ছোট থাকে। উৎস থেকে আবার এনকোড করা হয়।",
+  "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus ছোট এবং ভালো; এটি চালাতে পারে এমন অ্যাপে সবচেয়ে ভালো, প্রতিটি গাড়ি বা টিভিতে নয়।",
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A প্রায় সব জায়গায় চলে। ২৫৬ kbps-এ আবার এনকোড করা হয়।"
 }

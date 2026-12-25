@@ -1523,5 +1523,13 @@
   "Large file": "Berkas besar",
   "Offer links from the clipboard": "Tawarkan tautan dari papan klip",
   "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "Aktif: saat membuka «Tambah Tautan», tautan di papan klip ditawarkan. Tidak ada yang dibaca sampai Anda mengetuknya.",
-  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Nonaktif: Rism tidak pernah melihat papan klip Anda kecuali Anda mengetuk «Papan Klip»."
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Nonaktif: Rism tidak pernah melihat papan klip Anda kecuali Anda mengetuk «Papan Klip».",
+  "Converting": "Mengonversi",
+  "{fmt} is the source's own format: the same file, no conversion": "{fmt} adalah format asli sumbernya: file yang sama, tanpa konversi",
+  "no conversion": "tanpa konversi",
+  "Converting to {fmt}": "Mengonversi ke {fmt}",
+  "Same as the source: saved as it is, no conversion.": "Disimpan apa adanya dari sumber, tanpa konversi.",
+  "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 diputar di mana saja dan tetap kecil. Di-encode ulang dari sumber.",
+  "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus kecil dan bagus; paling pas di aplikasi yang bisa memutarnya, bukan di setiap mobil atau TV.",
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A diputar hampir di mana saja. Di-encode ulang pada 256 kbps."
 }

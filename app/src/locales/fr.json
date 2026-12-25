@@ -1572,5 +1572,13 @@
   "Large file": "Fichier volumineux",
   "Offer links from the clipboard": "Proposer les liens du presse-papiers",
   "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "Activé : à l'ouverture de « Ajouter une adresse », le lien du presse-papiers est proposé. Rien n'est lu tant que vous ne touchez pas.",
-  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Désactivé : Rism ne regarde jamais votre presse-papiers sauf si vous touchez « Presse-papiers »."
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Désactivé : Rism ne regarde jamais votre presse-papiers sauf si vous touchez « Presse-papiers ».",
+  "Converting": "Conversion en cours",
+  "{fmt} is the source's own format: the same file, no conversion": "{fmt} est le propre format de la source : le même fichier, sans conversion",
+  "no conversion": "sans conversion",
+  "Converting to {fmt}": "Conversion en {fmt}",
+  "Same as the source: saved as it is, no conversion.": "Enregistré tel que la source le donne, sans conversion.",
+  "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 se lit partout et reste petit. Il est ré-encodé à partir de la source.",
+  "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus est petit et bon ; idéal dans les applications qui le lisent, pas dans chaque voiture ou télévision.",
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A se lit presque partout. Il est ré-encodé à 256 kbit/s."
 }

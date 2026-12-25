@@ -1648,5 +1648,13 @@
   "Large file": "ملف كبير",
   "Offer links from the clipboard": "اقتراح الروابط من الحافظة",
   "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "مفعّل: عند فتح «إضافة رابط»، يُعرض الرابط الموجود في الحافظة. لا يُقرأ شيء حتى تنقر عليه.",
-  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "معطّل: لا تنظر Rism إلى حافظتك إلا إذا نقرت «الحافظة»."
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "معطّل: لا تنظر Rism إلى حافظتك إلا إذا نقرت «الحافظة».",
+  "Converting": "جارٍ التحويل",
+  "{fmt} is the source's own format: the same file, no conversion": "{fmt} هو صيغة المصدر الأصلية: الملف نفسه، دون تحويل",
+  "no conversion": "دون تحويل",
+  "Converting to {fmt}": "جارٍ التحويل إلى {fmt}",
+  "Same as the source: saved as it is, no conversion.": "يُحفظ كما هو في المصدر، دون تحويل.",
+  "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 يعمل في كل مكان ويبقى صغيرًا. يُعاد ترميزه من المصدر.",
+  "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus صغير وجيد؛ الأفضل في التطبيقات التي تشغّله، وليس في كل سيارة أو تلفاز.",
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A يعمل في معظم الأماكن. يُعاد ترميزه بمعدل 256 كيلوبت/ث."
 }

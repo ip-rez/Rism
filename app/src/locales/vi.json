@@ -1523,5 +1523,13 @@
   "Large file": "Tệp lớn",
   "Offer links from the clipboard": "Đề xuất liên kết từ bảng nhớ tạm",
   "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "Bật: khi mở «Thêm liên kết», liên kết trong bảng nhớ tạm được đề xuất. Không có gì được đọc cho đến khi bạn chạm vào.",
-  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Tắt: Rism không bao giờ nhìn vào bảng nhớ tạm của bạn trừ khi bạn chạm vào «Bảng nhớ tạm»."
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Tắt: Rism không bao giờ nhìn vào bảng nhớ tạm của bạn trừ khi bạn chạm vào «Bảng nhớ tạm».",
+  "Converting": "Đang chuyển đổi",
+  "{fmt} is the source's own format: the same file, no conversion": "{fmt} là định dạng gốc của nguồn: cùng một tệp, không chuyển đổi",
+  "no conversion": "không chuyển đổi",
+  "Converting to {fmt}": "Đang chuyển đổi sang {fmt}",
+  "Same as the source: saved as it is, no conversion.": "Được lưu nguyên như nguồn, không chuyển đổi.",
+  "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 phát được ở mọi nơi và vẫn nhỏ. Được mã hóa lại từ nguồn.",
+  "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus nhỏ và tốt; tốt nhất trong các ứng dụng phát được nó, không phải trên mọi xe hơi hay TV.",
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A phát được gần như mọi nơi. Được mã hóa lại ở 256 kbps."
 }

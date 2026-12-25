@@ -1548,5 +1548,13 @@
   "Large file": "Große Datei",
   "Offer links from the clipboard": "Links aus der Zwischenablage anbieten",
   "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "Ein: Beim Öffnen von „Adresse hinzufügen“ wird der Link in der Zwischenablage angeboten. Nichts wird gelesen, bis Sie darauf tippen.",
-  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Aus: Rism sieht sich Ihre Zwischenablage nicht an, es sei denn, Sie tippen auf „Zwischenablage“."
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Aus: Rism sieht sich Ihre Zwischenablage nicht an, es sei denn, Sie tippen auf „Zwischenablage“.",
+  "Converting": "Wird umgewandelt",
+  "{fmt} is the source's own format: the same file, no conversion": "{fmt} ist das eigene Format der Quelle: dieselbe Datei, ohne Umwandlung",
+  "no conversion": "ohne Umwandlung",
+  "Converting to {fmt}": "Wird in {fmt} umgewandelt",
+  "Same as the source: saved as it is, no conversion.": "Wird wie die Quelle gespeichert, ohne Umwandlung.",
+  "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 läuft überall und bleibt klein. Es wird aus der Quelle neu kodiert.",
+  "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus ist klein und gut; am besten in Apps, die es abspielen, nicht in jedem Auto oder Fernseher.",
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A läuft fast überall. Es wird mit 256 kbit/s neu kodiert."
 }

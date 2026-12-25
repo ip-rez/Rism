@@ -8,7 +8,7 @@ import { api, onCoreEvent, type VideoChoice, type VideoInfo } from "../lib/api";
 import type { DownloadItem } from "../lib/types";
 import { useApp } from "../lib/store";
 import { Icon } from "../design/icons";
-import { formatBytes, formatClock, formatSpeed } from "../lib/format";
+import { formatClock } from "../lib/format";
 import { readClipboardText } from "../lib/win";
 import { BottomSheet } from "./BottomSheet";
 import { suggestClipboardLink } from "./clipboardPolicy";
@@ -24,11 +24,15 @@ import {
   chipAvailable,
   chipEstimate,
   chipIsOriginalFormat,
+  detailPercent,
   dispatchVideo,
+  formatNote,
+  inFlight,
   isMenu,
   planOptions,
   qualityRows,
   PREPARING_TIMEOUT_MS,
+  runFigures,
   storedConvertFormat,
   useVideo,
   type ConvertFormat,
@@ -49,6 +53,8 @@ export function videoTitle(step: State["step"]): string {
     case "starting":
     case "downloading":
       return t("Downloading");
+    case "converting":
+      return t("Converting");
     case "paused":
       return t("Paused");
     case "merging":
@@ -108,7 +114,7 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
       clipSeq.current += 1;
       // Closed: the read of the page that was on screen is cancelled (the state itself is
       // kept, so a download in flight goes on — the home screen shows it).
-      if (useVideo.getState().step !== "downloading" && useVideo.getState().step !== "paused" && useVideo.getState().step !== "merging" && useVideo.getState().step !== "starting") {
+      if (!inFlight(useVideo.getState().step)) {
         leavePage(null);
       }
     };
@@ -246,7 +252,7 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
       // Audio · Convert sends its chip as the OutputOptions override; Audio · Original and
       // every video quality send none (the track is saved as it is).
       const options = planOptions(s, s.info);
-      const count = await api.confirmVideo({
+      const startedByCore = await api.confirmVideo({
         captureId: "",
         pageUrl: s.url,
         choice: s.choice,
@@ -254,15 +260,21 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
         entries: [],
         mode: { type: "now" },
       });
-      // The core answers with how many downloads it started; the store already has them
-      // (the core's itemsAdded event), filed by the job once the page's choice is known.
-      const all = useApp.getState().items;
-      const mine = Object.values(all)
-        .filter((i) => i.kind === "video" && (i.media?.pageUrl === s.url || i.url === s.url))
-        .sort((a, b) => (a.addedAt ?? 0) - (b.addedAt ?? 0))
-        .slice(-Math.max(1, count))
-        .map((i) => i.id);
-      dispatchVideo({ type: "started", itemId: mine[0] ?? String(count), itemIdList: mine.length ? mine : [String(count)] });
+      // 1.0: the core answers with the items it started, by their real ids. (0.9 got a count
+      // and guessed "the newest with this page link" — with a second download of the same
+      // link the sheet followed the OLD item: a "Saved" sheet for the previous file, or one
+      // stuck at 0 % while the card counted.) An item the store does not have yet is put in
+      // (so the sheet's first reading is never empty); one the store already has is left as
+      // it is — a newer event for it may already be in.
+      const known = useApp.getState().items;
+      const missing = startedByCore.filter((it) => !known[it.id]);
+      if (missing.length > 0) {
+        const merged = { ...known };
+        for (const it of missing) merged[it.id] = it;
+        useApp.setState({ items: merged });
+      }
+      const mine = startedByCore.map((i) => i.id);
+      dispatchVideo({ type: "started", itemId: mine[0] ?? "", itemIdList: mine });
     } catch (e) {
       dispatchVideo({ type: "failed", raw: String(e), offline: !navigator.onLine });
     }
@@ -280,7 +292,7 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
 
   const close = () => {
     // A download in flight goes on; the home screen shows it. Everything else is dropped.
-    if (s.step !== "downloading" && s.step !== "paused" && s.step !== "merging" && s.step !== "starting") {
+    if (!inFlight(s.step)) {
       leavePage(s.url);
       dispatchVideo({ type: "cancel" });
     }
@@ -314,7 +326,7 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
       {s.step === "detecting" ? <Detecting url={s.url} /> : null}
       {s.step === "ready" && s.info ? <PickQuality info={s.info} choice={s.choice} /> : null}
       {s.step === "preparing" && s.info ? <PickQuality info={s.info} choice={s.choice} preparing /> : null}
-      {s.step === "starting" || s.step === "downloading" || s.step === "paused" || s.step === "merging" ? <Running s={s} /> : null}
+      {inFlight(s.step) && s.step !== "starting" ? <Running s={s} /> : null}
       {s.step === "done" ? <Done s={s} onOpen={() => void openDone(s)} /> : null}
       {s.step === "error" ? <Failed s={s} /> : null}
     </BottomSheet>
@@ -327,6 +339,9 @@ export function detailText(detail: string): string {
   // got ready (a quick menu's whole answer, a fresh link, a missing piece), or it is being put
   // together. The bytes themselves are the progress bar's; the core's own words never show.
   if (/resolving|preparing|refreshing|finding|fetching/i.test(detail)) return t("Getting the video ready…");
+  // 1.0: the converter's own stage is named as what it is — the 0.9 phone never saw a
+  // "Converting" word, only "Finishing up".
+  if (detailPercent(detail) != null) return t("Converting");
   if (/muxing|merging|cutting|extracting|converting|embedding|writing|applying|moving|processing/i.test(detail)) {
     return t("Finishing up");
   }
@@ -391,11 +406,12 @@ function Actions({
             <Icon name="download" size={18} />
             {/* 0.8 (bug 3): the button names what the sheet will download, from the one
                 selection: Audio · Convert names its chip ("Download MP3"); Audio · Original
-                and every video quality say "Download". */}
-            {(() => {
+                and every video quality say "Download". 1.0 (bug 9): the label lives in a box
+                as wide as its longest text, so a chip change re-flows nothing. */}
+            <span className="vid-dl-label">{(() => {
               const sel = audioSelection(s, s.info);
               return sel.buttonFormat ? t("Download {fmt}", { fmt: sel.buttonFormat.toUpperCase() }) : t("Download");
-            })()}
+            })()}</span>
           </button>
           <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={act.remove}>
             {t("Cancel")}
@@ -412,9 +428,12 @@ function Actions({
       );
     case "downloading":
     case "merging":
+    case "converting":
       return (
         <div className="upd-actions">
-          <button type="button" className="m-btn m-btn--tonal m-btn--full" onClick={act.pause} disabled={s.step === "merging"}>
+          {/* A conversion cannot be paused where it stands (the encoder writes one file):
+              Cancel is the honest control; the download bytes are kept for a retry. */}
+          <button type="button" className="m-btn m-btn--tonal m-btn--full" onClick={act.pause} disabled={s.step !== "downloading"}>
             {t("Pause")}
           </button>
           <button type="button" className="m-btn m-btn--ghost m-btn--full" onClick={act.remove}>
@@ -795,6 +814,8 @@ function AudioRows({
                   aria-label={
                     !available
                       ? t("Convert to {fmt} is not possible for this track", { fmt: f.toUpperCase() })
+                      : isOrig
+                        ? t("{fmt} is the source's own format: the same file, no conversion", { fmt: f.toUpperCase() })
                       : t("Convert chip {fmt}, about {size}", { fmt: f.toUpperCase(), size: size || "" })
                   }
                   onClick={(e) => {
@@ -810,24 +831,31 @@ function AudioRows({
                   }}
                 >
                   {f.toUpperCase()}
-                  {size ? <span className="m-chip__n m-tnum">{size}</span> : null}
+                  {isOrig ? (
+                    <span className="m-chip__n vid-chip__same">{t("no conversion")}</span>
+                  ) : size ? <span className="m-chip__n m-tnum">{size}</span> : null}
                 </button>
               );
             })}
           </span>
+          {/* 1.0 (bug 8): the note lives INSIDE the Convert row, right under its chips, for
+              the selected chip alone — it used to sit after every row, where the fixed footer
+              cut it in half, and showed the FLAC text while MP3 was the pick. */}
+          {convertActive ? (
+            <p className="m-row__desc vid-fmt-note" role="note">
+              {formatNote(convertFormat, original)}
+            </p>
+          ) : null}
         </span>
       </div>
-      {convertActive ? (
-        <p className="m-row__desc vid-flac-note" role="note">
-          {t("FLAC keeps every sample the source has but is far bigger; from a compressed source it adds no quality.")}
-        </p>
-      ) : null}
     </>
   );
 }
 
 function Running({ s }: { s: State }) {
-  const pct = s.progress == null ? "" : `${Math.round(s.progress * 100)} %`;
+  // 1.0 (bug 2): the sheet's figures are the card's own — one reading of the run.
+  const fig = runFigures(s);
+  const converting = s.step === "converting";
   return (
     <div className="vid-run" role="status" aria-live="off">
       <div className="vid-card">
@@ -839,16 +867,19 @@ function Running({ s }: { s: State }) {
       </div>
       <MobileProgressBar fraction={s.progress} state={s.step === "paused" ? "paused" : "active"} label={t("Video download")} />
       <div className="vid-run__stats m-tnum">
-        <span>{pct}</span>
-        <span>
-          {s.speed > 0
-            ? `${formatSpeed(s.speed)}${s.eta > 0 ? ` · ${formatClock(s.eta)} ${t("left")}` : ""}`
-            : s.step === "merging"
-              ? t("Finishing up")
-              : ""}
-        </span>
-        <span>{s.total ? `${formatBytes(s.received)} / ${formatBytes(s.total)}` : s.received ? formatBytes(s.received) : ""}</span>
+        <span>{fig.pct}</span>
+        <span>{fig.speed ? `${fig.speed}${fig.eta ? ` · ${fig.eta}` : ""}` : converting ? t("Converting") : s.step === "merging" ? t("Finishing up") : ""}</span>
+        <span>{fig.bytes}</span>
       </div>
+      {converting ? (
+        <>
+          <MobileProgressBar fraction={s.convertProgress} state="active" label={t("Converting")} />
+          <div className="vid-run__convert m-tnum">
+            <span>{t("Converting to {fmt}", { fmt: (s.convertFormat ?? "").toUpperCase() })}</span>
+            <span>{s.convertProgress == null ? "" : `${Math.round(s.convertProgress * 100)} %`}</span>
+          </div>
+        </>
+      ) : null}
       <p className="vid-run__detail" role="status" aria-live="polite">
         {s.detail && s.step !== "paused" ? detailText(s.detail) : ""}
       </p>
@@ -861,7 +892,9 @@ function Done({ s, onOpen }: { s: State; onOpen: () => void }) {
     <div className="upd-status" role="status">
       <CompletionCheck size={44} />
       <p className="upd-status__title">{t("Saved")}</p>
-      <p className="m-row__desc">{s.doneName}</p>
+      {/* 1.0 (bug 10): the file's name takes its own direction — a Persian title, an emoji
+          and ".m4a" keep their order. */}
+      <p className="m-row__desc upd-status__name">{s.doneName}</p>
       <CategoryTag category={s.category} />
       <div className="upd-actions">
         <button type="button" className="m-btn m-btn--tonal m-btn--full" onClick={onOpen}>

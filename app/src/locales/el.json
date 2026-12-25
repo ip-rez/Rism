@@ -1548,5 +1548,13 @@
   "Large file": "Μεγάλο αρχείο",
   "Offer links from the clipboard": "Πρόταση συνδέσμων από το πρόχειρο",
   "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "Ενεργό: όταν ανοίγετε το «Προσθήκη διεύθυνσης», προτείνεται ο σύνδεσμος στο πρόχειρο. Τίποτα δεν διαβάζεται μέχρι να πατήσετε πάνω του.",
-  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Ανενεργό: Το Rism δεν κοιτάζει το πρόχειρό σας εκτός αν πατήσετε «Πρόχειρο»."
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "Ανενεργό: Το Rism δεν κοιτάζει το πρόχειρό σας εκτός αν πατήσετε «Πρόχειρο».",
+  "Converting": "Μετατροπή",
+  "{fmt} is the source's own format: the same file, no conversion": "Η μορφή {fmt} είναι η δική της μορφή της πηγής: το ίδιο αρχείο, χωρίς μετατροπή",
+  "no conversion": "χωρίς μετατροπή",
+  "Converting to {fmt}": "Μετατροπή σε {fmt}",
+  "Same as the source: saved as it is, no conversion.": "Αποθηκεύεται όπως είναι στην πηγή, χωρίς μετατροπή.",
+  "MP3 plays everywhere and stays small. It is re-encoded from the source.": "Το MP3 παίζει παντού και μένει μικρό. Κωδικοποιείται ξανά από την πηγή.",
+  "Opus is small and good; best in apps that play it, not in every car or TV.": "Το Opus είναι μικρό και καλό· καλύτερο σε εφαρμογές που το παίζουν, όχι σε κάθε αυτοκίνητο ή τηλέβισο.",
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "Το M4A παίζει σχεδόν παντού. Κωδικοποιείται ξανά στα 256 kbps."
 }

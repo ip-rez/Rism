@@ -1548,5 +1548,13 @@
   "Large file": "فایل حجیم",
   "Offer links from the clipboard": "پیشنهاد لینک از کلیپ‌بورد",
   "On: when you open Add URL, the link on your clipboard is offered. Nothing is read until you tap it.": "روشن: وقتی «افزودن لینک» را باز کنید، لینک روی کلیپ‌بورد پیشنهاد می‌شود. تا روی آن نزنید چیزی خوانده نمی‌شود.",
-  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "خاموش: ریسم به کلیپ‌بورد شما نگاه نمی‌کند مگر خودتان «کلیپ‌بورد» را بزنید."
+  "Off: Rism never looks at your clipboard unless you tap Clipboard.": "خاموش: ریسم به کلیپ‌بورد شما نگاه نمی‌کند مگر خودتان «کلیپ‌بورد» را بزنید.",
+  "Converting": "در حال تبدیل",
+  "{fmt} is the source's own format: the same file, no conversion": "{fmt} همان قالب خودِ منبع است: همان فایل، بدون تبدیل",
+  "no conversion": "بدون تبدیل",
+  "Converting to {fmt}": "در حال تبدیل به {fmt}",
+  "Same as the source: saved as it is, no conversion.": "همان‌گونه که منبع است ذخیره می‌شود، بدون تبدیل.",
+  "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 همه‌جا پخش می‌شود و کوچک می‌ماند. از منبع دوباره کدگذاری می‌شود.",
+  "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus کوچک و خوب است؛ در برنامه‌هایی که پخشش می‌کنند عالی است، نه در هر خودرو یا تلویزیون.",
+  "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A تقریباً همه‌جا پخش می‌شود. با ۲۵۶ کیلوبیت بر ثانیه دوباره کدگذاری می‌شود."
 }
