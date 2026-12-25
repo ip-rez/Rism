@@ -2,7 +2,7 @@
 // No device: the states are fed as the device reports them.
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { UpdateBody, type UpdaterView } from "./UpdateBody";
+import { UpdateBody } from "./UpdateBody";
 import { shouldTween } from "./MobilePrimitives";
 import { initialUpdater, reduceUpdater, useUpdater, type UpdaterState } from "./updaterStore";
 
@@ -180,5 +180,52 @@ describe("1.2 · bug 3 — after an update only What's new; the latest-version s
     expect(answered.step).toBe("up_to_date");
     expect(answered.open).toBe(true);
     expect(answered.manual).toBe(false);
+  });
+});
+
+describe("1.2 · performance — the update sheet does not re-render once per network chunk", () => {
+  // Evidence: the core reports progress on EVERY chunk (rism_core::updater, `on_progress`
+  // after each `Response::chunk`), and the sheet dispatched — and so re-rendered the whole
+  // sheet, its motion shell and its footer — once per event: ~500–4000 times for one APK.
+  it("a burst of progress events becomes one store update per flush, and the last sample is never lost", async () => {
+    const { createProgressCoalescer } = await import("./UpdateSheet");
+    let updates = 0;
+    const shown: Array<{ received: number; total: number; speed: number }> = [];
+    const flush = vi.fn((s: { received: number; total: number; speed: number }) => {
+      updates += 1;
+      shown.push(s);
+    });
+    // No scheduler (the test env has no requestAnimationFrame): nothing is shown until flushed.
+    const c = createProgressCoalescer(flush, () => 0 /* now */, null);
+    // 1,000 chunks in the same frame, as a fast line delivers them.
+    for (let i = 1; i <= 1000; i++) c.push(i * 30_000, 30_000_000);
+    expect(flush).not.toHaveBeenCalled();
+    await c.flush();
+    expect(updates, "one update for the burst").toBe(1);
+    const last = shown[shown.length - 1];
+    expect(last?.received, "the newest sample is the one shown").toBe(30_000_000);
+    expect(last?.total).toBe(30_000_000);
+    c.stop();
+  });
+
+  it("the speed is read from every sample, not only the ones that were shown", async () => {
+    const { createProgressCoalescer } = await import("./UpdateSheet");
+    const seen: number[] = [];
+    let now = 0;
+    const c = createProgressCoalescer(
+      (s) => seen.push(s.speed),
+      () => now,
+      null,
+    );
+    // Four samples 250 ms apart at a steady 4 MB/s (1 MB per 250 ms).
+    for (let i = 1; i <= 4; i++) {
+      now += 250;
+      c.push(i * 1_048_576, 60 * 1_048_576);
+      await c.flush();
+    }
+    expect(seen.length).toBe(4);
+    expect(seen[3]).toBeGreaterThan(3_900_000);
+    expect(seen[3]).toBeLessThan(4_200_000);
+    c.stop();
   });
 });

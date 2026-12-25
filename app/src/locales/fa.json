@@ -1557,5 +1557,7 @@
   "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 همه‌جا پخش می‌شود و کوچک می‌ماند. از منبع دوباره کدگذاری می‌شود.",
   "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus کوچک و خوب است؛ در برنامه‌هایی که پخشش می‌کنند عالی است، نه در هر خودرو یا تلویزیون.",
   "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A تقریباً همه‌جا پخش می‌شود. با ۲۵۶ کیلوبیت بر ثانیه دوباره کدگذاری می‌شود.",
-  "Download {fmt} again": "دانلود دوباره {fmt}"
+  "Download {fmt} again": "دانلود دوباره {fmt}",
+  "Converting to {format} didn't work. Try Audio · Original instead.": "تبدیل به {format} انجام نشد. گزینه‌ی «اصل» را در بخش صدا امتحان کنید.",
+  "The conversion didn't work. Try Audio · Original instead.": "تبدیل انجام نشد. گزینه‌ی «اصل» را در بخش صدا امتحان کنید."
 }

@@ -1532,5 +1532,7 @@
   "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 phát được ở mọi nơi và vẫn nhỏ. Được mã hóa lại từ nguồn.",
   "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus nhỏ và tốt; tốt nhất trong các ứng dụng phát được nó, không phải trên mọi xe hơi hay TV.",
   "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A phát được gần như mọi nơi. Được mã hóa lại ở 256 kbps.",
-  "Download {fmt} again": "Tải lại {fmt}"
+  "Download {fmt} again": "Tải lại {fmt}",
+  "Converting to {format} didn't work. Try Audio · Original instead.": "Không thể chuyển sang {format}. Hãy thử Âm thanh · Gốc thay thế.",
+  "The conversion didn't work. Try Audio · Original instead.": "Chuyển đổi không thành công. Hãy thử Âm thanh · Gốc thay thế."
 }

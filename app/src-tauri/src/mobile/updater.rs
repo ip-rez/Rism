@@ -28,6 +28,42 @@ pub struct UpdateInfo {
     pub can_install: bool,
 }
 
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// How often the download's progress crosses the bridge to the UI (1.2, performance).
+pub const PROGRESS_EVERY_MS: u64 = 100;
+
+/// Lets a progress report through at most once every `every_ms`, and always the one that
+/// completes the file. Pure over the clock it is handed — the unit tests drive it.
+pub struct ProgressGate {
+    every_ms: u64,
+    last_ms: Option<u64>,
+}
+
+impl ProgressGate {
+    pub fn new(every_ms: u64) -> Self {
+        Self { every_ms, last_ms: None }
+    }
+
+    pub fn lets_pass(&mut self, received: u64, total: u64) -> bool {
+        self.lets_pass_with(received, total, now_ms())
+    }
+
+    fn lets_pass_with(&mut self, received: u64, total: u64, now: u64) -> bool {
+        let complete = total > 0 && received >= total;
+        if !complete && let Some(last) = self.last_ms && now - last < self.every_ms {
+            return false;
+        }
+        self.last_ms = Some(now);
+        true
+    }
+}
+
 pub struct UpdaterState {
     /// The update the last check found, waiting to be downloaded.
     pending: Mutex<Option<Update>>,
@@ -171,8 +207,15 @@ pub async fn download(app: AppHandle) -> CmdResult<String> {
         return Err("download_failed:no client".into());
     };
     let emitter = app.clone();
+    // 1.2 (performance): one event a frame's worth of time, not one per chunk. The core
+    // reports after EVERY chunk it reads (500–4000 for one APK on a fast line); each one used
+    // to cross the bridge and re-render the sheet. The last byte is always reported, so the
+    // sheet never stops short of 100 %.
+    let mut gate = ProgressGate::new(PROGRESS_EVERY_MS);
     let progress: updater::Progress = Box::new(move |received, total| {
-        let _ = emitter.emit("update-progress", (received, total));
+        if gate.lets_pass(received, total) {
+            let _ = emitter.emit("update-progress", (received, total));
+        }
     });
     // A pause ends the wait here; the download future is dropped, and the part it wrote stays
     // for the resume (the core never deletes it on an interrupted attempt). A pause left over
@@ -400,6 +443,36 @@ mod tests {
         write(&part, 27_636_000);
         assert_eq!(sweep_updates_dir(root.path()), 0);
         assert_eq!(std::fs::metadata(&part).unwrap().len(), 27_636_000, "the part stays, whole");
+    }
+
+    #[test]
+    fn the_progress_gate_lets_a_burst_through_once_and_the_last_byte_always() {
+        // 1.2 (performance): 1,000 chunks read within the same 100 ms must not become 1,000
+        // bridge events. The gate is driven by a clock it is handed, so this is exact.
+        let mut g = ProgressGate::new(100);
+        let mut clock = 0u64;
+        let mut passed = 0;
+        let mut last_shown = 0;
+        for i in 1..=1000u64 {
+            clock += 0; // the whole burst inside one window
+            if g.lets_pass_with(i * 30_000, 30_000_000, clock) {
+                passed += 1;
+                last_shown = i * 30_000;
+            }
+        }
+        assert_eq!(passed, 1, "one event for the burst");
+        assert_eq!(last_shown, 30_000, "…the first sample; the sheet coalesces the rest");
+        // The window passes: the next one goes through.
+        clock += 100;
+        assert!(g.lets_pass_with(60_000, 30_000_000, clock));
+        // Inside the window again: held back…
+        clock += 10;
+        assert!(!g.lets_pass_with(90_000, 30_000_000, clock));
+        // …but the byte that completes the file is never held.
+        assert!(g.lets_pass_with(30_000_000, 30_000_000, clock + 1), "the last byte always crosses");
+        // An unknown size never reads as complete (received >= 0 would always be true).
+        clock += 1;
+        assert!(!g.lets_pass_with(123, 0, clock), "no size: not complete, held by the window");
     }
 
     #[test]
