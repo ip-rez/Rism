@@ -128,7 +128,14 @@ pub async fn check(app: AppHandle) -> CmdResult<Option<UpdateInfo>> {
                 published_at: u.published_at.clone(),
                 can_install: true,
             };
-            *UpdaterState::state(&app).pending.lock().unwrap() = Some(*u);
+            let state = UpdaterState::state(&app);
+            *state.pending.lock().unwrap() = Some(u.clone());
+            // 1.2 (bug 2): a part of THIS release on disk is a paused download this process
+            // no longer remembers (the app was restarted while it was paused). Remembered
+            // again here, so the next `update_state` names it and its Resume continues.
+            if paused_on_disk(Some(&u), &update_dir(&app)).is_some() {
+                *state.paused_update.lock().unwrap() = Some(u);
+            }
             Ok(Some(info))
         }
     }
@@ -206,7 +213,37 @@ pub fn pause(app: &AppHandle) {
     let _ = UpdaterState::state(app).paused.send(true);
 }
 
-fn update_dir(app: &AppHandle) -> PathBuf {
+/// A download this process paused, as far as the disk knows it (1.2, bug 2). The UI's memory
+/// of a paused update does not outlive the page; its `.part` and the release it belongs to
+/// outlive it here. Read from the disk, never remembered: a part that was deleted is not a
+/// paused download. Pure over its inputs — the tests feed it a folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PausedOnDisk {
+    pub version: String,
+    pub received: u64,
+    pub total: u64,
+}
+
+pub fn paused_on_disk(update: Option<&Update>, dir: &std::path::Path) -> Option<PausedOnDisk> {
+    let update = update?;
+    let dest = dir.join(format!("rism-{}.apk", update.version));
+    let received = std::fs::metadata(rism_core::updater::part_path(&dest)).ok()?.len();
+    // Nothing on disk is not a paused download: the sheet would show "Resume" at 0 %.
+    (received > 0 && update.asset.size > 0).then_some(PausedOnDisk {
+        version: update.version.clone(),
+        received: received.min(update.asset.size),
+        total: update.asset.size,
+    })
+}
+
+/// What [`paused_on_disk`] says for this app right now.
+pub fn state(app: &AppHandle) -> Option<PausedOnDisk> {
+    let update = UpdaterState::state(app).paused_update.lock().unwrap().clone();
+    paused_on_disk(update.as_ref(), &update_dir(app))
+}
+
+pub(crate) fn update_dir(app: &AppHandle) -> PathBuf {
     app.path()
         .app_cache_dir()
         .or_else(|_| app.path().app_data_dir())
@@ -252,6 +289,25 @@ pub fn ready_apk(app: &AppHandle) -> Option<PathBuf> {
     UpdaterState::state(app).ready.lock().unwrap().clone()
 }
 
+/// Removes every finished update APK under `dir` — nothing else (1.2). The update file must
+/// not outlive its install: "the app gets heavier and heavier". Called once at startup, so
+/// the first run of a new version clears what the old process could not (it was replaced
+/// while installing). A `.part` is NOT touched: it is a paused download's bytes, which the
+/// next start finds again with [`paused_on_disk`] and resumes (1.2, bug 2). Pure over its
+/// folder — the tests feed it one. Returns how many files went.
+pub fn sweep_updates_dir(dir: &std::path::Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().to_ascii_lowercase().ends_with(".apk"))
+        .filter(|e| {
+            e.path().is_file() && std::fs::remove_file(e.path()).is_ok()
+        })
+        .count()
+}
+
 /// Drops what was downloaded: a cancelled or finished update leaves nothing behind.
 pub fn discard(app: &AppHandle) {
     if let Some(path) = UpdaterState::state(app).ready.lock().unwrap().take() {
@@ -262,4 +318,93 @@ pub fn discard(app: &AppHandle) {
     *UpdaterState::state(app).paused_update.lock().unwrap() = None;
     // A download still running gets its result thrown away when it lands.
     *UpdaterState::state(app).generation.lock().unwrap() += 1;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn update(version: &str, size: u64) -> Update {
+        Update {
+            version: version.into(),
+            notes: String::new(),
+            published_at: None,
+            asset: rism_core::updater::Asset {
+                name: format!("Rism-{version}-arm64-v8a.apk"),
+                size,
+                browser_download_url: String::new(),
+                digest: None,
+            },
+        }
+    }
+
+    fn write(path: &std::path::Path, len: usize) {
+        std::fs::write(path, vec![0u8; len]).unwrap();
+    }
+
+    #[test]
+    fn a_paused_download_is_read_from_the_disk() {
+        // 1.2 (bug 2): the 1.1 phone paused at 94 % of 29.4 MB.
+        let dir = tempfile::tempdir().unwrap();
+        let u = update("1.2.0-beta.1", 29_400_000);
+        assert_eq!(paused_on_disk(Some(&u), dir.path()), None, "nothing on disk yet");
+        write(&dir.path().join("rism-1.2.0-beta.1.apk.part"), 27_636_000);
+        assert_eq!(
+            paused_on_disk(Some(&u), dir.path()),
+            Some(PausedOnDisk { version: "1.2.0-beta.1".into(), received: 27_636_000, total: 29_400_000 })
+        );
+        assert_eq!(paused_on_disk(None, dir.path()), None, "no release remembered: not a paused download");
+    }
+
+    #[test]
+    fn a_part_that_is_longer_than_the_file_or_empty_is_no_paused_download() {
+        let dir = tempfile::tempdir().unwrap();
+        let u = update("1.2.0-beta.1", 1_000);
+        write(&dir.path().join("rism-1.2.0-beta.1.apk.part"), 0);
+        assert_eq!(paused_on_disk(Some(&u), dir.path()), None, "an empty part is nothing to resume");
+        write(&dir.path().join("rism-1.2.0-beta.1.apk.part"), 5_000);
+        // Longer than the file: a corrupt part. Capped to the size (the core refuses it on resume).
+        assert_eq!(paused_on_disk(Some(&u), dir.path()).map(|p| p.received), Some(1_000));
+    }
+
+    #[test]
+    fn the_sweep_removes_a_finished_update_apk_and_nothing_else() {
+        // 1.2: the update APK must not stay after the install — "the app gets heavier and
+        // heavier". Only a finished APK under the updates folder goes.
+        let root = tempfile::tempdir().unwrap();
+        let updates = root.path().join("updates");
+        std::fs::create_dir_all(&updates).unwrap();
+        let apk = updates.join("rism-1.1.0-beta.1.apk");
+        write(&apk, 30_000_000);
+        let music = root.path().join("Download").join("Rism").join("Music");
+        std::fs::create_dir_all(&music).unwrap();
+        let song = music.join("song.mp3");
+        write(&song, 500_000);
+        let unrelated = updates.join("notes.txt");
+        write(&unrelated, 10);
+        let kept_apk = music.join("Rism-1.2.0-beta.1-arm64-v8a.apk");
+        write(&kept_apk, 30_000_000);
+        assert_eq!(sweep_updates_dir(&updates), 1, "the one finished APK");
+        assert!(!apk.exists());
+        assert!(song.exists(), "a download is never touched");
+        assert!(kept_apk.exists(), "an APK the USER downloaded is not the updater's to remove");
+        assert!(unrelated.exists(), "only APKs go");
+    }
+
+    #[test]
+    fn the_sweep_keeps_a_paused_download_part() {
+        // A paused download's bytes outlive the page (bug 2): the sweep at startup must not
+        // take away what the next Resume continues from.
+        let root = tempfile::tempdir().unwrap();
+        let part = root.path().join("rism-1.2.0-beta.1.apk.part");
+        write(&part, 27_636_000);
+        assert_eq!(sweep_updates_dir(root.path()), 0);
+        assert_eq!(std::fs::metadata(&part).unwrap().len(), 27_636_000, "the part stays, whole");
+    }
+
+    #[test]
+    fn the_sweep_of_a_missing_folder_is_quiet() {
+        let root = tempfile::tempdir().unwrap();
+        assert_eq!(sweep_updates_dir(&root.path().join("nope")), 0);
+    }
 }
