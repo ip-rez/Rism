@@ -26,6 +26,7 @@ import {
   chipIsOriginalFormat,
   detailPercent,
   dispatchVideo,
+  findDuplicate,
   formatNote,
   inFlight,
   isMenu,
@@ -241,12 +242,20 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
   };
   const detect = () => detectFor(draft);
 
-  const start = async () => {
+  const start = async (again = false) => {
     // 0.8: the same gate as the button (canStart) — the reducer refuses it too; this only
     // keeps the haptic from firing for a download that will not start.
     if (!s.choice || !s.url || !s.canStart) return;
     haptic("light");
-    dispatchVideo({ type: "start" });
+    // 1.0 (bug 6): a page already in the list asks first. The reducer keeps the sheet on
+    // its quality step with the earlier download named; "Download again" starts it for real.
+    if (!again) {
+      const earlier = findDuplicate(useApp.getState().items, s.url);
+      dispatchVideo({ type: "start", duplicateOf: earlier?.id ?? null });
+      if (useVideo.getState().step !== "starting") return;
+    } else {
+      dispatchVideo({ type: "startAgain" });
+    }
     try {
       // 0.8 (bug 3): the plan reads the same selection the button names (`audioSelection`):
       // Audio · Convert sends its chip as the OutputOptions override; Audio · Original and
@@ -282,6 +291,7 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
 
   const act = {
     start: () => void start(),
+    startAgain: () => void start(true),
     pause: () => void api.pauseItems(s.itemIds).catch(() => undefined),
     resume: () => void api.startItems(s.itemIds).catch(() => undefined),
     remove: () =>
@@ -308,6 +318,7 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
       // the whole answer) is cancelled first, or the core would hand the same menu back.
       footer={<Actions s={s} act={act} onRetry={() => s.url && (leavePage(s.url), dispatchVideo({ type: "detect", url: s.url }))} onDetect={detect} draft={draft} />}
     >
+      {s.duplicateOf ? <AlreadyDownloaded id={s.duplicateOf} onAgain={act.startAgain} /> : null}
       {s.step === "idle" ? (
         <UrlForm
           draft={draft}
@@ -373,7 +384,7 @@ function Actions({
   draft,
 }: {
   s: State;
-  act: { start: () => void; pause: () => void; resume: () => void; remove: () => void };
+  act: { start: () => void; startAgain: () => void; pause: () => void; resume: () => void; remove: () => void };
   onRetry: () => void;
   onDetect: () => void;
   draft: string;
@@ -402,13 +413,14 @@ function Actions({
         <div className="upd-actions">
           {/* 0.8 (bug 6): the button is enabled exactly when the download can start (the whole
               answer is here) — the same fact the "getting ready" message is read from. */}
-          <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={act.start} disabled={!s.canStart || !s.choice}>
+          <button type="button" className="m-btn m-btn--primary m-btn--full m-btn--lg" onClick={s.duplicateOf ? act.startAgain : act.start} disabled={!s.canStart || !s.choice}>
             <Icon name="download" size={18} />
             {/* 0.8 (bug 3): the button names what the sheet will download, from the one
                 selection: Audio · Convert names its chip ("Download MP3"); Audio · Original
                 and every video quality say "Download". 1.0 (bug 9): the label lives in a box
                 as wide as its longest text, so a chip change re-flows nothing. */}
             <span className="vid-dl-label">{(() => {
+              if (s.duplicateOf) return t("Download again");
               const sel = audioSelection(s, s.info);
               return sel.buttonFormat ? t("Download {fmt}", { fmt: sel.buttonFormat.toUpperCase() }) : t("Download");
             })()}</span>
@@ -900,6 +912,41 @@ function Done({ s, onOpen }: { s: State; onOpen: () => void }) {
         <button type="button" className="m-btn m-btn--tonal m-btn--full" onClick={onOpen}>
           <Icon name="open-file" size={18} />
           {t("Open")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** 1.0 (bug 6): this page is already in the list — said before a second copy is taken, with
+ *  the earlier download's own state and a way forward (open it, resume it, or take a second
+ *  copy on purpose). The same card Add URL shows for a file. */
+function AlreadyDownloaded({ id, onAgain }: { id: string; onAgain: () => void }) {
+  const existing = useApp((st) => st.items[id]);
+  if (!existing) return null;
+  const done = existing.status === "completed";
+  return (
+    <div className="m-dup-card" role="alert">
+      <div className="m-dup-card__head">
+        <span className="m-dup-card__icon"><Icon name="warning" size={18} /></span>
+        <div className="m-dup-card__info">
+          <div className="m-dup-card__title">{t("Already in your downloads")}</div>
+          <div className="m-dup-card__meta m-truncate">{existing.fileName}</div>
+        </div>
+      </div>
+      <div className="m-dup-card__actions">
+        <button
+          type="button"
+          className="m-btn m-btn--sm"
+          style={{ flex: 1 }}
+          onClick={() => void (done ? openDownloadedFile(existing) : api.startItems([id]).catch(() => undefined))}
+        >
+          <Icon name={done ? "open-file" : "play"} size={16} />
+          <span>{done ? t("Open") : t("Resume")}</span>
+        </button>
+        <button type="button" className="m-btn m-btn--sm m-btn--primary" style={{ flex: 1 }} onClick={onAgain}>
+          <Icon name="download" size={16} />
+          <span>{t("Download again")}</span>
         </button>
       </div>
     </div>

@@ -64,6 +64,9 @@ export interface VideoState {
   category: "video" | "music" | null;
   /** The ids of the downloads this flow started (one, or a playlist's). */
   itemIds: string[];
+  /** 1.0 (bug 6): the download already in the list for this page, when Download was tapped
+   *  and there is one — the sheet asks before a second copy is taken. Null otherwise. */
+  duplicateOf: string | null;
   /** 0..1 across every item. */
   progress: number | null;
   /** 1.0: how far the conversion is (0..1), read from the converter's own reports; null
@@ -96,7 +99,10 @@ export type VideoAction =
   | { type: "pickConvert"; fmt: ConvertFormat | null }
   /** 0.8: the whole answer behind a quick menu did not land in time (the sheet's own clock). */
   | { type: "preparing_expired" }
-  | { type: "start" }
+  /** 1.0: `duplicateOf` is the list's own download of this page, when there is one: the
+   *  download does not start until the person says so (`startAgain`). */
+  | { type: "start"; duplicateOf?: string | null }
+  | { type: "startAgain" }
   | { type: "started"; itemId: string; itemIdList: string[] }
   | { type: "progress"; itemId: string; received: number; total: number; speed: number; eta: number; now?: number }
   | { type: "item"; itemId: string; status: "active" | "paused" | "completed" | "error"; path?: string; fileName?: string; message?: string }
@@ -116,6 +122,7 @@ export const initialVideo = (): VideoState => ({
   canStart: false,
   category: null,
   itemIds: [],
+  duplicateOf: null,
   progress: null,
   convertProgress: null,
   received: 0,
@@ -351,6 +358,19 @@ export function runFigures(s: Pick<VideoState, "progress" | "received" | "total"
   return { pct, bytes, speed, eta };
 }
 
+/** The download already in the list for this page (1.0, bug 6): the newest one that is not
+ *  in Trash, by the page link the job filed it under. A person who taps Download three times
+ *  used to get three same-name copies; the sheet asks instead. */
+export function findDuplicate(items: Record<string, Pick<DownloadItem, "id" | "media" | "trashed" | "addedAt" | "url"> | undefined>, pageUrl: string): DownloadItem | null {
+  let best: DownloadItem | null = null;
+  for (const i of Object.values(items)) {
+    if (!i || i.trashed) continue;
+    if (i.media?.pageUrl !== pageUrl && i.url !== pageUrl) continue;
+    if (!best || (i.addedAt ?? 0) > (best.addedAt ?? 0)) best = i as DownloadItem;
+  }
+  return best;
+}
+
 /** 0.8 (bug 13): the default quality never goes past 1080p…
  *  (Rez's 0.7 test: 2160p60 at 4.14 GB was selected from the first moment). */
 export const SAFE_DEFAULT_HEIGHT = 1080;
@@ -577,9 +597,17 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
         // video pick and its Video category — never a video labelled Music).
         category: sound ? "music" : categoryOf(s.choice),
       };
-    case "start":
+    case "start": {
       // From the menu too: the download waits for the whole answer by itself and goes on.
-      return s.step === "ready" && s.canStart && s.choice ? { ...s, step: "starting", progress: null, convertProgress: null, received: 0, total: 0, speed: 0, eta: 0, detail: null } : s;
+      if (s.step !== "ready" || !s.canStart || !s.choice) return s;
+      // 1.0 (bug 6): this page is already in the list — ask before a second copy is taken.
+      if (a.duplicateOf && s.duplicateOf !== a.duplicateOf) return { ...s, duplicateOf: a.duplicateOf };
+      return { ...s, step: "starting", duplicateOf: null, progress: null, convertProgress: null, received: 0, total: 0, speed: 0, eta: 0, detail: null };
+    }
+    case "startAgain":
+      // The person chose to download it again knowing it is in the list.
+      if (s.step !== "ready" || !s.canStart || !s.choice) return s;
+      return { ...s, step: "starting", duplicateOf: null, progress: null, convertProgress: null, received: 0, total: 0, speed: 0, eta: 0, detail: null };
     case "started":
       // 1.0: no percent until the first byte is read — a 0 here read as "0 %" beside a card
       // that was already counting (the indeterminate bar is what "nothing yet" looks like).
