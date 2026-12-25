@@ -209,7 +209,7 @@ export function mediaQuality(item: DownloadItem): string | null | undefined {
   const stored = item.media?.quality;
   if (!stored) return stored;
   const ext = fileExtension(item.fileName);
-  if (item.media && (ext === "mp3" || ext === "flac" || ext === "opus" || ext === "m4a")) {
+  if (ext === "mp3" || ext === "flac" || ext === "opus" || ext === "wav" || ext === "m4a") {
     const original = ext === "m4a" && /original AAC/i.test(stored);
     return original ? "M4A (original AAC)" : ext.toUpperCase();
   }

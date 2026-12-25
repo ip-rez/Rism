@@ -125,6 +125,17 @@ describe("1.1 · the card's format label is the file's real output format", () =
     expect(metaLine(unknown, [])).toContain("Audio · Opus (original)");
   });
 
+  it("uppercase extensions, extension-less names and missing media stay honest", () => {
+    expect(metaLine(makeItem({ fileName: "Song.FLAC" }), [])).toContain("FLAC");
+    const noExt = makeItem({
+      fileName: "songfile",
+      media: { quality: "Audio · M4A (original AAC)", site: "youtu.be" },
+    });
+    expect(metaLine(noExt, [])).toContain("Audio · M4A (original AAC)");
+    const noMedia = makeItem({ fileName: "Song.flac", media: null });
+    expect(metaLine(noMedia, [])).not.toContain("FLAC ·");
+  });
+
   it("the host, the order and the Persian-safe meta structure stay intact", () => {
     // The line is still "host · quality" and the quality part is pure Latin — no new
     // direction rules are needed; the 1.0 RTL rules keep applying untouched.
