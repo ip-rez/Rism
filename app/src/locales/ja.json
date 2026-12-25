@@ -1532,5 +1532,7 @@
   "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 はどこでも再生でき、サイズも小さいままです。ソースから再エンコードされます。",
   "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus は小さくて良好です。再生できるアプリでは最適ですが、すべての車やテレビで再生できるわけではありません。",
   "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A はほとんどどこでも再生できます。256 kbps で再エンコードされます。",
-  "Download {fmt} again": "{fmt} を再ダウンロード"
+  "Download {fmt} again": "{fmt} を再ダウンロード",
+  "Converting to {format} didn't work. Try Audio · Original instead.": "{format} への変換に失敗しました。代わりに「音声 · オリジナル」をお試しください。",
+  "The conversion didn't work. Try Audio · Original instead.": "変換に失敗しました。代わりに「音声 · オリジナル」をお試しください。"
 }

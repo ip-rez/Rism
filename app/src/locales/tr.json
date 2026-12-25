@@ -1557,5 +1557,7 @@
   "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 her yerde çalar ve küçük kalır. Kaynaktan yeniden kodlanır.",
   "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus küçük ve iyidir; onu çalan uygulamalarda en iyisidir, her arabada veya televizyonda değil.",
   "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A neredeyse her yerde çalar. 256 kbps ile yeniden kodlanır.",
-  "Download {fmt} again": "{fmt} indir (yeniden)"
+  "Download {fmt} again": "{fmt} indir (yeniden)",
+  "Converting to {format} didn't work. Try Audio · Original instead.": "{format} biçimine dönüştürülemedi. Bunun yerine Ses · Orijinal'i deneyin.",
+  "The conversion didn't work. Try Audio · Original instead.": "Dönüştürme başarısız oldu. Bunun yerine Ses · Orijinal'i deneyin."
 }

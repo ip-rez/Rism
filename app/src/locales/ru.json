@@ -1607,5 +1607,7 @@
   "MP3 plays everywhere and stays small. It is re-encoded from the source.": "MP3 воспроизводится везде и остаётся маленьким. Он заново кодируется из источника.",
   "Opus is small and good; best in apps that play it, not in every car or TV.": "Opus маленький и хороший; лучше всего в приложениях, которые его играют, не в каждой машине или телевизоре.",
   "M4A plays almost everywhere. It is re-encoded at 256 kbps.": "M4A воспроизводится почти везде. Он заново кодируется в 256 кбит/с.",
-  "Download {fmt} again": "Скачать {fmt} ещё раз"
+  "Download {fmt} again": "Скачать {fmt} ещё раз",
+  "Converting to {format} didn't work. Try Audio · Original instead.": "Не удалось преобразовать в {format}. Попробуйте «Аудио · Оригинал».",
+  "The conversion didn't work. Try Audio · Original instead.": "Преобразование не удалось. Попробуйте «Аудио · Оригинал»."
 }

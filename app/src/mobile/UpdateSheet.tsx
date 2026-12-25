@@ -35,6 +35,60 @@ export const SPEED_WINDOW_MS = 3_000;
 /** The first reading waits for this much time, so one burst is never "the speed". */
 const SPEED_MIN_SPAN_MS = 500;
 
+export type ProgressSample = { received: number; total: number; speed: number; eta: number | undefined };
+
+/** 1.2 (performance): one store update a frame, whatever the line does. The core reports a
+ *  sample after EVERY chunk it reads (500–4000 for one APK on a fast line), and the sheet
+ *  used to dispatch — and so re-render itself, its motion shell and its footer — once per
+ *  sample. Every sample still feeds the smoothed speed (a reading over a window needs them
+ *  all); only the SHOWING is coalesced to one a frame, and the last sample is always the one
+ *  shown. Pure over its clock: the tests drive `flush`. */
+export function createProgressCoalescer(
+  show: (s: ProgressSample) => void,
+  now: () => number = () => performance.now(),
+  schedule: ((run: () => void) => number) | null = typeof requestAnimationFrame === "function"
+    ? (run) => requestAnimationFrame(run)
+    : null,
+) {
+  let smooth: Smoothed | null = null;
+  let pending: ProgressSample | null = null;
+  let frame = 0;
+  const deliver = () => {
+    frame = 0;
+    const s = pending;
+    pending = null;
+    if (s) show(s);
+  };
+  return {
+    /** Feeds one sample from the device. */
+    push(received: number, total: number) {
+      smooth = smoothedRate(smooth, received, now());
+      const eta = deriveEta(received, total, smooth.speed);
+      pending = { received, total, speed: smooth.speed, eta: eta ?? undefined };
+      if (!frame && schedule) frame = schedule(deliver);
+    },
+    /** A new download, or a resume: the speed is measured from the next sample on. */
+    restart() {
+      smooth = null;
+    },
+    /** Shows what is waiting now (the end of a burst, or before the sheet goes away). */
+    flush: () =>
+      new Promise<void>((resolve) => {
+        if (frame && cancel) cancel(frame);
+        deliver();
+        resolve();
+      }),
+    stop() {
+      if (frame && cancel) cancel(frame);
+      frame = 0;
+      pending = null;
+    },
+  };
+  function cancel(_id: number) {
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(_id);
+  }
+}
+
 export function smoothedRate(prev: Smoothed | null, received: number, at: number): Smoothed {
   const lastAt = prev?.window[prev.window.length - 1]?.[0] ?? 0;
   // A new download (or a resume): the bytes on disk are a starting point, not a burst.
@@ -136,36 +190,41 @@ export function UpdateSheet({ open, onClose }: { open: boolean; onClose: () => v
   // a window of the samples (`smoothedRate`), never off the last two — the pair-reading made
   // it swing between 92 KB/s and 39 MB/s on a steady line, and the time left with it. A new
   // download or a resume starts the window over.
-  const smooth = useRef<Smoothed | null>(null);
+  const coalesce = useRef<ReturnType<typeof createProgressCoalescer> | null>(null);
   useEffect(() => {
     let off: (() => void) | undefined;
     let alive = true;
     let stale = 0;
-    void onAppEvent<[number, number]>("update-progress", ([received, total]) => {
-      const s = smoothedRate(smooth.current, received, performance.now());
-      smooth.current = s;
-      const eta = deriveEta(received, total, s.speed);
-      dispatch({ type: "progress", received, total, speed: s.speed, eta: eta ?? undefined });
+    const c = createProgressCoalescer((s) => {
+      dispatch({ type: "progress", received: s.received, total: s.total, speed: s.speed, eta: s.eta });
       // No event for a while: the speed is not "the last one for ever".
       window.clearTimeout(stale);
-      if (s.speed > 0) stale = window.setTimeout(() => dispatch({ type: "progress", received, total, speed: 0, eta: 0 }), SPEED_STALE_MS);
-    }).then((unlisten) => {
-      if (alive) off = unlisten;
-      else unlisten();
+      if (s.speed > 0) stale = window.setTimeout(() => dispatch({ type: "progress", received: s.received, total: s.total, speed: 0, eta: 0 }), SPEED_STALE_MS);
     });
+    coalesce.current = c;
+    void onAppEvent<[number, number]>("update-progress", ([received, total]) => c.push(received, total)).then(
+      (unlisten) => {
+        if (alive) off = unlisten;
+        else unlisten();
+      },
+    );
     return () => {
       alive = false;
       off?.();
+      c.stop();
+      coalesce.current = null;
       window.clearTimeout(stale);
     };
   }, []);
+  const step = state.step;
   useEffect(() => {
-    // A new download (a start or a resume) measures its speed from its own first event.
-    if (state.step === "downloading" && state.received === 0) smooth.current = null;
-  }, [state.step, state.received]);
+    // A new download, or a resume from paused: the speed is measured from the next sample on
+    // (1.2: a resume keeps the bytes on disk, so "received === 0" is no longer the signal).
+    if (step === "downloading") coalesce.current?.restart();
+  }, [step]);
 
   const download = async () => {
-    smooth.current = null;
+    coalesce.current?.restart();
     dispatch({ type: "download" });
     try {
       const path = await api.downloadUpdate();
