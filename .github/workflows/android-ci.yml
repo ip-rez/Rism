@@ -350,14 +350,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_DIR: ${{ runner.temp }}/release
-          TAG: v1.1.0-beta.1
-          VERSION_DISPLAY: 1.1-beta
+          TAG: v1.2.0-beta.1
+          VERSION_DISPLAY: 1.2-beta
         run: |
           mkdir -p "$RELEASE_DIR"
           # Each verified APK is copied under the name the in-app updater parses:
-          # `Rism-<version>-<abi>.apk` (Rism-1.1-beta-arm64-v8a.apk for this beta line).
+          # `Rism-<version>-<abi>.apk` (Rism-1.2-beta-arm64-v8a.apk for this beta line).
           # Sizes go into the release notes (`abi<TAB>MB` per line). apks.tsv is written in app/.
-          VERSION_DISPLAY="1.1-beta"
+          VERSION_DISPLAY="1.2-beta"
           : > "$RELEASE_DIR/sizes.tsv"
           while IFS=$'\t' read -r abi bytes path; do
             cp "$path" "$RELEASE_DIR/Rism-${VERSION_DISPLAY}-${abi}.apk"
@@ -369,15 +369,21 @@ jobs:
           # The sizes go to the build log (the report reads them from there), not to the note.
           sizes = [l.split("\t") for l in pathlib.Path(os.environ["RELEASE_DIR"], "sizes.tsv").read_text().splitlines() if l]
           print("APK sizes (MB): " + ", ".join(f"{abi}={mb}" for abi, mb in sizes))
-          # What is new in this release (1.1): in the user's words, short, and nothing a person
+          # What is new in this release (1.2): in the user's words, short, and nothing a person
           # cannot act on — no commit, build, package or size talk in this part (the updater
           # sheet shows exactly this section). Truthful: what changed in the code, and no claim
           # about a phone it has not been tried on.
           whats_new = (
               "## What's new\n\n"
-              "- **The format under a finished download is the file's own.** A converted FLAC, "
-              "MP3 or Opus card no longer says M4A (original AAC); that label is kept only for "
-              "the unconverted original track, and your earlier downloads are corrected too.\n\n"
+              "- **The update sheet's text stays steady.** Starting, percent, size and speed "
+              "now update in place instead of overlapping the previous text.\n"
+              "- **A paused update is found again.** Closing the sheet after Pause and opening "
+              "App updates again now takes you straight back to Resume.\n"
+              "- **Only What's new after an update.** The latest-version sheet now opens only "
+              "when you check for updates yourself.\n"
+              "- **Opus conversion works and MP3 converts faster.** Failed conversions now show "
+              "a short message instead of raw technical text, and finished update files are "
+              "removed after installation.\n\n"
           )
           # The note IS the What's new. The 0.8 updater on a phone shows this whole body under
           # its "Show all", so there is no commit, build, package or size talk anywhere in it:
