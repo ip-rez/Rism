@@ -993,6 +993,28 @@ impl VideoJob {
         f(&mut self.state.lock());
     }
 
+    /// The finishing stage begins (1.3): the download is whole, so the bytes read the whole
+    /// file from here on — never the "0 B" of a share the core never updated.
+    fn begin_converting(&self, input_bytes: u64) {
+        self.set(|s| {
+            s.status = Status::Processing;
+            s.speed = 0;
+            s.downloaded = input_bytes;
+            s.total = Some(input_bytes);
+            s.fraction = None;
+        });
+    }
+
+    /// One report of the finishing stage: the text line, and — for a conversion — the share
+    /// the bar follows (the one reading every view shows, 1.3).
+    fn apply_post_progress(&self, p: &YtProgress) {
+        self.set(|s| {
+            s.fraction = conversion_share(p.stage, p.percent);
+            let pct = p.percent.map(|v| format!(" {v:.0}%")).unwrap_or_default();
+            s.detail = Some(format!("{}{pct}", stage_label(p.stage)));
+        });
+    }
+
     fn stop(&self, kind: StopKind) {
         *self.stop.lock() = Some(kind);
         for h in self.handles.lock().iter() {
@@ -1355,11 +1377,6 @@ impl VideoJob {
         self.ensure_whole_tracks(core, item, &plan, &stored, &pieces, &temp, connections)
             .await?;
 
-        self.set(|s| {
-            s.status = Status::Processing;
-            s.detail = Some(post_stage_label(&plan.post, !pieces.is_empty()).to_string());
-            s.speed = 0;
-        });
         plan.post.set_input_dir(&temp);
         check_room_to_merge(&plan.post)?;
         // How much media went in, read before the post-process may consume the inputs: the
@@ -1373,6 +1390,10 @@ impl VideoJob {
             .filter_map(|p| std::fs::metadata(p).ok())
             .map(|m| m.len())
             .sum();
+        // 1.3: the download is whole from here — the bytes read the whole file, and the
+        // converter's percent becomes the bar's share for every view (see `apply_post_progress`).
+        self.begin_converting(inputs_len);
+        self.set(|s| s.detail = Some(post_stage_label(&plan.post, !pieces.is_empty()).to_string()));
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<YtProgress>();
         let post = core
             .0
@@ -1383,8 +1404,7 @@ impl VideoJob {
             tokio::select! {
                 r = &mut post => break r.map_err(|e| anyhow!("{e}"))?,
                 Some(p) = rx.recv() => {
-                    let pct = p.percent.map(|v| format!(" {v:.0}%")).unwrap_or_default();
-                    self.set(|s| s.detail = Some(format!("{}{pct}", stage_label(p.stage))));
+                    self.apply_post_progress(&p);
                 }
             }
         };
@@ -2164,6 +2184,19 @@ pub(crate) fn post_stage_label(post: &rism_video::PostProcess, cutting: bool) ->
         }
         None => "Muxing with ffmpeg",
     }
+}
+
+/// How far a conversion is, as the share the progress bar follows (1.3). The core used to say
+/// the percent only in the text (`detail = "Converting 22%"`), and the card — which reads the
+/// share, not the text — stayed on "Processing · 0.0 % · 0 B" while the sheet parsed 22 % out
+/// of that text (Rez's 1.2 phone). One reading for every view: the converter's percent goes
+/// into `fraction` as well. `None` for any other stage (a merge, a cut) and until the encoder
+/// reports a percent.
+fn conversion_share(stage: Stage, percent: Option<f64>) -> Option<f64> {
+    if stage != Stage::Converting {
+        return None;
+    }
+    percent.map(|v| (v / 100.0).clamp(0.0, 1.0))
 }
 
 /// Mark a temp folder hidden on Windows (dot-folders are hidden elsewhere already).
@@ -3564,6 +3597,61 @@ mod tests {
         // A video's finishing (a merge, a rename): the words stay what they were.
         assert_eq!(post_stage_label(&post("mp4", None), false), "Muxing with ffmpeg");
         assert_eq!(post_stage_label(&post("m4a", Some(conversion(AudioFormat::Flac))), true), "Cutting the part");
+    }
+
+    /// A job the way it exists while the converter runs: the streams are all in (no engine
+    /// handle is left), the item is `processing`, and the converter reports through here.
+    fn converting_job() -> Arc<VideoJob> {
+        Arc::new(VideoJob {
+            state: Mutex::new(VideoState {
+                status: Status::Processing,
+                detail: Some("Converting".into()),
+                ..Default::default()
+            }),
+            handles: Mutex::new(Vec::new()),
+            cancel: CancellationToken::new(),
+            stop: Mutex::new(None),
+            recovered: Mutex::new(HashMap::new()),
+        })
+    }
+
+    #[test]
+    fn a_conversion_reports_its_percent_as_the_share_not_only_as_text() {
+        // 1.3, Rez's 1.2 phone: the sheet said "Converting 22 %" and the card behind it said
+        // "Processing · 0.0 % · 0 B / 35.9 MB". The percent lived only in the text, which the
+        // card never reads. Now the same reading is the bar's share for every view.
+        let job = converting_job();
+        let item = DownloadItem { size: Some(37_626_060), ..Default::default() };
+        job.begin_converting(37_626_060);
+        for pct in [8.0, 16.0, 24.0] {
+            job.apply_post_progress(&YtProgress { stage: Stage::Converting, percent: Some(pct), ..Default::default() });
+            let p = job.progress(&item);
+            let want = pct / 100.0;
+            assert!((p.fraction.unwrap_or(-1.0) - want).abs() < 1e-9, "at {pct} % the share is {want}, got {:?}", p.fraction);
+            assert_eq!(p.detail.as_deref(), Some(&format!("Converting {pct:.0}%")));
+            // The download is whole: the bytes line reads the whole file, never "0 B".
+            assert_eq!((p.downloaded, p.size), (37_626_060, None), "the bytes are the whole file and the bar follows the share");
+        }
+        // Any other finishing stage is not a conversion: no share, whatever it reports.
+        job.apply_post_progress(&YtProgress { stage: Stage::Merging, percent: Some(50.0), ..Default::default() });
+        assert_eq!(job.progress(&item).fraction, None);
+        // The first line, before the encoder has a percent: the stage is named, no share yet.
+        job.apply_post_progress(&YtProgress { stage: Stage::Converting, percent: None, ..Default::default() });
+        assert_eq!(job.progress(&item).fraction, None);
+        assert_eq!(job.progress(&item).detail.as_deref(), Some("Converting"));
+    }
+
+    #[test]
+    fn the_conversion_share_ends_with_the_conversion() {
+        let job = converting_job();
+        let item = DownloadItem::default();
+        job.begin_converting(1000);
+        job.apply_post_progress(&YtProgress { stage: Stage::Converting, percent: Some(40.0), ..Default::default() });
+        assert_eq!(job.progress(&item).fraction, Some(0.4));
+        job.apply_post_progress(&YtProgress { stage: Stage::Finished, percent: Some(100.0), ..Default::default() });
+        // The finished file is reported by its size, as every completed download is.
+        assert_eq!(job.progress(&item).fraction, None);
+        assert_eq!(job.progress(&item).status, Status::Processing);
     }
 
     #[test]
