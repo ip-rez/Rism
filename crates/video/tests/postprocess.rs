@@ -161,6 +161,70 @@ fn args_part_cut() {
     assert!(a.contains("-ss 0.750 -t 5.500 -i a.webm -map 0:a:0"), "{a}");
 }
 
+
+#[test]
+fn opus_is_written_into_an_ogg_container_never_a_muxer_named_opus() {
+    // 1.2 (bug 4): the 1.1 phone failed every Opus conversion with "Requested output format
+    // 'opus' is not known". FFmpeg has no muxer by that name: Opus lives in Ogg. The argv
+    // proof in CI wrote `-f ogg` by hand and never ran the app's own args, and the host
+    // ffmpeg (where the conversion tests run) accepts the name by extension — so both were
+    // green while the phone was red. This pins the app's argv for an encode.
+    let mut job = base_job(Path::new("a.opus"));
+    job.audio_conversion = Some(AudioConversion {
+        format: AudioFormat::Opus,
+        bitrate_kbps: Some(160),
+        source_codec: None,
+    });
+    let inputs = FfmpegInputs {
+        main: "a.m4a".into(),
+        ..Default::default()
+    };
+    let a = build_ffmpeg_args(&job, &inputs, Path::new("a.tmp.opus"));
+    let pairs: Vec<(&str, &str)> = a
+        .windows(2)
+        .filter(|w| w[0] == "-f")
+        .map(|w| (w[0].as_str(), w[1].as_str()))
+        .collect();
+    assert!(
+        pairs.iter().any(|(_, v)| *v == "ogg"),
+        "the output muxer is ogg (Opus in Ogg): {a:?}"
+    );
+    assert!(
+        !pairs.iter().any(|(_, v)| *v == "opus"),
+        "no muxer is named opus — the phone refused it: {a:?}"
+    );
+}
+
+#[test]
+fn mp3_keeps_its_320k_and_encodes_at_the_fast_lame_level() {
+    // 1.2 (Rez): "MP3 is slow, FLAC is fast — I want both fast." LAME's compression level
+    // (0 fastest … 9 slowest, default 5) only trades encode time for quality DECISIONS; in
+    // CBR (`-b:a`) the stream's bitrate is what it says whatever the level. The app asks for
+    // level 1 and keeps `-b:a 320k`: the output bitrate does not move, the encode is quicker.
+    let mut job = base_job(Path::new("a.mp3"));
+    job.audio_conversion = Some(AudioConversion {
+        format: AudioFormat::Mp3,
+        bitrate_kbps: Some(320),
+        source_codec: None,
+    });
+    let inputs = FfmpegInputs {
+        main: "a.m4a".into(),
+        ..Default::default()
+    };
+    let a = build_ffmpeg_args(&job, &inputs, Path::new("a.tmp.mp3"));
+    assert!(a.contains(&"-b:a".to_string()) && a.contains(&"320k".to_string()), "{a:?}");
+    let level = a.windows(2).find(|w| w[0] == "-compression_level").map(|w| w[1].clone());
+    assert_eq!(level.as_deref(), Some("1"), "{a:?}");
+    // A VBR ask (`-q:a`) has no bitrate to keep: the level still only says how hard LAME tries.
+    job.audio_conversion = Some(AudioConversion {
+        format: AudioFormat::Mp3,
+        bitrate_kbps: None,
+        source_codec: None,
+    });
+    let a = build_ffmpeg_args(&job, &inputs, Path::new("a.tmp.mp3"));
+    assert!(a.contains(&"-q:a".to_string()) && !a.contains(&"-b:a".to_string()), "{a:?}");
+}
+
 #[test]
 fn args_audio_conversions() {
     let mut job = base_job(Path::new("a.mp3"));

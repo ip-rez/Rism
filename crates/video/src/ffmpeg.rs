@@ -445,6 +445,12 @@ pub fn build_ffmpeg_args(job: &PostProcess, inp: &FfmpegInputs, out_tmp: &Path) 
         match conv.format {
             AudioFormat::Mp3 => {
                 a.extend([s("-c:a"), s("libmp3lame")]);
+                // 1.2 (Rez: "MP3 is slow, FLAC is fast — I want both fast"). LAME's compression
+                // level (0 fastest … 9 slowest, default 5) is how hard it searches for the best
+                // model; in CBR the stream's bitrate is `-b:a` whatever the level, so level 1
+                // encodes faster with the same 320k. Measured on CI before/after (the timing
+                // test prints both).
+                a.extend([s("-compression_level"), s("1")]);
                 match conv.bitrate_kbps {
                     Some(b) => a.extend([s("-b:a"), format!("{b}k")]),
                     None => a.extend([s("-q:a"), s("0")]),
@@ -483,7 +489,10 @@ pub fn build_ffmpeg_args(job: &PostProcess, inp: &FfmpegInputs, out_tmp: &Path) 
         let fmt = match conv.format {
             AudioFormat::Mp3 => "mp3",
             AudioFormat::M4a => "ipod",
-            AudioFormat::Opus => "opus",
+            // 1.2 (bug 4): Opus lives in an Ogg container. FFmpeg has NO muxer named `opus`
+            // (the 1.1 phone: "Requested output format 'opus' is not known"); the minimal
+            // build has `ogg` and nothing else that takes Opus.
+            AudioFormat::Opus => "ogg",
             AudioFormat::Flac => "flac",
             AudioFormat::Wav => "wav",
         };

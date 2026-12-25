@@ -69,6 +69,17 @@ fn ffprobe_info(ffprobe: &Path, file: &Path) -> (String, f64) {
     (name, duration)
 }
 
+/// The audio stream's bitrate as ffprobe reads it (bits a second).
+fn ffprobe_bitrate(ffprobe: &Path, file: &Path) -> i64 {
+    let out = std::process::Command::new(ffprobe)
+        .args(["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=bit_rate", "-of", "default=noprint_wrappers=1:nokey=1"])
+        .arg(file)
+        .output()
+        .expect("ffprobe runs");
+    assert!(out.status.success(), "ffprobe reads {}: {}", file.display(), String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().parse::<i64>().unwrap_or(0)
+}
+
 /// A page whose answer is ONE sound track (the AAC one YouTube serves), fetched through the
 /// resolver's stream — the shape the sheet's Audio rows are built from.
 fn page(track: &str) -> String {
@@ -575,4 +586,83 @@ async fn opus_source_converts_to_flac_and_refuses_m4a_before_downloading() {
     let bad_item = wait_done(&core, &bad[0].id).await;
     assert_eq!(bad_item.status, Status::Failed, "Opus -> M4A must be refused");
     assert!(!bad_item.path().is_file(), "no file left for a refused conversion");
+}
+
+/// 1.2: how long each chip's encode takes with the APP'S OWN ARGV (never a hand-written
+/// command), on the same 20 s source — the number Rez asked for ("FLAC is much faster than
+/// MP3; I want both fast"). MP3 is timed twice: with LAME's default level (what 1.1 shipped)
+/// and with the level the app asks for now, so CI itself prints the before/after. Run by CI
+/// twice: with the host ffmpeg, and again with the minimal build the APK ships (the proof
+/// build with the identical enable set) — the second one is the phone's converter. Prints
+/// `1.2 timing <chip> [<variant>]: <ms>`; CI requires a line per chip. The numbers are
+/// RELATIVE (a runner is not a phone — said in the report), not a latency promise.
+#[test]
+fn the_four_chips_conversion_timing_with_the_apps_own_argv() {
+    let ffmpeg = match which("ffmpeg") {
+        Some(f) => f,
+        None => {
+            eprintln!("ffmpeg not on PATH, skipping");
+            return;
+        }
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let m4a = make_m4a(&ffmpeg, tmp.path());
+    let src = tmp.path().join("src.m4a");
+    std::fs::write(&src, &m4a).unwrap();
+    let args_for = |out: &Path, fmt: rism_video::AudioFormat, kbps: Option<u32>| -> Vec<String> {
+        let job = rism_video::PostProcess {
+            inputs: vec![],
+            output_path: out.to_path_buf(),
+            container: rism_video::Container::Mp4,
+            audio_conversion: Some(rism_video::AudioConversion { format: fmt, bitrate_kbps: kbps, source_codec: None }),
+            metadata: None,
+            chapters: vec![],
+            embed_subtitles: false,
+            embed_thumbnail: false,
+            embed_chapters: false,
+            write_subtitles: false,
+            subtitle_format: rism_video::SubtitleFiles::Original,
+            write_thumbnail: false,
+            sponsorblock: None,
+            duration: Some(SECS as f64),
+            delete_inputs: false,
+            cut: None,
+        };
+        rism_video::ffmpeg::build_ffmpeg_args(
+            &job,
+            &rism_video::FfmpegInputs { main: src.clone(), ..Default::default() },
+            out,
+        )
+    };
+    let time_it = |label: &str, mut args: Vec<String>| {
+        // Warm the file cache once so the first chip does not pay for reading the source.
+        let _ = std::fs::read(&src).unwrap();
+        // Three runs, the best one: a shared runner's noise is on the slow side, never the fast.
+        let mut best = u128::MAX;
+        let mut ok = false;
+        for _ in 0..3 {
+            let t = std::time::Instant::now();
+            let st = std::process::Command::new(&ffmpeg).args(&args).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().unwrap();
+            best = best.min(t.elapsed().as_millis());
+            ok = st.success();
+        }
+        assert!(ok, "{label}: the app's own argv failed: {args:?}");
+        let out = args.pop().unwrap();
+        assert!(Path::new(&out).is_file() && std::fs::metadata(&out).unwrap().len() > 1000, "{label}: a real file");
+        eprintln!("1.2 timing {label}: {best} ms");
+    };
+    time_it("mp3", args_for(&tmp.path().join("t.mp3"), rism_video::AudioFormat::Mp3, Some(320)));
+    time_it("flac", args_for(&tmp.path().join("t.flac"), rism_video::AudioFormat::Flac, None));
+    time_it("opus", args_for(&tmp.path().join("t.opus"), rism_video::AudioFormat::Opus, Some(160)));
+    time_it("m4a", args_for(&tmp.path().join("t.m4a"), rism_video::AudioFormat::M4a, None));
+    // The before: the same MP3 argv with LAME's default level (what 1.1 shipped = level 5).
+    let mut before = args_for(&tmp.path().join("t-before.mp3"), rism_video::AudioFormat::Mp3, Some(320));
+    let i = before.iter().position(|a| a == "-compression_level").expect("the app sets the level");
+    before.drain(i..i + 2);
+    time_it("mp3 before", before);
+    // The output bitrate did not move with the level: the MP3 is still 320 kbps (±2 %).
+    let ffprobe = which("ffprobe").expect("ffprobe is on PATH in CI");
+    let kbps = ffprobe_bitrate(&ffprobe, &tmp.path().join("t.mp3")) / 1000;
+    assert!((314..=326).contains(&kbps), "the MP3 is 320 kbps whatever the level, ffprobe says {kbps} kb/s");
+    eprintln!("1.2 timing mp3 bitrate: {kbps} kb/s (ffprobe)");
 }
