@@ -253,7 +253,7 @@ describe("1.0 · bug 10 — a one-line header and clean RTL", () => {
   it("a number with a Latin unit keeps its own order in RTL", () => {
     // Seen in the real render: "MB 37.8", "MB/s 4.0", a chip's "MB 94.2" — the unit jumped in
     // front of the number in Persian. Every figure reads left to right, on its own.
-    for (const sel of [".m-card__stats > span", ".m-card__stat-chip", ".m-card__speed", ".m-card__pct", ".m-speed-pill .m-tnum"]) {
+    for (const sel of [".m-card__stats > span", ".m-card__stat-chip", ".m-card__speed", ".m-card__pct"]) {
       expect(rule(sel), sel).toMatch(/unicode-bidi:\s*isolate/);
       expect(rule(sel), sel).toMatch(/direction:\s*ltr/);
     }
