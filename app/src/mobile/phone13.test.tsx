@@ -113,3 +113,72 @@ describe("One speed indicator: the card's, not the header's", () => {
     expect(card).toContain("formatDuration(effectiveEta)");
   });
 });
+
+describe("A return from Recents shows the previous screen — no logo, no splash, no ghost", () => {
+  // The native layers cannot run on the host; these pin the code the phone runs (the JVM
+  // unit tests in WebViewContractTest cover the pure half).
+  const android = (rel: string) => src(`../../src-tauri/gen/android/app/src/main/${rel}`);
+  const activity = android("java/app/rism/manager/MainActivity.kt");
+  const themeDay = android("res/values/themes.xml");
+  const themeNight = android("res/values-night/themes.xml");
+  const manifest = android("AndroidManifest.xml");
+  const contract = android("java/app/rism/manager/WebViewContract.kt");
+  /** The code without its comments: the guards are about what RUNS, not what a comment recalls. */
+  const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+  it("the window behind the page is a flat colour in both themes — never the branded splash", () => {
+    for (const [name, theme] of [["day", themeDay], ["night", themeNight]] as const) {
+      expect(theme, name).toMatch(/android:windowBackground">(@color\/rism_window_bg)/);
+      expect(theme, name).not.toMatch(/splash_background/);
+      expect(theme, name).not.toMatch(/splash_logo/);
+    }
+    expect(android("res/values/colors.xml")).toMatch(/rism_window_bg">#F2F4F9</);
+    expect(android("res/values-night/colors.xml")).toMatch(/rism_window_bg">#090A0F</);
+  });
+
+  it("the application theme is the flat one; the branded one exists only for a cold start", () => {
+    expect(manifest).toMatch(/android:theme="@style\/Theme\.rism"/);
+    expect(manifest).not.toMatch(/Theme\.rism\.Splash/);
+  });
+
+  it("the window follows the page's theme, which the page already reports to Android", () => {
+    expect(activity).toMatch(/window\.setBackgroundDrawable\(/);
+    expect(activity).toMatch(/WebViewContract\.windowBackground\(barsDark, nightMode\)/);
+    expect(contract).toContain("fun windowBackground(pageDark: Boolean?, systemNight: Boolean): Int");
+    // The page's own splash (shown only while `ready` is false) is not repainted on a resume:
+    // inside `init`, `ready` only ever turns true (its initial `false` is the first line of the
+    // store's state, before any document shows).
+    const store = code(src("../lib/store.ts"));
+    const init = store.slice(store.indexOf("init: async () => {"), store.indexOf("setView: (view) =>"));
+    expect(init.length, "the init body is found").toBeGreaterThan(200);
+    expect(init).not.toMatch(/ready:\s*false/);
+  });
+
+  it("a renderer that dies is handled: priority never waived, the page rebuilt, never the app killed", () => {
+    expect(activity).toMatch(/webView\.setRendererPriorityPolicy\(\s*WebView\.RENDERER_PRIORITY_IMPORTANT,\s*WebViewContract\.RENDERER_WAIVED_WHEN_NOT_VISIBLE,?\s*\)/);
+    expect(contract).toContain("const val RENDERER_WAIVED_WHEN_NOT_VISIBLE: Boolean = false");
+    expect(activity).toMatch(/class RendererGuard\(/);
+    expect(activity).toMatch(/override fun onRenderProcessGone\(view: WebView, detail: RenderProcessGoneDetail\): Boolean/);
+    expect(activity).toMatch(/onGone\(detail\.didCrash\(\)\)\s+return true/);
+    expect(contract).toContain("fun recreateAfterRendererGone(didCrash: Boolean): Boolean = true");
+    // wry's client is kept, not replaced: the wrapper forwards the callbacks wry implements.
+    expect(activity).toMatch(/webView\.webViewClient = RendererGuard\(webView\.webViewClient\)/);
+    for (const cb of ["shouldInterceptRequest", "shouldOverrideUrlLoading", "onPageStarted", "onPageFinished", "onReceivedError"]) {
+      expect(activity, cb).toMatch(new RegExp(`inner\\.${cb}\\(`));
+    }
+  });
+
+  it("nothing recreates the activity on a plain resume, and no splash-screen API is used", () => {
+    const onResume = activity.slice(activity.indexOf("override fun onResume("), activity.indexOf("override fun onWindowFocusChanged("));
+    expect(onResume).not.toMatch(/recreate\(\)/);
+    expect(onResume).not.toMatch(/loadUrl\(/);
+    expect(activity).not.toMatch(/installSplashScreen|androidx\.core\.splashscreen/);
+    // `recreate()` appears exactly once in the file: the renderer-gone recovery.
+    expect(activity.match(/\brecreate\(\)/g)?.length).toBe(1);
+  });
+
+  it("the 0.9 viewport rule stays: no initial page scale anywhere", () => {
+    expect(code(activity)).not.toMatch(/setInitialScale/);
+    expect(code(contract)).not.toMatch(/setInitialScale/);
+  });
+});

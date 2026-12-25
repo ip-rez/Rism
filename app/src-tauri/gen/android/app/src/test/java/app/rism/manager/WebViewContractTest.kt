@@ -132,4 +132,36 @@ class WebViewContractTest {
     assertTrue(start.contains("if(!document.documentElement)return;"))
     assertTrue(start.contains(".observe(document,{childList:true,subtree:true})"))
   }
+
+  // ---- 1.3: the screen behind the page, and a renderer that dies ---------------------------------
+
+  @Test
+  fun `the window behind the page is the page's own flat colour, never the splash logo`() {
+    // Rez's 1.2 phone: a return from Recents showed the logo and a loading screen. The theme's
+    // window background was the branded splash drawable (gradient + logo), and the WebView is
+    // transparent — so every frame the WebView did not paint showed the logo.
+    assertEquals(0xFF090A0F.toInt(), WebViewContract.WINDOW_BG_DARK)
+    assertEquals(0xFFF2F4F9.toInt(), WebViewContract.WINDOW_BG_LIGHT)
+    assertEquals(WebViewContract.WINDOW_BG_DARK, WebViewContract.windowBackground(pageDark = true, systemNight = false))
+    assertEquals(WebViewContract.WINDOW_BG_LIGHT, WebViewContract.windowBackground(pageDark = false, systemNight = true))
+  }
+
+  @Test
+  fun `before the page says its theme the window follows the system's night mode`() {
+    assertEquals(WebViewContract.WINDOW_BG_DARK, WebViewContract.windowBackground(pageDark = null, systemNight = true))
+    assertEquals(WebViewContract.WINDOW_BG_LIGHT, WebViewContract.windowBackground(pageDark = null, systemNight = false))
+  }
+
+  @Test
+  fun `the renderer is never waived just because the app is in the background`() {
+    // Rism has one WebView and nothing else to free: with the default (waive when not visible)
+    // Android may kill the renderer of an app that is merely in Recents, and the page is gone.
+    assertFalse(WebViewContract.RENDERER_WAIVED_WHEN_NOT_VISIBLE)
+  }
+
+  @Test
+  fun `a renderer that crashed or was killed for memory both rebuild the page`() {
+    assertTrue(WebViewContract.recreateAfterRendererGone(didCrash = true))
+    assertTrue(WebViewContract.recreateAfterRendererGone(didCrash = false))
+  }
 }

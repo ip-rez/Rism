@@ -7,4 +7,9 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- 1.3: what the window shows behind the page until (and after) the WebView paints — the
+         page's own background. Never the branded splash again: a return from Recents showed
+         its logo as if the app had restarted (Rez's 1.2 phone). Day (light) value; the night
+         one is in values-night/. -->
+    <color name="rism_window_bg">#F2F4F9</color>
 </resources>

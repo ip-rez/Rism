@@ -1,8 +1,13 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <style name="Theme.rism" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowBackground">@drawable/splash_background</item>
+        <!-- 1.3: a flat colour, never the splash drawable. The branded one (Theme.rism.Splash,
+             styles.xml) is not this theme. The page says its own theme to MainActivity
+             (set_bars_theme), which then paints the window in the page's colour. -->
+        <item name="android:windowBackground">@color/rism_window_bg</item>
+        <!-- Day: dark icons on the light window; the system bars follow the page afterwards. -->
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
 </resources>
