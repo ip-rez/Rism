@@ -142,7 +142,10 @@ describe("0.9 · the safe area reaches the first document", () => {
   it("the insets are kept on the Activity whatever the WebView's state when they arrive", () => {
     // 0.8 on the phone: the header under the clock, the bottom navigation cut. The values were
     // pushed by evaluateJavascript from onWebViewCreate — against about:blank, before the real
-    // document existed — and an inset that arrives before the WebView exists was dropped.
+    // document existed — and an inset that arrived while no WebView existed was dropped. The
+    // WebView is created from tao's own thread, queued onto the main looper, while the first
+    // inset dispatch rides the first traversal: neither order is guaranteed, so the values are
+    // kept on the Activity either way.
     expect(code(kt())).toMatch(/private var (insetTopPx|lastTopPx|topInsetPx)\s*:/);
     expect(code(kt())).toMatch(/private var (insetBottomPx|lastBottomPx|bottomInsetPx)\s*:/);
   });
@@ -173,6 +176,17 @@ describe("0.9 · the safe area reaches the first document", () => {
     // …and the WebView that was just created gets the insets Android reported before it existed.
     const onCreate = code(kt()).slice(code(kt()).indexOf("override fun onWebViewCreate("), code(kt()).indexOf("override fun onNewIntent("));
     expect(onCreate).toMatch(/^\s*try \{ pushInsets\(\) \} catch \(t: Throwable\) \{\s*$/m);
+  });
+
+  it("the document-start script is replaced only when its values change, never on every inset frame", () => {
+    // Independent review (0.9): every keyboard-animation frame delivers new insets, and each
+    // add/remove of a document-start script flushes the back-forward cache and cancels
+    // prerenders (AwContents). The script only matters to documents about to load.
+    const push = kotlinBlock(code(kt()), "private fun pushInsets(", "private fun dispatchResumeEvent(");
+    expect(push).toMatch(/if \(!WebViewContract\.scriptIsCurrent\(insetsScriptFor, insetTopPx, insetBottomPx, density\)\) \{/);
+    expect(code(contract())).toContain("fun scriptIsCurrent(registered: Triple<Int, Int, Float>?, topPx: Int, bottomPx: Int, density: Float): Boolean");
+    // …and the handle and the values it was built with are kept together, reset with the WebView.
+    expect(code(kt())).toMatch(/private var insetsScriptFor: Triple<Int, Int, Float>\? = null/);
   });
 
   it("the old path — a value that lives only in the current document — is gone", () => {

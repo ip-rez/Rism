@@ -91,6 +91,8 @@ class MainActivity : TauriActivity() {
      *  insets change: the script carries the values, and a document that begins to load must get
      *  the current ones. */
     @Volatile private var insetsScriptHandle: ScriptHandler? = null
+    /** The (top, bottom, density) the registered script was built from; kept with the handle. */
+    @Volatile private var insetsScriptFor: Triple<Int, Int, Float>? = null
     @Volatile private var cachedDownloadDir: String? = null
     @Volatile private var pendingPermLatch: CountDownLatch? = null
     @Volatile private var pendingPermResult: Boolean = false
@@ -1257,8 +1259,11 @@ class MainActivity : TauriActivity() {
    * - a script registered to run when a document BEGINS to load carries the current values into
    *   every document, before the first paint;
    * - `pushInsets` writes them into the page that is showing right now.
-   * The values are kept in [insetTopPx]/[insetBottomPx] first, so the WebView not existing yet
-   * (the common case at first launch: the insets arrive before it is created) loses nothing.
+   * The values are kept in [insetTopPx]/[insetBottomPx] first, whichever comes first: the insets
+   * or the WebView (tao creates the WebView from its own thread, queued onto the main looper,
+   * while the first inset dispatch rides the first traversal — neither order is guaranteed).
+   * Either way the WebView gets the values, and both channels are needed: the script for the
+   * document that loads next, the push for the one that is already showing.
    */
   private fun applyInsets(insets: WindowInsetsCompat) {
     val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -1275,16 +1280,24 @@ class MainActivity : TauriActivity() {
     if (!insetsSeen) return
     val density = resources.displayMetrics.density.coerceAtLeast(1f)
     if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-      try {
-        // Replace, never stack: the old script would keep writing the old values.
-        insetsScriptHandle?.remove()
-        insetsScriptHandle = WebViewCompat.addDocumentStartJavaScript(
-          wv,
-          WebViewContract.documentStartScript(insetTopPx, insetBottomPx, density),
-          setOf("*")
-        )
-      } catch (_: Throwable) {
-        // A WebView that is going away: the next one registers its own script on creation.
+      // Only when the values changed: this runs on every keyboard-animation frame too.
+      if (!WebViewContract.scriptIsCurrent(insetsScriptFor, insetTopPx, insetBottomPx, density)) {
+        try {
+          // Replace, never stack: the old script would keep writing the old values.
+          insetsScriptHandle?.remove()
+          insetsScriptHandle = WebViewCompat.addDocumentStartJavaScript(
+            wv,
+            WebViewContract.documentStartScript(insetTopPx, insetBottomPx, density),
+            setOf("*")
+          )
+          insetsScriptFor = Triple(insetTopPx, insetBottomPx, density)
+        } catch (t: Throwable) {
+          // A WebView that is going away, or a provider that refused: the next inset, or the
+          // next WebView, registers again. The push below still reaches the page showing now.
+          insetsScriptHandle = null
+          insetsScriptFor = null
+          recordCrashLog(this, TAG_CRASH, "document-start insets script failed safely", t)
+        }
       }
     }
     WebViewContract.pushInsets({ js -> wv.evaluateJavascript(js, null) }, insetTopPx, insetBottomPx, density)
@@ -1415,13 +1428,14 @@ class MainActivity : TauriActivity() {
       webView.overScrollMode = View.OVER_SCROLL_NEVER
       // 0.8 (bug 1, Rez's 0.7 test): the app must never be pinch-zoomed — the whole UI was
       // enlarged and cut, and the Add URL button fell off the screen. Rism is an app-sized
-      // viewport, not a page to zoom. `setSupportZoom(false)` turns off the gesture AND the
-      // on-screen controls (WebSettings: "on-screen zoom controls and gestures"). The TEXT
-      // zoom is left alone: the system's font scale (an accessibility setting) still applies.
-      // …and whatever zoom an earlier session left behind starts over at the page's own size
-      // (the page's size, not the text's: the text zoom above is untouched).
+      // viewport, not a page to zoom: every zoom switch is off, and the WebView never sets a
+      // page scale (0.9: 0.8's setInitialScale(100) was the regression — see WebViewContract).
+      // The TEXT zoom is left alone: the system's font scale (an accessibility setting) applies.
       WebViewContract.applyTo(webView)
       webViewRef = WeakReference(webView)
+      // A script registered on the previous WebView died with it: the new one registers its own.
+      insetsScriptHandle = null
+      insetsScriptFor = null
       // The insets Android reported before this WebView existed go to it now — into every
       // document it will load, the first one included.
       try { pushInsets() } catch (t: Throwable) {
