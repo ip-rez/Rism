@@ -13,6 +13,7 @@ import {
   chipEstimate,
   chipNeedsNoConversion,
   detailPercent,
+  findDuplicate,
   formatNote,
   initialVideo,
   reduceVideo,
@@ -20,6 +21,7 @@ import {
   type VideoState,
 } from "./videoStore";
 import type { VideoChoice, VideoInfo } from "../lib/api";
+import type { DownloadItem } from "../lib/types";
 
 declare const process: { getBuiltinModule(id: "node:fs"): { readFileSync(path: URL, encoding: "utf8"): string } };
 const read = (rel: string) => () => process.getBuiltinModule("node:fs").readFileSync(new URL(rel, import.meta.url), "utf8");
@@ -213,5 +215,38 @@ describe("1.0 · bug 5 — one sheet at a time", () => {
 
   it("opening a sheet while another is open marks the swap", () => {
     expect(store()).toMatch(/sheetReplaced: s\.sheet !== null && s\.sheet\.kind !== sheet\.kind/);
+  });
+});
+
+describe("1.0 · bug 6 — a repeated download is asked about", () => {
+  const old = (id: string, pageUrl: string | undefined, extra: Partial<DownloadItem> = {}): DownloadItem =>
+    ({ id, url: pageUrl ?? YT, fileName: `Big Buck Bunny [aqz-KE-bpKQ].m4a`, status: "completed", kind: "video", media: pageUrl === undefined ? undefined : { pageUrl }, trashed: false, addedAt: 1, ...extra }) as unknown as DownloadItem;
+
+  it("finds the newest download of the same page that is still in the list", () => {
+    const items = {
+      a: old("a", YT, { addedAt: 1 }),
+      b: old("b", YT, { addedAt: 2, fileName: "B.mp3" }),
+      c: old("c", "https://www.youtube.com/watch?v=other"),
+      t: old("t", YT, { addedAt: 3, trashed: true }),
+    };
+    expect(findDuplicate(items, YT)?.id).toBe("b");
+    expect(findDuplicate({ c: items.c }, YT)).toBeNull();
+    expect(findDuplicate({}, YT)).toBeNull();
+  });
+
+  it("Download on a page already in the list asks first instead of starting", () => {
+    let s = ready();
+    s = reduceVideo(s, { type: "start", duplicateOf: "b" });
+    expect(s.step).toBe("ready");
+    expect(s.duplicateOf).toBe("b");
+  });
+
+  it("Download again starts it; a page with no earlier download starts at once", () => {
+    let s = reduceVideo(ready(), { type: "start", duplicateOf: "b" });
+    s = reduceVideo(s, { type: "startAgain" });
+    expect(s.step).toBe("starting");
+    expect(s.duplicateOf).toBeNull();
+    s = reduceVideo(ready(), { type: "start", duplicateOf: null });
+    expect(s.step).toBe("starting");
   });
 });
