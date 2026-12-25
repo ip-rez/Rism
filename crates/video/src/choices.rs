@@ -589,6 +589,42 @@ pub fn saves_as_is(fmt: AudioFormat, src_ext: &str, kbps: Option<u32>) -> bool {
     kbps.is_none() && native_exts(fmt).contains(&ext.as_str())
 }
 
+/// The choice a sound-only download really saves (1.0). `requested` is the format the picker
+/// asked for EXPLICITLY — the Audio · Convert chip, sent as the download's own override — and
+/// never a settings default.
+///
+/// Every sound row the engine builds carries an `audio_format`. On the Original row (the one
+/// that needs no encode) it only says what file type the track IS: an AAC track is `M4a`. So
+/// the plan, the file's name and the finisher all read "M4A" for it whatever chip was tapped,
+/// and the 0.9 phone saved the same `.m4a` for "Download FLAC". One rule settles it here:
+///
+/// * a video, or no request: the choice as it is;
+/// * a row that needs no encode, asked for a format its track already is stored in
+///   ([`saves_as_is`]): the choice as it is — the same file, a rename, no encoder;
+/// * a row that needs no encode, asked for anything else: the same track (`source_ext`,
+///   format ids) saved as the requested format — a real conversion, so it `needs_encode`
+///   and carries no bitrate of its own (the plan gives MP3 its own);
+/// * a row that already needs an encode (the engine's own MP3/Opus/FLAC rows, desktop): the
+///   row IS its format, whatever another override says.
+pub fn effective_choice(choice: &Choice, requested: Option<AudioFormat>) -> Choice {
+    let Some(fmt) = requested else {
+        return choice.clone();
+    };
+    if choice.kind != ChoiceKind::Audio || choice.needs_encode {
+        return choice.clone();
+    }
+    let src = choice.source_ext.as_deref().unwrap_or_default();
+    if saves_as_is(fmt, src, choice.audio_bitrate_kbps) {
+        return choice.clone();
+    }
+    Choice {
+        audio_format: Some(fmt),
+        audio_bitrate_kbps: None,
+        needs_encode: true,
+        ..choice.clone()
+    }
+}
+
 /// The sound-only choice a download saves when the user picked none (0.6): the first one that
 /// needs no conversion, so the track is saved exactly as the page has it (an `.m4a` for AAC,
 /// a `.webm` for Opus). Only when every sound row is a conversion is the first row taken.

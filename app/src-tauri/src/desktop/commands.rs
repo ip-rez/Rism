@@ -164,8 +164,11 @@ pub async fn probe_video(core: State<'_, Core>, url: String) -> CmdResult<serde_
 }
 
 #[tauri::command]
-pub async fn confirm_video(core: State<'_, Core>, decision: VideoDecision) -> CmdResult<usize> {
-    core.confirm_video(decision).map(|v| v.len()).map_err(err)
+pub async fn confirm_video(
+    core: State<'_, Core>,
+    decision: VideoDecision,
+) -> CmdResult<Vec<rism_core::model::DownloadItem>> {
+    core.confirm_video(decision).map_err(err)
 }
 
 /// Finished downloads whose file is gone from its folder (#225).
