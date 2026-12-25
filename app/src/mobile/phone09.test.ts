@@ -37,16 +37,19 @@ describe("0.9 · one source for the version", () => {
   });
 
   it("the versionCode went one step up from the previous beta's, and never back", () => {
-    // The documented ladder (Cargo.toml): 0.4-beta = 2003001 … 0.8-beta = 2007001 — each beta
-    // step is one thousand, so the step after 0.8-beta is 2008001.
+    // The documented ladder (Cargo.toml): 0.4-beta = 2003001 … 0.9-beta = 2008001 — each beta
+    // step is one thousand, so the step after 0.9-beta is 2009001. The ladder counts beta
+    // STEPS, whatever the version's first number says (1.0-beta = 2009001): a 0.x-only formula
+    // would go BELOW 0.9's code, and the 0.9 → 1.0 update would be refused.
     const code = JSON.parse(tauriAndroid()).bundle.android.versionCode;
-    const minor = Number(version().split(".")[1]);
-    expect(code).toBe(2000000 + (minor - 1) * 1000 + 1);
-    expect(cargoToml()).toContain(`0.${minor}-beta = ${code})`);
-    // …and this release is the step AFTER 0.8-beta (2007001): an update from the 0.8 phone
+    const [major, minor] = version().split(".").map(Number);
+    expect(code).toBeGreaterThanOrEqual(2009001);
+    expect((code - 1) % 1000).toBe(0);
+    expect(cargoToml()).toContain(`${major}.${minor}-beta = ${code})`);
+    expect(major).toBeGreaterThanOrEqual(1);
+    // …and this release is the step AFTER 0.9-beta (2008001): an update from the 0.9 phone
     // installs only over a higher code.
-    expect(minor).toBeGreaterThanOrEqual(9);
-    expect(code).toBeGreaterThan(2007001);
+    expect(code).toBeGreaterThan(2008001);
   });
 
   it("the release step publishes this version as a normal release with the updater's file names", () => {
