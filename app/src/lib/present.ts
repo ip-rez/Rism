@@ -33,7 +33,11 @@ const STATUS: Record<Status, Omit<StatusView, "detail">> = {
 export function statusView(item: DownloadItem, progress?: Progress | null): StatusView {
   const status = progress?.status ?? item.status;
   const base = STATUS[status] ?? STATUS.idle;
-  const label = t(base.label);
+  // 1.3: while the core reports a conversion's share, the stage IS a conversion — the card
+  // says so, as the sheet does. (The 1.2 phone: "Processing" over a 0.0 % bar while the sheet
+  // said "Converting 22 %".) Any other finishing work keeps its own label.
+  const converting = status === "processing" && progress?.fraction != null;
+  const label = t(converting ? "Converting" : base.label);
   let detail = label;
   if (status === "failed" && item.error) detail = item.error;
   else if (status === "processing" && progress?.detail) detail = progress.detail;
