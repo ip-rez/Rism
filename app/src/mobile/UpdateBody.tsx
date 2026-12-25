@@ -452,7 +452,7 @@ function DownloadFigures({ view }: { view: Extract<UpdaterView, { step: "downloa
   return (
     <div className={`upd-dl${paused ? " is-paused" : ""}`}>
       <div className="upd-dl__pct m-tnum" aria-hidden="true">
-        {pct == null ? <span className="upd-dl__pct-unknown">—</span> : <AnimatedNumber value={pct} format={(n) => ltr(`${Math.round(n)} %`)} />}
+        {pct == null ? <span className="upd-dl__pct-unknown">—</span> : <AnimatedNumber value={pct} whole format={(n) => ltr(`${Math.round(n)} %`)} />}
       </div>
       <MobileProgressBar
         fraction={view.progress}

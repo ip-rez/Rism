@@ -39,16 +39,16 @@ export function MobileSwitch({
   );
 }
 
-/** Whether the ticker eases from `from` to `to`, or shows `to` at once. 1.2 (bug 1): a
- *  whole-number step snaps. The percent used to ease 13 → 14 through 13.2, 13.5 … on every
- *  frame — sixteen re-renders of a 40 px text per change, several changes a second — and
- *  under an animated sheet the WebView left the old glyphs under the new ones ("13 on 14").
- *  A fraction (a byte count, a speed) still eases, so its digits do not flicker. Pure. */
-export function shouldTween(from: number, to: number): boolean {
+/** Whether the ticker eases from `from` to `to`, or shows `to` at once. 1.2 (bug 1): with
+ *  `whole`, a whole-number step snaps — the updater's percent is shown in whole numbers, and
+ *  it used to ease 13 → 14 through 13.2, 13.5 … on every frame (sixteen re-renders of a
+ *  40 px text per change, several changes a second), and under an animated sheet the WebView
+ *  left the old glyphs under the new ones ("13 on 14"). Without `whole` nothing changes: a
+ *  card's or the nav's speed keeps its easing, whole or not (1.1's smooth speed). Pure. */
+export function shouldTween(from: number, to: number, whole = false): boolean {
   if (!Number.isFinite(from) || !Number.isFinite(to)) return false;
-  const delta = Math.abs(to - from);
-  if (delta < 0.001) return false;
-  return !(Number.isInteger(from) && Number.isInteger(to));
+  if (Math.abs(to - from) < 0.001) return false;
+  return !(whole && Number.isInteger(from) && Number.isInteger(to));
 }
 
 /** Smooth eased numeric ticker for speed and percentage without digit jitter (tabular figures). */
@@ -71,10 +71,13 @@ export function AnimatedNumber({
   value,
   format,
   className,
+  whole,
 }: {
   value: number;
   format: (n: number) => string;
   className?: string;
+  /** Shown in whole numbers: a whole step is shown at once, never eased through fractions. */
+  whole?: boolean;
 }) {
   const motionPref = useApp((s) => s.settings?.appearance.motion);
   const reduced = motionPref ? isReducedMotion(resolveMotion(motionPref)) : false;
@@ -83,7 +86,7 @@ export function AnimatedNumber({
 
   useEffect(() => {
     const startVal = currentRef.current;
-    if (reduced || !shouldTween(startVal, value)) {
+    if (reduced || !shouldTween(startVal, value, whole)) {
       currentRef.current = value;
       setShown(value);
       return;
@@ -106,7 +109,7 @@ export function AnimatedNumber({
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [value, reduced]);
+  }, [value, reduced, whole]);
 
   return <span className={className}>{format(shown)}</span>;
 }
