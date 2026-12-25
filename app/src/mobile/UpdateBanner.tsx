@@ -105,16 +105,37 @@ export async function manualCheck(openSheet: (sheet: MobileSheet) => void): Prom
 }
 
 /** Opens the updater from Settings: an update already in hand (found, downloading, paused,
- *  ready) shows where it is; nothing in hand means a fresh check. */
+ *  ready) shows where it is; nothing in hand means a fresh check. 1.2 (bug 2): between the
+ *  two, the device is asked whether a paused download is still on disk — its `.part` outlives
+ *  this page's memory. The 1.1 phone lost the paused download that way: App updates went to
+ *  Checking, GitHub said "available", and there was no Resume anywhere. */
 export async function openUpdate(openSheet: (sheet: MobileSheet) => void): Promise<void> {
   const s = useUpdater.getState();
   if (s.step === "available" || s.step === "downloading" || s.step === "verifying" || s.step === "paused" || s.step === "ready") {
     haptic("light");
+    dispatch({ type: "open_sheet" });
     openSheet({ kind: "update" });
     return;
   }
-  await manualCheck(openSheet);
+  // A second tap while the first is still asking: the one answer serves both.
+  if (opening) return opening;
+  opening = (async () => {
+    const onDisk = await api.updateState().catch(() => null);
+    if (onDisk && onDisk.received > 0 && onDisk.total > 0) {
+      haptic("light");
+      dispatch({ type: "resume_state", version: onDisk.version, received: onDisk.received, total: onDisk.total });
+      openSheet({ kind: "update" });
+      return;
+    }
+    await manualCheck(openSheet);
+  })();
+  try {
+    await opening;
+  } finally {
+    opening = null;
+  }
 }
+let opening: Promise<void> | null = null;
 
 /** Remembers the release that is about to be installed, for the welcome after the restart. */
 export function rememberInstalled(info: UpdateInfo): void {
