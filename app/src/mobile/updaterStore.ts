@@ -328,7 +328,7 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
       saveLater(s.info?.version ?? null);
       return { ...s, step: "idle", open: false, banner: false, later: s.info?.version ?? null };
     case "open_sheet":
-      return s.step === "idle" || s.step === "up_to_date" ? s : { ...s, open: true, banner: false, manual: s.step === "checking" || s.step === "error" ? s.manual : s.manual };
+      return s.step === "idle" || s.step === "up_to_date" ? s : { ...s, open: true, banner: false };
     case "close":
       // A download in flight goes on; the banner shows it. A paused one waits on the banner too.
       return s.step === "downloading" || s.step === "verifying" || s.step === "installing" || s.step === "awaiting" || s.step === "paused"

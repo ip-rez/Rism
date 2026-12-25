@@ -613,6 +613,76 @@ pub async fn download_allowed_from(
     Ok(dest.to_path_buf())
 }
 
+/// A download that was paused, as far as the disk knows it (1.2). The UI's memory of a
+/// paused update does not outlive the page, and this process's memory of it does not outlive
+/// the process; its `.part` and the release it belongs to do. Read from the disk, never
+/// remembered: a part that was deleted is not a paused download. Pure over its inputs.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PausedOnDisk {
+    pub version: String,
+    pub received: u64,
+    pub total: u64,
+}
+
+pub fn paused_on_disk(update: Option<&Update>, dir: &std::path::Path) -> Option<PausedOnDisk> {
+    let update = update?;
+    let dest = dir.join(format!("rism-{}.apk", update.version));
+    let received = std::fs::metadata(part_path(&dest)).ok()?.len();
+    // Nothing on disk is not a paused download: the sheet would show "Resume" at 0 %.
+    (received > 0 && update.asset.size > 0).then_some(PausedOnDisk {
+        version: update.version.clone(),
+        received: received.min(update.asset.size),
+        total: update.asset.size,
+    })
+}
+
+/// How often the download's progress crosses the bridge to the UI (1.2, performance).
+pub const PROGRESS_EVERY_MS: u64 = 100;
+
+/// Lets a progress report through at most once every `every_ms`, and always the one that
+/// completes the file. The core reports after EVERY chunk it reads (500–4000 for one APK on a
+/// fast line); each one used to cross the bridge and re-render the sheet. Pure over the clock
+/// it is handed — the tests drive it.
+#[derive(Debug)]
+pub struct ProgressGate {
+    every_ms: u64,
+    last_ms: Option<u64>,
+}
+
+impl ProgressGate {
+    pub fn new(every_ms: u64) -> Self {
+        Self { every_ms, last_ms: None }
+    }
+
+    /// `now` is milliseconds since the epoch.
+    pub fn lets_pass(&mut self, received: u64, total: u64, now: u64) -> bool {
+        let complete = total > 0 && received >= total;
+        if !complete && let Some(last) = self.last_ms && now.saturating_sub(last) < self.every_ms {
+            return false;
+        }
+        self.last_ms = Some(now);
+        true
+    }
+}
+
+/// Removes every finished update APK directly under `dir` — nothing else (1.2). The update
+/// file must not outlive its install ("the app gets heavier and heavier"). Called once at
+/// startup, so the first run of a new version clears what the old process could not (it was
+/// replaced while installing). A `.part` is NOT touched: it is a paused download's bytes,
+/// which the next start finds again with [`paused_on_disk`] and resumes. Pure over its
+/// folder. Returns how many files went.
+pub fn sweep_updates_dir(dir: &std::path::Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().to_ascii_lowercase().ends_with(".apk"))
+        .filter(|e| e.path().is_file() && std::fs::remove_file(e.path()).is_ok())
+        .count()
+}
+
 /// Where the bytes land before they are whole.
 pub fn part_path(dest: &std::path::Path) -> std::path::PathBuf {
     let mut part = dest.as_os_str().to_os_string();
@@ -1051,5 +1121,131 @@ mod tests {
         )
         .unwrap();
         assert_eq!((old.notes.as_str(), old.published_at.clone()), ("", None));
+    }
+}
+
+#[cfg(test)]
+mod disk_state_tests {
+    use super::*;
+
+    fn update(version: &str, size: u64) -> Update {
+        Update {
+            version: version.into(),
+            notes: String::new(),
+            published_at: None,
+            asset: Asset {
+                name: format!("Rism-{version}-arm64-v8a.apk"),
+                size,
+                browser_download_url: String::new(),
+                digest: None,
+            },
+        }
+    }
+
+    fn write(path: &std::path::Path, len: usize) {
+        std::fs::write(path, vec![0u8; len]).unwrap();
+    }
+
+    #[test]
+    fn a_paused_download_is_read_from_the_disk() {
+        // 1.2 (bug 2): the 1.1 phone paused at 94 % of 29.4 MB.
+        let dir = tempfile::tempdir().unwrap();
+        let u = update("1.2.0-beta.1", 29_400_000);
+        assert_eq!(paused_on_disk(Some(&u), dir.path()), None, "nothing on disk yet");
+        write(&dir.path().join("rism-1.2.0-beta.1.apk.part"), 27_636_000);
+        assert_eq!(
+            paused_on_disk(Some(&u), dir.path()),
+            Some(PausedOnDisk { version: "1.2.0-beta.1".into(), received: 27_636_000, total: 29_400_000 })
+        );
+        assert_eq!(paused_on_disk(None, dir.path()), None, "no release remembered: not a paused download");
+        // A part of ANOTHER release is not this one's paused download.
+        let other = update("1.3.0-beta.1", 29_400_000);
+        assert_eq!(paused_on_disk(Some(&other), dir.path()), None);
+    }
+
+    #[test]
+    fn a_part_that_is_empty_is_no_paused_download_and_one_too_long_is_capped() {
+        let dir = tempfile::tempdir().unwrap();
+        let u = update("1.2.0-beta.1", 1_000);
+        write(&dir.path().join("rism-1.2.0-beta.1.apk.part"), 0);
+        assert_eq!(paused_on_disk(Some(&u), dir.path()), None, "an empty part is nothing to resume");
+        write(&dir.path().join("rism-1.2.0-beta.1.apk.part"), 5_000);
+        // Longer than the file: a corrupt part. Capped to the size (the core refuses it on resume).
+        assert_eq!(paused_on_disk(Some(&u), dir.path()).map(|p| p.received), Some(1_000));
+    }
+
+    #[test]
+    fn the_progress_gate_lets_a_burst_through_once_and_the_last_byte_always() {
+        // 1.2 (performance): 1,000 chunks read within the same 100 ms must not become 1,000
+        // bridge events. The gate is driven by a clock it is handed, so this is exact.
+        let mut g = ProgressGate::new(100);
+        let clock = 1_000u64;
+        let mut passed = 0;
+        let mut last_shown = 0;
+        for i in 1..=1000u64 {
+            if g.lets_pass(i * 30_000, 30_000_000, clock) {
+                passed += 1;
+                last_shown = i * 30_000;
+            }
+        }
+        assert_eq!(passed, 1, "one event for the burst");
+        assert_eq!(last_shown, 30_000, "…the first sample; the sheet coalesces the rest");
+        // The window passes: the next one goes through.
+        assert!(g.lets_pass(60_000, 30_000_000, clock + 100));
+        // Inside the window again: held back…
+        assert!(!g.lets_pass(90_000, 30_000_000, clock + 110));
+        // …but the byte that completes the file is never held.
+        assert!(g.lets_pass(30_000_000, 30_000_000, clock + 111), "the last byte always crosses");
+        // An unknown size never reads as complete (received >= 0 would always be true).
+        assert!(!g.lets_pass(123, 0, clock + 112), "no size: not complete, held by the window");
+        // A clock that goes backwards (a clock adjustment) never panics.
+        assert!(!g.lets_pass(200, 1_000, clock - 5));
+    }
+
+    #[test]
+    fn the_sweep_removes_a_finished_update_apk_and_nothing_else() {
+        // 1.2: the update APK must not stay after the install — "the app gets heavier and
+        // heavier". Only a finished APK under the updates folder goes.
+        let root = tempfile::tempdir().unwrap();
+        let updates = root.path().join("updates");
+        std::fs::create_dir_all(&updates).unwrap();
+        let apk = updates.join("rism-1.1.0-beta.1.apk");
+        write(&apk, 30_000_000);
+        let music = root.path().join("Download").join("Rism").join("Music");
+        std::fs::create_dir_all(&music).unwrap();
+        let song = music.join("song.mp3");
+        write(&song, 500_000);
+        let unrelated = updates.join("notes.txt");
+        write(&unrelated, 10);
+        let kept_apk = music.join("Rism-1.2.0-beta.1-arm64-v8a.apk");
+        write(&kept_apk, 30_000_000);
+        // A nested folder's APK is not the updater's either (the sweep is not recursive).
+        let nested = updates.join("old");
+        std::fs::create_dir_all(&nested).unwrap();
+        let nested_apk = nested.join("rism-0.9.0-beta.1.apk");
+        write(&nested_apk, 30_000_000);
+        assert_eq!(sweep_updates_dir(&updates), 1, "the one finished APK directly under updates/");
+        assert!(!apk.exists());
+        assert!(song.exists(), "a download is never touched");
+        assert!(kept_apk.exists(), "an APK the USER downloaded is not the updater's to remove");
+        assert!(nested_apk.exists(), "not recursive");
+        assert!(unrelated.exists(), "only APKs go");
+    }
+
+    #[test]
+    fn the_sweep_keeps_a_paused_download_part() {
+        // A paused download's bytes outlive the page (bug 2): the sweep at startup must not
+        // take away what the next Resume continues from.
+        let root = tempfile::tempdir().unwrap();
+        let part = root.path().join("rism-1.2.0-beta.1.apk.part");
+        write(&part, 27_636_000);
+        assert_eq!(sweep_updates_dir(root.path()), 0);
+        assert_eq!(std::fs::metadata(&part).unwrap().len(), 27_636_000, "the part stays, whole");
+    }
+
+    #[test]
+    fn the_sweep_of_a_missing_folder_is_quiet() {
+        let root = tempfile::tempdir().unwrap();
+        assert_eq!(sweep_updates_dir(&root.path().join("nope")), 0);
     }
 }

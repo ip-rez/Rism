@@ -384,9 +384,8 @@ jobs:
               "App updates again now takes you straight back to Resume.\n"
               "- **Only What's new after an update.** The latest-version sheet now opens only "
               "when you check for updates yourself.\n"
-              "- **Opus conversion works and MP3 converts faster.** Failed conversions now show "
-              "a short message instead of raw technical text, and finished update files are "
-              "removed after installation.\n\n"
+              "- **Opus conversion works.** A failed conversion now shows a short message instead "
+              "of raw technical text, and the finished update file is removed after installation.\n\n"
           )
           # The note IS the What's new. The 0.8 updater on a phone shows this whole body under
           # its "Show all", so there is no commit, build, package or size talk anywhere in it:

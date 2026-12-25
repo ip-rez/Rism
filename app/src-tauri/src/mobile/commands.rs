@@ -1126,7 +1126,7 @@ pub async fn pause_update(app: AppHandle) -> CmdResult<()> {
 /// `null`. Asked by Settings before a check, so a page whose memory was rebuilt finds the
 /// paused update and shows Resume instead of checking.
 #[tauri::command]
-pub async fn update_state(app: AppHandle) -> CmdResult<Option<super::updater::PausedOnDisk>> {
+pub async fn update_state(app: AppHandle) -> CmdResult<Option<rism_core::updater::PausedOnDisk>> {
     Ok(super::updater::state(&app))
 }
 

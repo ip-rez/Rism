@@ -131,6 +131,23 @@ describe("1.2 · bug 2 — App updates finds a paused download again, straight t
     state.mockRestore();
   });
 
+  it("1.2 · review — App updates during the installer steps shows the sheet, never a check behind it", async () => {
+    const { openUpdate } = await import("./UpdateBanner");
+    const api = (await import("../lib/api")).api;
+    const state = vi.spyOn(api, "updateState").mockResolvedValue(null);
+    const check = vi.spyOn(api, "checkUpdate").mockResolvedValue(null);
+    for (const step of ["ready", "installing", "awaiting", "permission"] as const) {
+      useUpdater.setState({ ...initialUpdater(), later: null, step, info: INFO, readyPath: "/x.apk" });
+      const opened: unknown[] = [];
+      await openUpdate((sheet) => opened.push(sheet));
+      expect(opened, step).toEqual([{ kind: "update" }]);
+      expect(useUpdater.getState().step, `${step}: still where it was`).toBe(step);
+    }
+    expect(check, "no check over an update in hand").not.toHaveBeenCalled();
+    check.mockRestore();
+    state.mockRestore();
+  });
+
   it("with nothing on disk, App updates checks as before", async () => {
     const { openUpdate } = await import("./UpdateBanner");
     const api = (await import("../lib/api")).api;
@@ -241,5 +258,41 @@ describe("1.2 · performance — the update sheet does not re-render once per ne
       expect(depth, "a block closes before the file ends").toBeGreaterThanOrEqual(0);
     }
     expect(depth, "every block is closed").toBe(0);
+  });
+
+  it("1.2 · review — on a short phone the scrolling body keeps its last figures clear of the fade", () => {
+    // Independent UI review, 320×640: the 28 px fade sat over the progress bar itself (the
+    // bar measured #a77e37 instead of #f4b443) and the size/speed line was under it with no
+    // scroll cue. The scrolling body now pads its end by the fade's height, so a scrolled
+    // state shows its last line whole, above the fade.
+    const css = readCss();
+    const scrolls = css.match(/(?:^|\n)\.m-sheet__body\.upd-scrolls \{([^}]*)\}/)?.[1] ?? "";
+    expect(scrolls, "the fade exists").toContain("mask-image");
+    expect(scrolls, "…and the content is padded past it").toMatch(/padding-bottom:\s*(calc\([^)]*\)|\d+px)/);
+    const value = /padding-bottom:\s*([^;]+);/.exec(scrolls)?.[1] ?? "";
+    const pad = [...value.matchAll(/(\d+)px/g)].reduce((sum, m) => sum + Number(m[1]), 0);
+    expect(pad, `at least the fade's 28 px (${value.trim()})`).toBeGreaterThanOrEqual(28);
+  });
+
+  it("1.2 · review — the stage title takes its direction from its own text (the version reads before the name in RTL)", () => {
+    // Independent UI review, Persian "installed": `ریسم` left of `1.2.0-beta.1` read as
+    // "1.2.0-beta.1 Rism is ready to use" — the reverse of the catalog. `unicode-bidi` is not
+    // inherited; the title <p> never had it.
+    const css = readCss();
+    const title = css.match(/(?:^|\n)\.upd-stage__title \{([^}]*)\}/)?.[1] ?? "";
+    expect(title).toMatch(/unicode-bidi:\s*plaintext/);
+  });
+
+  it("1.2 · review — a list item's bullet sits in front of its own text, whatever the sheet's direction", () => {
+    // Independent UI review, Persian sheet with an English release note: the bullets were on
+    // the far right (~x 334) while the English lines started on the far left (~x 36) — 300 px
+    // apart. The list's `::marker` follows the LIST's direction; the text, being plaintext,
+    // follows its own first strong character. The bullet is now drawn inside the text's own
+    // run, so it is always in front of the line it labels.
+    const css = readCss();
+    const ul = css.match(/(?:^|\n)\.upd-notes ul \{([^}]*)\}/)?.[1] ?? "";
+    expect(ul, "no list markers: the bullet is the item's own").toContain("list-style: none");
+    const before = css.match(/(?:^|\n)\.upd-notes li::before \{([^}]*)\}/)?.[1] ?? "";
+    expect(before).toContain('content: "•"');
   });
 });

@@ -243,7 +243,8 @@ fn args_audio_conversions() {
     assert!(a.contains("-i a.webm -i t.jpg -f ffmetadata -i m.txt -map 0:a:0 -map 1:v:0 -c:v copy -disposition:v:0 attached_pic"), "{a}");
     assert!(
         a.contains(
-            "-c:a libmp3lame -b:a 320k -id3v2_version 3 -map_metadata 2 -map_chapters 2 -f mp3"
+            // 1.2: LAME's compression level sits between the encoder and its bitrate.
+            "-c:a libmp3lame -compression_level 1 -b:a 320k -id3v2_version 3 -map_metadata 2 -map_chapters 2 -f mp3"
         ),
         "{a}"
     );
