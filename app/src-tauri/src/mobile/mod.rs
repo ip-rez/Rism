@@ -144,6 +144,7 @@ pub fn run_shell() {
             commands::check_update,
             commands::download_update,
             commands::pause_update,
+            commands::update_state,
             commands::install_update,
             commands::install_update_status,
             commands::discard_update,
@@ -232,6 +233,15 @@ pub fn run_shell() {
     };
     app.manage(core.clone());
     app.manage(updater::UpdaterState::new());
+    // 1.2: an update APK never outlives its install. The old process was replaced while the
+    // installer ran, so its own cleanup could not be counted on; the first start of the new
+    // version removes what is left (and a stale `.part`). Only the updates folder is touched.
+    {
+        let swept = updater::sweep_updates_dir(&updater::update_dir(app.handle()));
+        if swept > 0 {
+            tracing::info!("rism: removed {swept} update file(s) left from the last update");
+        }
+    }
     #[cfg(target_os = "android")]
     ytdlp_runtime::install(app.handle().clone(), core.clone());
     spawn_event_forwarder(app.handle().clone(), core);

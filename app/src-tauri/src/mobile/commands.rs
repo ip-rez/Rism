@@ -1122,6 +1122,14 @@ pub async fn pause_update(app: AppHandle) -> CmdResult<()> {
     Ok(())
 }
 
+/// A download this process paused, still on disk (1.2): `{version, received, total}`, or
+/// `null`. Asked by Settings before a check, so a page whose memory was rebuilt finds the
+/// paused update and shows Resume instead of checking.
+#[tauri::command]
+pub async fn update_state(app: AppHandle) -> CmdResult<Option<super::updater::PausedOnDisk>> {
+    Ok(super::updater::state(&app))
+}
+
 /// Forgets the downloaded update and deletes its file.
 #[tauri::command]
 pub async fn discard_update(app: AppHandle) -> CmdResult<()> {
