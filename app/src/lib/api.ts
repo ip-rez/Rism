@@ -213,7 +213,8 @@ export const api = {
   probeVideo: (url: string) => invoke<VideoProbe>("probe_video", { url }),
   /** Stops reading a page the resolver is still reading (the user backed out of the sheet). */
   cancelPageRead: (url: string) => invoke<void>("cancel_page_read", { url }),
-  confirmVideo: (decision: VideoDecision) => invoke<number>("confirm_video", { decision }),
+  /** The items the core started, with their real ids (1.0: the video sheet follows these). */
+  confirmVideo: (decision: VideoDecision) => invoke<DownloadItem[]>("confirm_video", { decision }),
   /** Whether the video window's file is already in its folder (no folder: the category's). */
   videoFileExists: (saveDir: string | undefined, fileName: string, audio: boolean) =>
     invoke<boolean>("video_file_exists", { saveDir: saveDir || null, fileName, audio }),

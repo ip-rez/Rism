@@ -577,6 +577,22 @@ pub(crate) fn choice_is_audio(choice: &serde_json::Value) -> bool {
     choice.get("kind").and_then(|k| k.as_str()) == Some("audio")
 }
 
+/// The format the picker asked for EXPLICITLY: the Audio · Convert chip, sent as the
+/// download's own `options.audioFormat` (1.0). Never a settings default — Settings › Audio
+/// format is what the sheet's chip starts from, not what a download is told to do.
+pub(crate) fn requested_format(options: &serde_json::Value) -> Option<AudioFormat> {
+    let fmt = options.get("audioFormat").and_then(|v| v.as_str())?;
+    match fmt {
+        "mp3" => Some(AudioFormat::Mp3),
+        "opus" => Some(AudioFormat::Opus),
+        "flac" => Some(AudioFormat::Flac),
+        "wav" => Some(AudioFormat::Wav),
+        // The engine names its M4A row `m4a`; older stored decisions may say `aac`.
+        "m4a" | "aac" => Some(AudioFormat::M4a),
+        _ => None,
+    }
+}
+
 /// Extension of the final file for a video choice.
 pub(crate) fn video_ext(
     choice: &serde_json::Value,
@@ -584,16 +600,18 @@ pub(crate) fn video_ext(
     settings: &Settings,
 ) -> String {
     if choice_is_audio(choice) {
+        // The choice a sound-only download really saves (1.0): the Original row plus the
+        // picker's chip is a conversion to that chip — named after it from the first moment.
+        let effective = effective_choice_json(choice, options);
         // Saved as it is (0.6): the track's real file type, else the format it is converted to.
-        if choice.get("needsEncode") != Some(&serde_json::Value::Bool(true))
-            && let Some(ext) = choice.get("sourceExt").and_then(|v| v.as_str()).filter(|e| !e.is_empty())
+        if effective.get("needsEncode") != Some(&serde_json::Value::Bool(true))
+            && let Some(ext) = effective.get("sourceExt").and_then(|v| v.as_str()).filter(|e| !e.is_empty())
         {
             return ext.to_string();
         }
-        let fmt = choice
+        let fmt = effective
             .get("audioFormat")
             .and_then(|v| v.as_str())
-            .or_else(|| options.get("audioFormat").and_then(|v| v.as_str()))
             .unwrap_or(&settings.video.audio_format);
         return fmt.to_string();
     }
@@ -603,6 +621,23 @@ pub(crate) fn video_ext(
         .or_else(|| choice.get("container").and_then(|v| v.as_str()))
         .unwrap_or(&settings.video.container)
         .to_string()
+}
+
+/// [`rism_video::choices::effective_choice`] on the stored JSON of a choice: the picker's
+/// explicit `options.audioFormat` turns a sound row that needs no encode into a real
+/// conversion. A choice that does not parse (an older stored decision) is returned as it is.
+pub(crate) fn effective_choice_json(
+    choice: &serde_json::Value,
+    options: &serde_json::Value,
+) -> serde_json::Value {
+    let Some(requested) = requested_format(options) else {
+        return choice.clone();
+    };
+    let Ok(parsed) = serde_json::from_value::<Choice>(choice.clone()) else {
+        return choice.clone();
+    };
+    serde_json::to_value(rism_video::choices::effective_choice(&parsed, Some(requested)))
+        .unwrap_or_else(|_| choice.clone())
 }
 
 // ----- probing ------------------------------------------------------------------------------
@@ -1123,6 +1158,15 @@ impl VideoJob {
             .and_then(|v| serde_json::from_value(v).ok());
         let choice = pick_choice(&info.choices, stored_choice.as_ref(), &settings)
             .ok_or_else(|| anyhow!("No downloadable format (DRM-protected or unsupported)"))?;
+        // 1.0: the Original row plus the picker's chip (the download's own `options.audioFormat`)
+        // is a conversion to that chip. `pick_choice` hands back the engine's fresh row — the
+        // no-encode one, whose `audio_format` only says what the track IS — so the rule is
+        // applied HERE, once, above everything that reads the choice: the final name, the
+        // category, the plan's conversion and the finisher.
+        let choice = rism_video::choices::effective_choice(
+            &choice,
+            requested_format(spec.get("options").unwrap_or(&serde_json::Value::Null)),
+        );
 
         // The category follows the FINAL FILE's type (Rez's rule): a video goes to Video, sound
         // only to Music — whatever the site, whatever the address. Decided here, once the
@@ -1313,14 +1357,7 @@ impl VideoJob {
 
         self.set(|s| {
             s.status = Status::Processing;
-            s.detail = Some(
-                if pieces.is_empty() {
-                    "Muxing with ffmpeg"
-                } else {
-                    "Cutting the part"
-                }
-                .into(),
-            );
+            s.detail = Some(post_stage_label(&plan.post, !pieces.is_empty()).to_string());
             s.speed = 0;
         });
         plan.post.set_input_dir(&temp);
@@ -2099,6 +2136,33 @@ fn stage_label(stage: Stage) -> &'static str {
         Stage::SponsorBlock => "Applying SponsorBlock",
         Stage::Moving => "Moving file",
         _ => "Post-processing",
+    }
+}
+
+/// The first line of the finishing stage, before the finisher reports its own progress (1.0).
+/// A sound-only job that is really converted (the chip differs from the track's own file
+/// type) says "Converting" from its first moment — never "Muxing", a word for a video whose
+/// two tracks are put together. The 0.9 phone never saw a Converting stage at all.
+pub(crate) fn post_stage_label(post: &rism_video::PostProcess, cutting: bool) -> &'static str {
+    if cutting {
+        return "Cutting the part";
+    }
+    match post.audio_conversion.as_ref() {
+        Some(conv) => {
+            let have = post
+                .inputs
+                .iter()
+                .find(|i| matches!(i.role, StreamRole::Audio | StreamRole::Muxed))
+                .map(|i| i.ext.as_str())
+                .unwrap_or_default();
+            // The same file type: the finish is a rename, nothing an encoder does.
+            if rism_video::choices::saves_as_is(conv.format, have, conv.bitrate_kbps) {
+                "Moving file"
+            } else {
+                "Converting"
+            }
+        }
+        None => "Muxing with ffmpeg",
     }
 }
 
@@ -3404,6 +3468,103 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Original sound row as the sheet sends it: an AAC track in an `.m4a`, needing no
+    /// encode, its `audioFormat` only saying what the track is.
+    fn original_m4a_json() -> serde_json::Value {
+        serde_json::json!({
+            "id": "a-m4a", "kind": "audio", "label": "Audio · M4A", "subLabel": "",
+            "hdr": false, "container": "mp4", "audioFormat": "m4a",
+            "needsEncode": false, "sourceExt": "m4a", "formatId": "140", "accelerable": true,
+        })
+    }
+
+    #[test]
+    fn the_original_row_with_a_chip_is_named_after_the_chip() {
+        // 1.0, the 0.9 phone test: the FLAC chip saved "Title.m4a". The name follows the chip.
+        let settings = Settings::default();
+        for (chip, ext) in [("mp3", "mp3"), ("flac", "flac"), ("opus", "opus")] {
+            let options = serde_json::json!({"audioFormat": chip});
+            assert_eq!(
+                video_ext(&original_m4a_json(), &options, &settings),
+                ext,
+                "chip {chip}"
+            );
+        }
+        // No chip (Audio · Original): the track's own file type, whatever the setting says.
+        let mut mp3_setting = Settings::default();
+        mp3_setting.video.audio_format = "mp3".into();
+        assert_eq!(video_ext(&original_m4a_json(), &serde_json::json!({}), &mp3_setting), "m4a");
+        // The chip that IS the source's type: the same file.
+        assert_eq!(
+            video_ext(&original_m4a_json(), &serde_json::json!({"audioFormat": "m4a"}), &settings),
+            "m4a"
+        );
+    }
+
+    #[test]
+    fn an_explicit_chip_makes_the_original_row_a_conversion_and_nothing_else_does() {
+        let flac = effective_choice_json(&original_m4a_json(), &serde_json::json!({"audioFormat": "flac"}));
+        assert_eq!(flac["audioFormat"], "flac");
+        assert_eq!(flac["needsEncode"], true);
+        assert_eq!(flac["sourceExt"], "m4a", "the track that is downloaded is still the M4A one");
+        assert_eq!(flac["formatId"], "140", "the same stream is fetched");
+        // A setting is not a request: with no override the row is saved as it is.
+        let kept = effective_choice_json(&original_m4a_json(), &serde_json::json!({}));
+        assert_eq!(kept, original_m4a_json());
+        // The source's own type: no conversion.
+        let same = effective_choice_json(&original_m4a_json(), &serde_json::json!({"audioFormat": "m4a"}));
+        assert_eq!(same["needsEncode"], false);
+        // A video quality is never touched.
+        let video = serde_json::json!({"id": "v1080", "kind": "video", "container": "mp4", "hdr": false});
+        assert_eq!(
+            effective_choice_json(&video, &serde_json::json!({"audioFormat": "flac"})),
+            video
+        );
+    }
+
+    #[test]
+    fn the_finishing_stage_says_converting_for_a_conversion_and_moving_for_a_rename() {
+        let track = |ext: &str| rism_video::PostInput {
+            role: StreamRole::Audio,
+            file_name: "a.f140.m4a".into(),
+            path: None,
+            language: None,
+            name: None,
+            codec: Some("mp4a.40.2".into()),
+            ext: ext.into(),
+        };
+        let post = |ext: &str, conv: Option<rism_video::AudioConversion>| rism_video::PostProcess {
+            inputs: vec![track(ext)],
+            output_path: PathBuf::from("/out/final"),
+            container: Container::Mp4,
+            audio_conversion: conv,
+            metadata: None,
+            chapters: Vec::new(),
+            embed_subtitles: false,
+            embed_thumbnail: false,
+            embed_chapters: false,
+            write_subtitles: false,
+            subtitle_format: Default::default(),
+            write_thumbnail: false,
+            sponsorblock: None,
+            duration: None,
+            delete_inputs: true,
+            cut: None,
+        };
+        let conversion = |fmt: AudioFormat| rism_video::AudioConversion {
+            format: fmt,
+            bitrate_kbps: None,
+            source_codec: Some("mp4a.40.2".into()),
+        };
+        assert_eq!(post_stage_label(&post("m4a", Some(conversion(AudioFormat::Flac))), false), "Converting");
+        assert_eq!(post_stage_label(&post("m4a", Some(conversion(AudioFormat::Mp3))), false), "Converting");
+        // The track already is the target's file type: the finish is a move, not an encode.
+        assert_eq!(post_stage_label(&post("m4a", Some(conversion(AudioFormat::M4a))), false), "Moving file");
+        // A video's finishing (a merge, a rename): the words stay what they were.
+        assert_eq!(post_stage_label(&post("mp4", None), false), "Muxing with ffmpeg");
+        assert_eq!(post_stage_label(&post("m4a", Some(conversion(AudioFormat::Flac))), true), "Cutting the part");
+    }
 
     #[test]
     fn the_video_window_chooses_subtitle_files_for_one_video() {

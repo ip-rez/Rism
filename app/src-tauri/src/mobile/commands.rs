@@ -374,8 +374,15 @@ pub async fn cancel_page_read(core: State<'_, Core>, url: String) -> CmdResult<(
 }
 
 #[tauri::command]
-pub async fn confirm_video(core: State<'_, Core>, decision: VideoDecision) -> CmdResult<usize> {
-    core.confirm_video(decision).map(|v| v.len()).map_err(err)
+pub async fn confirm_video(
+    core: State<'_, Core>,
+    decision: VideoDecision,
+) -> CmdResult<Vec<rism_core::model::DownloadItem>> {
+    // 1.0: the items the core started, with their real ids. The sheet used to get a count
+    // and guess which items were its own (the newest with the same page link) — with a
+    // second download of the same link it followed the OLD one: a "Saved" sheet for the
+    // previous file, or a sheet stuck at 0 %.
+    core.confirm_video(decision).map_err(err)
 }
 
 #[tauri::command]

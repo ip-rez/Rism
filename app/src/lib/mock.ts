@@ -802,6 +802,8 @@ const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
     // A part is named like the core names it: "Title (1m23s–2m45s).mp4".
     const part = d.entries.length ? undefined : d.section;
     const suffix = part ? ` (${partMark(part.start)}–${partMark(part.end)})` : "";
+    // 1.0: the started items themselves, as the core answers (the sheet follows their ids).
+    const started: DownloadItem[] = [];
     list.forEach((e) => {
       const item = newItem(`${e.title ?? "Video"}${suffix}.${ext}`, e.url, part ? null : 400 * MB, d.choice.kind === "audio" ? "music" : "video", {
         kind: "video",
@@ -811,8 +813,9 @@ const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
         ...startStatus(d.mode),
       });
       if (part) partSizes[item.id] = Math.max(MB, ((part.end - part.start) / (d.duration || 600)) * 400 * MB);
+      started.push(item);
     });
-    return list.length;
+    return started;
   },
   cancel_video: () => undefined,
   add_stream: ({ args }) => {

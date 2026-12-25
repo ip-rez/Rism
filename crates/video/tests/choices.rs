@@ -1,7 +1,10 @@
 mod common;
 
 use common::{fixture, video};
-use rism_video::choices::{AudioCodec, VideoCodec, compute_choices, compute_choices_pairing as pairing, human_size};
+use rism_video::choices::{
+    AudioCodec, VideoCodec, compute_choices, compute_choices_pairing as pairing, effective_choice,
+    human_size, saves_as_is,
+};
 use rism_video::model::parse_probe_json;
 use rism_video::{AudioFormat, ChoiceKind, Container, FormatKind, Probe, VideoInfo};
 
@@ -616,4 +619,117 @@ fn the_same_real_answer_as_a_quick_menu_lists_its_qualities_with_no_address() {
     assert!(menu.choices.iter().any(|c| c.kind == ChoiceKind::Video && c.height == Some(1080)));
     // The same page for a download, until the whole answer lands: nothing to download.
     assert!(answer_to_video_info(&a, page, "https://rism.52hrez.kdns.fr").formats.is_empty());
+}
+
+// ----- 1.0: what a sound-only download really saves -----------------------------------------
+//
+// The 0.9 phone test: the FLAC chip on an M4A track, the button said "Download FLAC", and the
+// file came out as the same 37.8 MB .m4a. Every engine sound row carries its own
+// `audio_format` — the Original row's says only what file type the track IS — so the plan read
+// M4A and finished with a rename. One rule decides it now.
+
+fn original_m4a() -> rism_video::Choice {
+    rism_video::Choice {
+        id: "a-m4a".into(),
+        kind: ChoiceKind::Audio,
+        audio_format: Some(AudioFormat::M4a),
+        source_ext: Some("m4a".into()),
+        needs_encode: false,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_original_row_converts_to_the_explicitly_requested_format() {
+    let flac = effective_choice(&original_m4a(), Some(AudioFormat::Flac));
+    assert_eq!(flac.audio_format, Some(AudioFormat::Flac));
+    assert!(flac.needs_encode, "a real conversion, so nothing finishes it with a rename");
+    // The track that is downloaded is still the M4A one: the format id is what is fetched.
+    assert_eq!(flac.source_ext.as_deref(), Some("m4a"));
+    let mp3 = effective_choice(&original_m4a(), Some(AudioFormat::Mp3));
+    assert_eq!(mp3.audio_format, Some(AudioFormat::Mp3));
+    assert!(mp3.needs_encode);
+}
+
+#[test]
+fn the_same_format_as_the_source_is_a_rename_not_a_conversion() {
+    let same = effective_choice(&original_m4a(), Some(AudioFormat::M4a));
+    assert!(!same.needs_encode);
+    assert_eq!(same, original_m4a(), "the same choice, byte for byte");
+    // An Opus track in a .webm asked for as Opus: also the same file.
+    let opus = rism_video::Choice {
+        id: "a-opus".into(),
+        kind: ChoiceKind::Audio,
+        audio_format: Some(AudioFormat::Opus),
+        source_ext: Some("webm".into()),
+        needs_encode: false,
+        ..Default::default()
+    };
+    assert_eq!(effective_choice(&opus, Some(AudioFormat::Opus)), opus);
+    assert!(saves_as_is(AudioFormat::Opus, "webm", None));
+}
+
+#[test]
+fn the_original_row_is_never_converted_by_a_setting() {
+    // No explicit request: the row is saved as it is, whatever Settings › Audio format says.
+    let kept = effective_choice(&original_m4a(), None);
+    assert!(!kept.needs_encode);
+    assert_eq!(kept, original_m4a());
+}
+
+#[test]
+fn the_engines_own_conversion_rows_keep_their_format() {
+    // Desktop: the row the user picked IS the format (a-mp3 → MP3 320); another override
+    // never re-labels it.
+    let mp3 = rism_video::Choice {
+        id: "a-mp3".into(),
+        kind: ChoiceKind::Audio,
+        audio_format: Some(AudioFormat::Mp3),
+        audio_bitrate_kbps: Some(320),
+        source_ext: Some("m4a".into()),
+        needs_encode: true,
+        ..Default::default()
+    };
+    let kept = effective_choice(&mp3, Some(AudioFormat::Flac));
+    assert_eq!(kept.audio_format, Some(AudioFormat::Mp3));
+    assert_eq!(kept.audio_bitrate_kbps, Some(320));
+}
+
+#[test]
+fn a_video_quality_is_untouched() {
+    let v = rism_video::Choice {
+        id: "v1080".into(),
+        kind: ChoiceKind::Video,
+        container: Container::Mp4,
+        ..Default::default()
+    };
+    assert_eq!(effective_choice(&v, Some(AudioFormat::Flac)), v);
+}
+
+#[test]
+fn a_requested_conversion_drops_the_rows_bitrate_so_the_plan_uses_its_own() {
+    // The plan gives MP3 its own bitrate (`mp3_bitrate_kbps`) and asks `saves_as_is` for the
+    // choice's: a bitrate carried over would make a same-format finish look like an encode.
+    let flac = effective_choice(&original_m4a(), Some(AudioFormat::Flac));
+    assert_eq!(flac.audio_bitrate_kbps, None);
+}
+
+#[test]
+fn the_real_engine_rows_convert_from_the_original_track() {
+    // The whole chain on the engine's own rows for a real YouTube answer: the Original row
+    // (the no-encode one) asked for MP3/FLAC/Opus is a conversion from the AAC track; the
+    // engine's own rows are untouched.
+    let Probe::Video(info) = parse_probe_json(&fixture("youtube_bbb.json")).unwrap() else {
+        panic!("a video")
+    };
+    let choices = compute_choices(&info, Container::Mp4);
+    let original = choices.iter().find(|c| c.kind == ChoiceKind::Audio && !c.needs_encode).expect("an original sound row");
+    assert_eq!(original.source_ext.as_deref(), Some("m4a"));
+    for fmt in [AudioFormat::Mp3, AudioFormat::Flac, AudioFormat::Opus] {
+        let asked = effective_choice(original, Some(fmt));
+        assert_eq!(asked.audio_format, Some(fmt), "{fmt:?}");
+        assert!(asked.needs_encode, "{fmt:?} is a real conversion from the AAC track");
+        assert_eq!(asked.audio_format_id, original.audio_format_id, "{fmt:?}: the same track is fetched");
+    }
+    assert_eq!(effective_choice(original, Some(AudioFormat::M4a)), *original);
 }
