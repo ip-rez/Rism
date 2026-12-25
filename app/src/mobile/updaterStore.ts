@@ -179,16 +179,28 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
       // flight or paused. It used to turn a paused download into "checking" and then
       // "available": the Resume was gone and the user was left on Settings.
       if (s.step === "downloading" || s.step === "verifying" || s.step === "paused" || s.step === "installing" || s.step === "awaiting") return s;
-      return { ...s, step: "checking", error: null, manual: a.manual, open: a.manual || s.open };
+      // 1.2 (bug 3): the welcome after an update is the user's to close. The 5 s automatic
+      // check used to come over it and its answer redrew the open sheet as "You're on the
+      // latest version · Checked today" — a sheet nobody asked for.
+      if (s.step === "installed" && !a.manual) return s;
+      // An automatic check never opens anything: what it finds is the banner's to say.
+      if (!a.manual) return { ...s, step: s.open ? s.step : "checking", error: null, manual: false, open: s.open };
+      return { ...s, step: "checking", error: null, manual: true, open: true };
     case "check_failed":
       // Quiet for an automatic check (offline is normal); said, with a way forward, for a
-      // manual one.
+      // manual one. 1.2 (bug 3): never over the welcome either.
+      if (s.step === "installed") return s;
       return s.manual
         ? { ...s, step: "error", error: a.reason, open: s.open }
         : { ...s, step: "idle", manual: false };
     case "up_to_date":
+      // 1.2 (bug 3): an answer to the automatic check never comes over the welcome (it was
+      // asked before the sheet opened, and lands after).
+      if (s.step === "installed" && !s.manual) return s;
       return { ...s, step: "up_to_date", info: null, banner: false, manual: false, checkedAt: Date.now() };
     case "update_available": {
+      // 1.2 (bug 3): the automatic check's answer lands as the banner, never over the welcome.
+      if (s.step === "installed") return { ...s, checkedAt: Date.now() };
       // Never the same version, never a downgrade, whatever the server says.
       const current = a.current ?? a.info.current;
       // Not newer, or newer in the other direction (a downgrade): no update.

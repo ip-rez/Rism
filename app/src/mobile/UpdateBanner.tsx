@@ -67,7 +67,8 @@ let lastCheckAt = 0;
 export function autoCheck(): void {
   if (!inTauri) return;
   const s = useUpdater.getState();
-  const busy = s.step === "downloading" || s.step === "verifying" || s.step === "ready" || s.step === "installing" || s.step === "paused";
+  // 1.2 (bug 3): the welcome after an update is not disturbed by a check either.
+  const busy = s.step === "downloading" || s.step === "verifying" || s.step === "ready" || s.step === "installing" || s.step === "paused" || s.step === "installed";
   if (busy) return;
   const now = Date.now();
   if (now - lastCheckAt < 24 * 60 * 60 * 1000 && lastCheckAt > 0) return;
