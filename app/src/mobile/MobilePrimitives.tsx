@@ -6,6 +6,7 @@ import { Icon } from "../design/icons";
 import type { IconName } from "../design/icons/names";
 import { formatClock, formatSpeed } from "../lib/format";
 import { fileVisual, type ProgressState } from "../lib/present";
+import { splitFileLabel } from "./videoStore";
 import { isReducedMotion, resolveMotion, useApp } from "../lib/store";
 import type { DownloadItem } from "../lib/types";
 
@@ -39,6 +40,21 @@ export function MobileSwitch({
 }
 
 /** Smooth eased numeric ticker for speed and percentage without digit jitter (tabular figures). */
+/** A file's name as a person reads it (1.0, bug 10): the title, then the page id and the
+ *  extension as ONE left-to-right, unbreakable piece. In a Persian line the id used to be cut
+ *  at a hyphen and its brackets mirrored ("… | m4a.]KE-bpKQ["). */
+export function FileNameLabel({ name }: { name: string }) {
+  const { head, tail } = splitFileLabel(name);
+  if (!tail) return <>{name}</>;
+  return (
+    <>
+      {head}
+      {head ? " " : ""}
+      <span className="m-file-tail">{tail}</span>
+    </>
+  );
+}
+
 export function AnimatedNumber({
   value,
   format,
