@@ -128,4 +128,17 @@ internal object WebViewContract {
   fun pushInsets(evaluate: (String) -> Unit, topPx: Int, bottomPx: Int, density: Float) {
     evaluate(safeAreaScript(topPx, bottomPx, density))
   }
+
+  /**
+   * Whether the document-start script that is registered was built from exactly these values.
+   *
+   * It is asked on every inset dispatch, and Android delivers one per keyboard-animation frame.
+   * Registering or removing a document-start script is not free (Chromium's AwContents flushes
+   * the back-forward cache and cancels prerenders on both), and the script is read only by a
+   * document that is about to load — so it is replaced only when what it would write differs.
+   *
+   * `registered` is null when nothing is registered: then it is never current.
+   */
+  fun scriptIsCurrent(registered: Triple<Int, Int, Float>?, topPx: Int, bottomPx: Int, density: Float): Boolean =
+    registered != null && registered.first == topPx && registered.second == bottomPx && registered.third == density
 }

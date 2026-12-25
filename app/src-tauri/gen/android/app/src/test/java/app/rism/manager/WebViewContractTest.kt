@@ -110,8 +110,26 @@ class WebViewContractTest {
   }
 
   @Test
+  fun `the document-start script is re-registered only when its values change`() {
+    // Every keyboard-animation frame delivers new insets. Re-registering the script each time
+    // would flush the back-forward cache and cancel prerenders on every frame (Chromium's
+    // AwContents does that on add and on remove). The script is only read by documents that
+    // are about to load, so it is replaced only when what it would write differs.
+    val first: Triple<Int, Int, Float>? = null
+    assertFalse("nothing registered yet: it must be", WebViewContract.scriptIsCurrent(first, 88, 36, 3.25f))
+    val registered = Triple(88, 36, 3.25f)
+    assertTrue("same values, same density: keep it", WebViewContract.scriptIsCurrent(registered, 88, 36, 3.25f))
+    assertFalse("the keyboard raised the bottom inset", WebViewContract.scriptIsCurrent(registered, 88, 300, 3.25f))
+    assertFalse("the status bar inset changed", WebViewContract.scriptIsCurrent(registered, 104, 36, 3.25f))
+    assertFalse("the density changed (a display-size setting)", WebViewContract.scriptIsCurrent(registered, 88, 36, 3.5f))
+  }
+
+  @Test
   fun `a document-start script never throws on a document without a root`() {
+    // At document start only `document` exists: the script checks for the root before using it,
+    // and otherwise waits for it by observing the document itself.
     val start = WebViewContract.documentStartScript(88, 36, 3.25f)
     assertTrue(start.contains("if(!document.documentElement)return;"))
+    assertTrue(start.contains(".observe(document,{childList:true,subtree:true})"))
   }
 }
