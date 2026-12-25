@@ -179,14 +179,16 @@ jobs:
           # setting, and a cancelled conversion leaves nothing. The host ffmpeg stands in for
           # the APK's converter (same argv, the code the phone runs).
           cargo test --manifest-path Cargo.toml -p rism-core --test audio_convert -- --nocapture 2>&1 | tee /tmp/audio-convert.log
-          # The four conversions RAN (each prints its file's size and what ffprobe says). The
-          # tests skip themselves without ffmpeg — a run that skipped is not a proof, so the
-          # four lines must be here, with no "skipping" anywhere.
+          # The four chips RAN (each prints its file's size and what ffprobe says): three real
+          # encodes (MP3, FLAC, Opus) and, for M4A on an M4A source, the same file (the test
+          # checks it byte for byte — that chip is a rename by design). The tests skip themselves
+          # without ffmpeg — a run that skipped is not a proof, so the four lines must be here,
+          # with no "skipping" anywhere.
           for chip in mp3 flac opus m4a; do
             grep -q "1.0 convert $chip:" /tmp/audio-convert.log || { echo "FAIL: the $chip conversion test did not run"; exit 1; }
           done
           ! grep -qi "skipping" /tmp/audio-convert.log || { echo "FAIL: an audio-conversion test skipped itself"; cat /tmp/audio-convert.log; exit 1; }
-          echo "audio convert proof: mp3 flac opus m4a all ran on a real file"
+          echo "audio convert proof: mp3 flac opus encoded from a real AAC .m4a and read back by ffprobe; m4a = the same file (no re-encode), byte for byte"
           # 1.0: the speed meter never shows an unsmoothed first sample ("999 MB/s" at the start
           # of a download on the 0.9 phone).
           cargo test --manifest-path Cargo.toml -p rism-engine --lib speed::tests:: -- --nocapture

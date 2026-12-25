@@ -51,7 +51,7 @@ fn make_m4a(ffmpeg: &Path, dir: &Path) -> Vec<u8> {
 }
 
 /// What `ffprobe` says the file is: the container's name and its duration in seconds.
-fn probe(ffprobe: &Path, file: &Path) -> (String, f64) {
+fn ffprobe_info(ffprobe: &Path, file: &Path) -> (String, f64) {
     let out = std::process::Command::new(ffprobe)
         .args([
             "-v", "error",
@@ -162,8 +162,9 @@ async fn wait_done(core: &Core, id: &str) -> rism_core::model::DownloadItem {
     panic!("the download never finished");
 }
 
-/// The Original row's choice as the picker sends it (the no-encode sound row).
-async fn original_choice(core: &Core, page_url: &str) -> serde_json::Value {
+/// The Original row's choice as the picker sends it (the no-encode sound row) for a page
+/// whose track is stored as `ext` (`m4a` for AAC, `webm` for Opus).
+async fn original_choice(core: &Core, page_url: &str, ext: &str) -> serde_json::Value {
     let probe_json = core.probe_video_for_window(page_url).await.unwrap();
     let original = probe_json["choices"]
         .as_array()
@@ -172,7 +173,7 @@ async fn original_choice(core: &Core, page_url: &str) -> serde_json::Value {
         .find(|c| c["kind"] == "audio" && c["needsEncode"] == false)
         .cloned()
         .expect("the Original sound row exists");
-    assert_eq!(original["sourceExt"], "m4a", "the track is the AAC one");
+    assert_eq!(original["sourceExt"], ext, "the track is the {ext} one");
     original
 }
 
@@ -198,21 +199,21 @@ async fn convert_with_chip(
     let probe = page(&server.url(&format!("/blob/{blob}")));
     let core = core_with(&dir, &probe, Some(ffmpeg.clone())).await;
     let page_url = "https://www.youtube.com/watch?v=conv1";
-    let original = original_choice(&core, page_url).await;
+    let original = original_choice(&core, page_url, "m4a").await;
     let items = core
         .confirm_video(sheet_decision(page_url, original, chip))
         .unwrap();
     assert_eq!(items.len(), 1);
     // The name the list shows from the first moment already says what the file will be.
     assert_eq!(
-        items[0].file_name.as_deref().and_then(|n| n.rsplit('.').next()),
+        items[0].file_name.rsplit('.').next(),
         Some(chip),
         "the item is named after the chip from the start"
     );
     let item = wait_done(&core, &items[0].id).await;
     let path = item.path();
     let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-    let (fmt, duration) = if path.is_file() { probe(&ffprobe, &path) } else { (String::new(), 0.0) };
+    let (fmt, duration) = if path.is_file() { ffprobe_info(&ffprobe, &path) } else { (String::new(), 0.0) };
     (item, path, size, fmt, duration)
 }
 
@@ -220,14 +221,14 @@ fn band(chip: &str) -> (u64, u64) {
     match chip {
         // 320 kbps → 800 KB; a real MP3 of 20 s is 780–830 KB.
         "mp3" => (760_000, 860_000),
-        // A tone compresses far better than music: the lossless file is well under music's
-        // ~900 kbps, and far above nothing.
-        "flac" => (100_000, 3_000_000),
+        // Lossless: a mono 44.1 kHz tone is ~800 kbps, about 2 MB for 20 s. The floor rejects
+        // a file truncated to a few seconds (100 KB would have accepted one second of it).
+        "flac" => (1_200_000, 3_000_000),
         // 160 kbps → 400 KB.
         "opus" => (300_000, 500_000),
-        // The source's own file type: the same AAC bytes, a rename — the band is the source's
-        // own size (checked exactly beside the band).
-        "m4a" => (250_000, 400_000),
+        // The source's own file type is NOT a conversion: the same AAC bytes, a rename. The
+        // four-chip test checks that by byte equality, not by this band.
+        "m4a" => (0, u64::MAX),
         _ => panic!("unknown chip {chip}"),
     }
 }
@@ -261,7 +262,10 @@ async fn the_four_chips_produce_four_real_files_from_the_m4a_the_phone_downloade
         assert_eq!(item.category, "music", "{chip}: sound only lands in Music");
         assert_eq!(item.file_name, format!("Convert Me [conv1].{chip}"), "{chip}: named after the chip");
         if chip == "m4a" {
+            // Not a conversion: the SAME bytes as the source. The three others are encodes.
             assert_eq!(std::fs::read(&path).unwrap(), m4a, "m4a on an m4a source is the same file, never re-encoded");
+        } else {
+            assert_ne!(std::fs::read(&path).unwrap(), m4a, "{chip}: a real encode, not the source renamed");
         }
         assert!(
             path.is_file(),
@@ -317,7 +321,7 @@ async fn the_same_format_as_the_source_is_a_rename_and_no_encoder_runs() {
     let probe = page(&server.url("/blob/a.f140.m4a"));
     let core = core_with(&dir, &probe, Some(trap.clone())).await;
     let page_url = "https://www.youtube.com/watch?v=conv1";
-    let original = original_choice(&core, page_url).await;
+    let original = original_choice(&core, page_url, "m4a").await;
     // The M4A chip on an M4A source: the sheet sends the row's own file type.
     let items = core
         .confirm_video(sheet_decision(page_url, original, "m4a"))
@@ -356,7 +360,7 @@ async fn the_original_row_is_saved_as_it_is_whatever_the_audio_setting_says() {
     // still save the track as the site has it.
     core.update_settings(&json!({"video": {"audioFormat": "mp3"}})).unwrap();
     let page_url = "https://www.youtube.com/watch?v=conv1";
-    let original = original_choice(&core, page_url).await;
+    let original = original_choice(&core, page_url, "m4a").await;
     let items = core
         .confirm_video(serde_json::from_value(json!({
             "pageUrl": page_url, "title": null, "choice": original, "options": {},
@@ -372,7 +376,7 @@ async fn the_original_row_is_saved_as_it_is_whatever_the_audio_setting_says() {
         item.error.clone().unwrap_or_default()
     );
     assert_eq!(item.file_name, "Convert Me [conv1].m4a", "Original is never converted by a setting");
-    let (fmt, _) = probe(&ffprobe, &item.path());
+    let (fmt, _) = ffprobe_info(&ffprobe, &item.path());
     assert!(fmt.contains("mp4"), "still the AAC track: `{fmt}`");
 }
 
@@ -387,12 +391,13 @@ async fn a_cancelled_conversion_leaves_no_half_file() {
         }
     };
     let tmp = tempfile::tempdir().unwrap();
-    // A LONGER track, so the cancel lands while the encoder is still writing.
+    // A LONG track (an hour): the encoder is still writing when the cancel lands, even on a
+    // slow runner (a 20 s tone encodes to FLAC in well under a second).
     let long = tmp.path().join("long.m4a");
     let st = std::process::Command::new(&ffmpeg)
         .args([
             "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
-            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=1200",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=3600",
             "-ac", "1", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-f", "ipod",
         ])
         .arg(&long)
@@ -407,7 +412,7 @@ async fn a_cancelled_conversion_leaves_no_half_file() {
     let probe = page(&server.url("/blob/a.f140.m4a"));
     let core = core_with(&dir, &probe, Some(ffmpeg.clone())).await;
     let page_url = "https://www.youtube.com/watch?v=conv1";
-    let original = original_choice(&core, page_url).await;
+    let original = original_choice(&core, page_url, "m4a").await;
     let items = core
         .confirm_video(sheet_decision(page_url, original, "flac"))
         .unwrap();
@@ -433,20 +438,38 @@ async fn a_cancelled_conversion_leaves_no_half_file() {
     core.pause_items(&[id.clone()]);
     let item = wait_done(&core, &id).await;
     assert_ne!(item.status, Status::Failed, "{}", item.error.clone().unwrap_or_default());
-    // Nothing that looks like the finished file, nothing half-written, in the whole tree.
-    let music = dir.join("Rism").join("Music");
+    // Nothing half-written anywhere under the download folder: no finished-looking file, no
+    // `.rismtmp` the encoder was writing, no `.rismmeta`. The whole tree is walked. (A pause
+    // keeps the job's `.rism-<id>` work folder on purpose — a resume continues from it, as
+    // the merge test documents — so a folder alone is not a leftover; a half file inside it is.)
+    let root = dir.join("Rism");
     let mut leftovers = Vec::new();
-    if music.is_dir() {
-        for entry in std::fs::read_dir(&music).unwrap() {
-            leftovers.push(entry.unwrap().path());
-        }
-    }
-    for p in &leftovers {
+    walk(&root, &mut leftovers);
+    let files: Vec<&PathBuf> = leftovers.iter().filter(|p| p.is_file()).collect();
+    assert!(!leftovers.is_empty(), "the walk reached the download folder: {}", root.display());
+    for p in &files {
         let n = p.file_name().unwrap().to_string_lossy().to_lowercase();
         assert!(
-            !n.ends_with(".flac") && !n.contains("rismtmp") && !n.ends_with(".rismmeta.txt"),
-            "a cancel leaves no half file: {}", p.display()
+            !n.ends_with(".flac") && !n.contains("rismtmp") && !n.contains(".rismmeta"),
+            "a cancel leaves no half file: {}",
+            p.display()
         );
+    }
+    // …and the list never calls it a finished download.
+    assert_ne!(item.status, Status::Completed, "a cancelled conversion is not a success");
+}
+
+/// Every file and directory under `dir` (the empty list when it does not exist).
+fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        out.push(p.clone());
+        if p.is_dir() {
+            walk(&p, out);
+        }
     }
 }
 
@@ -495,14 +518,13 @@ async fn opus_source_converts_to_flac_and_refuses_m4a_before_downloading() {
     .to_string();
     let core = core_with(&dir, &probe, Some(ffmpeg)).await;
     let page_url = "https://www.youtube.com/watch?v=opus1";
-    let original = original_choice(&core, page_url).await;
-    assert_eq!(original["sourceExt"], "webm");
+    let original = original_choice(&core, page_url, "webm").await;
     // FLAC works from Opus: real .flac file, readable by ffprobe.
     let items = core.confirm_video(sheet_decision(page_url, original.clone(), "flac")).unwrap();
     let item = wait_done(&core, &items[0].id).await;
     assert_eq!(item.status, Status::Completed, "{}", item.error.clone().unwrap_or_default());
     assert!(item.file_name.ends_with(".flac"), "got {}", item.file_name);
-    let (fmt, dur) = probe(&ffprobe, &item.path());
+    let (fmt, dur) = ffprobe_info(&ffprobe, &item.path());
     assert!(fmt.contains("flac"), "ffprobe says `{fmt}`");
     assert!((dur - SECS as f64).abs() < 0.6, "duration {dur}");
     // M4A from Opus is refused (cannot put Opus in an M4A shell): fails cleanly, writes no file.
