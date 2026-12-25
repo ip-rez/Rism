@@ -193,10 +193,27 @@ export function categoryIcon(c: Pick<Category, "id" | "builtin"> & { icon?: stri
 /** "host · category" meta line under a file name. */
 export function metaLine(item: DownloadItem, categories: Category[]): string {
   const host = item.media?.site || hostOf(item.finalUrl || item.url) || (item.url.startsWith("magnet:") ? "BitTorrent" : "");
-  const quality = item.media?.quality;
+  const quality = mediaQuality(item);
   const cat = displayName(categories.find((c) => c.id === item.category)?.name ?? "");
   const part = item.media?.section ? t("Part {range}", { range: ltr(formatRange(item.media.section)) }) : null;
   return [host, quality || cat, part].filter(Boolean).join(" · ");
+}
+
+/** The format the card names (1.1): the FINAL file's own format — `FLAC` for a `.flac`,
+ *  `MP3` for a `.mp3`, `OPUS` for a `.opus`, `M4A` for a `.m4a` — because 1.0 stored the
+ *  SOURCE row's label (`Audio · M4A (original AAC)`) and a converted file kept it. The
+ *  richer "M4A (original AAC)" stays only when the file IS the original, unconverted track
+ *  (`.m4a` whose stored label still says so). Everything else — video rows, unknown
+ *  extensions, missing media — falls back to the stored quality as before. */
+export function mediaQuality(item: DownloadItem): string | null | undefined {
+  const stored = item.media?.quality;
+  if (!stored) return stored;
+  const ext = fileExtension(item.fileName);
+  if (item.media && (ext === "mp3" || ext === "flac" || ext === "opus" || ext === "m4a")) {
+    const original = ext === "m4a" && /original AAC/i.test(stored);
+    return original ? "M4A (original AAC)" : ext.toUpperCase();
+  }
+  return stored;
 }
 
 // ---- input helpers ------------------------------------------------------------------
