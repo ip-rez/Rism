@@ -21,6 +21,7 @@ import { haptic } from "./haptics";
 import {
   AnimatedSpeed,
   CompletionCheck,
+  FileNameLabel,
   MobileFileTile,
   MobileProgressBar,
 } from "./MobilePrimitives";
@@ -141,7 +142,12 @@ export const DownloadCard = memo(function DownloadCard({
           <MobileFileTile item={item} small />
         )}
         <div className="m-card__meta">
-          <div className="m-card__name m-clamp2">{item.fileName || item.url}</div>
+          {/* 1.0 (bug 10): ONE direction for the whole name (`dir="auto"`), so a Persian title
+              with a Latin id and ".m4a" keeps its order on both lines — a per-line direction
+              broke it as "… | m4a.[KE-bpKQ]". */}
+          <div className="m-card__name m-clamp2" dir="auto">
+            <FileNameLabel name={item.fileName || item.url} />
+          </div>
           <div className="m-card__sub">
             <span className={`m-status-chip ${statusBadgeClass}`}>
               <Icon name={st.icon} size={11} />

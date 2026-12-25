@@ -172,7 +172,20 @@ button {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  word-break: break-word;
+  /* 1.0 (bug 10): a word breaks only when it is longer than a whole line. `break-word` cut a
+     file's "[aqz-KE-bpKQ].m4a" in the middle at the end of the first line, and the two pieces
+     took directions of their own in Persian. */
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+/* 1.0 (bug 10): a file's "[id].ext" is one piece — never cut, always left to right, on
+   whichever line it falls. In a Persian name the id was split at a hyphen across two lines
+   and its brackets mirrored. */
+.m-file-tail {
+  unicode-bidi: isolate;
+  direction: ltr;
+  white-space: nowrap;
 }
 
 /* ---- Main viewport filling exact space between TopBar and BottomNav ------ */
@@ -290,6 +303,9 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* 1.0 (bug 10): "4.0 MB/s" reads left to right on its own in Persian too. */
+  unicode-bidi: isolate;
+  direction: ltr;
 }
 .m-speed-pill:active { transform: scale(0.95); }
 .m-speed-pill--active {
@@ -316,6 +332,11 @@ button {
   .m-speed-pill {
     padding: 0 8px;
   }
+  /* 1.0 (bug 8, seen at 320×640): the Convert chips are compact, so four stay in two rows
+     above the footer; and the Download label gives its fixed width back so both actions fit. */
+  .vid-chip { padding: 4px 8px; gap: 4px; }
+  .vid-chips { gap: 6px; }
+  .vid-dl-label { min-width: 0; }
 }
 
 .m-pulse-dot {
@@ -655,9 +676,11 @@ button {
   font-weight: 650;
   line-height: 1.28;
   color: var(--m-text);
-  /* 1.0 (bug 10): a Persian title, an emoji and ".m4a" each take their own direction and
-     keep their order; the extension never jumps to the front of the line. */
-  unicode-bidi: plaintext;
+  /* 1.0 (bug 10): the whole name takes ONE direction (set by `dir="auto"` in the markup, from
+     its first strong letter); the Latin id and ".m4a" stay one run on whichever line they
+     fall, in their own order. A per-paragraph `plaintext` here broke the second line. */
+  unicode-bidi: isolate;
+  text-align: start;
 }
 
 .m-card__sub {
@@ -759,6 +782,12 @@ button {
   font-size: 12px;
   color: var(--m-text-2);
 }
+/* 1.0 (bug 10): "37.8 MB / 89.8 MB" keeps its order in Persian (it read "MB 37.8"); the row
+   itself keeps the page's direction (bytes at the start, the figures at the end). */
+.m-card__stats > span {
+  unicode-bidi: isolate;
+  direction: ltr;
+}
 .m-card__stats-end {
   display: inline-flex;
   align-items: center;
@@ -768,14 +797,20 @@ button {
 .m-card__stat-chip {
   color: var(--m-text-3);
   font-weight: 550;
+  unicode-bidi: isolate;
+  direction: ltr;
 }
 .m-card__speed {
   font-weight: 650;
   color: var(--m-accent);
+  unicode-bidi: isolate;
+  direction: ltr;
 }
 .m-card__pct {
   font-weight: 700;
   color: var(--m-text);
+  unicode-bidi: isolate;
+  direction: ltr;
 }
 .m-card__err {
   padding: 8px 10px;
@@ -2903,9 +2938,11 @@ button {
   line-height: 1.3;
   letter-spacing: -0.005em;
   color: var(--m-text);
-  /* Each title takes its direction from its own first strong character: an English video
-     title in a Persian sheet reads as English, a Persian one as Persian. */
-  unicode-bidi: plaintext;
+  /* Each title takes ONE direction from its own first strong character (`dir="auto"` in the
+     markup): an English video title in a Persian sheet reads as English, a Persian one as
+     Persian, and a Latin id or ".m4a" stays one run on whichever line it falls. (1.0: a
+     per-paragraph `plaintext` broke a name's second line as "… | m4a.[id]".) */
+  unicode-bidi: isolate;
   text-align: start;
   /* Two lines at most; the rest is cut with an ellipsis, never pushing the sheet. */
   display: -webkit-box;
@@ -3125,7 +3162,10 @@ button {
 .vid-chip.is-disabled .m-chip__n { color: var(--m-text-3); }
 /* The Convert row is a div with radio semantics (the chips are real buttons inside it):
    it keeps the row look and gets the same focus/active feedback as its button sibling. */
-div.vid-row { width: 100%; }
+/* 1.0 (bug 8, seen at 320×640): the Convert row has no size column — its chips take the
+   whole width, so four chips stay in two rows and the note stays above the footer. With the
+   empty third column the body shrank to 156 px and the chips stacked one per row. */
+div.vid-row { width: 100%; grid-template-columns: auto 1fr; }
 div.vid-row:focus-visible { outline: 2px solid var(--m-accent); outline-offset: -2px; }
 /* 1.0 (bug 8): the selected chip's own note, inside the Convert row under its chips — whole,
    never under the footer. It has its line from the first frame, so the rows below it do not
@@ -3133,6 +3173,8 @@ div.vid-row:focus-visible { outline: 2px solid var(--m-accent); outline-offset: 
 .vid-fmt-note { margin: 8px 2px 0; unicode-bidi: plaintext; }
 /* The chip that is the source's own file type says so in words, where the size would be. */
 .vid-chip__same { font-size: 11px; opacity: 0.9; }
+/* A chip's size ("94.2 MB") reads left to right on its own in Persian too. */
+.vid-chip .m-chip__n { unicode-bidi: isolate; direction: ltr; }
 @media (prefers-reduced-motion: reduce) {
   .vid-chip, .vid-row { transition: none; }
 }
@@ -3160,9 +3202,11 @@ div.vid-row:focus-visible { outline: 2px solid var(--m-accent); outline-offset: 
   color: var(--m-text);
   unicode-bidi: plaintext;
 }
-.vid-run__convert > span { unicode-bidi: isolate; }
-/* The sheet's and the Saved card's names take their own direction (1.0, bug 10). */
-.vid-card__title, .upd-status__name { unicode-bidi: plaintext; }
+/* The percent reads "45 %", left to right, in Persian too; the words keep the page's direction. */
+.vid-run__convert > span:last-child { unicode-bidi: isolate; direction: ltr; }
+/* The sheet's and the Saved card's names take ONE direction (1.0, bug 10; `dir="auto"` in
+   the markup names it): the Latin id and the extension stay one run, on whichever line. */
+.vid-card__title, .upd-status__name { unicode-bidi: isolate; text-align: start; }
 
 /* 1.0 (bug 9): the Download button's label changes with the chip. The label sits in a box
    that is already its widest, so "Download" → "Download MP3" moves nothing: no re-centering

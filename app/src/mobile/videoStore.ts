@@ -371,6 +371,22 @@ export function findDuplicate(items: Record<string, Pick<DownloadItem, "id" | "m
   return best;
 }
 
+/** A file name in the two pieces a Persian reader needs it in (1.0, bug 10): the title, and
+ *  the tail that must never be cut or re-ordered — "[aqz-KE-bpKQ].m4a", the page's id and the
+ *  extension. Laid out as one left-to-right, unbreakable run, the tail stays whole on whichever
+ *  line it falls; cut at its hyphens it came out as "… | m4a.]KE-bpKQ[" on the 0.9 phone. A
+ *  name with only an extension keeps that as its tail; one with none is a single piece. */
+export function splitFileLabel(name: string): { head: string; tail: string } {
+  const withId = /^(.*?)\s*(\[[^\]]*\]\.[^\s.]+)$/.exec(name);
+  if (withId) return { head: withId[1], tail: withId[2] };
+  // Only a real extension: the LAST word of a name that carries a dot ("Song.flac",
+  // "(1m23s–2m45s).mp4") — never a word without one, so an address's last part
+  // ("example.com/watch") is not taken for a file's tail.
+  const withExt = /^(.*\s)(\S*\.\S+)$/.exec(name);
+  if (withExt) return { head: withExt[1].trimEnd(), tail: withExt[2] };
+  return { head: name, tail: "" };
+}
+
 /** 0.8 (bug 13): the default quality never goes past 1080p…
  *  (Rez's 0.7 test: 2160p60 at 4.14 GB was selected from the first moment). */
 export const SAFE_DEFAULT_HEIGHT = 1080;

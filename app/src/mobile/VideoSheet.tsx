@@ -12,7 +12,7 @@ import { formatClock } from "../lib/format";
 import { readClipboardText } from "../lib/win";
 import { BottomSheet } from "./BottomSheet";
 import { suggestClipboardLink } from "./clipboardPolicy";
-import { MobileProgressBar, CompletionCheck } from "./MobilePrimitives";
+import { MobileProgressBar, CompletionCheck, FileNameLabel } from "./MobilePrimitives";
 import { haptic } from "./haptics";
 import { openDownloadedFile } from "./openFile";
 import {
@@ -873,14 +873,15 @@ function Running({ s }: { s: State }) {
       <div className="vid-card">
         <Thumb key={s.info?.thumbnail ?? "none"} src={s.info?.thumbnail} duration={s.info?.duration} />
         <div className="vid-card__body">
-          <h3 className="vid-card__title">{s.info?.title}</h3>
+          <h3 className="vid-card__title" dir="auto">{s.info?.title}</h3>
           <CategoryTag category={s.category} />
         </div>
       </div>
       <MobileProgressBar fraction={s.progress} state={s.step === "paused" ? "paused" : "active"} label={t("Video download")} />
       <div className="vid-run__stats m-tnum">
         <span>{fig.pct}</span>
-        <span>{fig.speed ? `${fig.speed}${fig.eta ? ` · ${fig.eta}` : ""}` : converting ? t("Converting") : s.step === "merging" ? t("Finishing up") : ""}</span>
+        {/* Said once: while converting, the converter's own line below names the stage. */}
+        <span>{fig.speed ? `${fig.speed}${fig.eta ? ` · ${fig.eta}` : ""}` : s.step === "merging" ? t("Finishing up") : ""}</span>
         <span>{fig.bytes}</span>
       </div>
       {converting ? (
@@ -893,7 +894,7 @@ function Running({ s }: { s: State }) {
         </>
       ) : null}
       <p className="vid-run__detail" role="status" aria-live="polite">
-        {s.detail && s.step !== "paused" ? detailText(s.detail) : ""}
+        {s.detail && s.step !== "paused" && !converting ? detailText(s.detail) : ""}
       </p>
     </div>
   );
@@ -906,7 +907,7 @@ function Done({ s, onOpen }: { s: State; onOpen: () => void }) {
       <p className="upd-status__title">{t("Saved")}</p>
       {/* 1.0 (bug 10): the file's name takes its own direction — a Persian title, an emoji
           and ".m4a" keep their order. */}
-      <p className="m-row__desc upd-status__name">{s.doneName}</p>
+      <p className="m-row__desc upd-status__name" dir="auto">{s.doneName ? <FileNameLabel name={s.doneName} /> : ""}</p>
       <CategoryTag category={s.category} />
       <div className="upd-actions">
         <button type="button" className="m-btn m-btn--tonal m-btn--full" onClick={onOpen}>

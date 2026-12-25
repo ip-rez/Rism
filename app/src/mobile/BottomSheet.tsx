@@ -32,9 +32,10 @@ export function BottomSheet({
   const sheetRef = useRef<HTMLDivElement | null>(null);
   // 1.0 (bug 5): when this sheet was REPLACED by another one, it leaves at once — no exit
   // beside the sheet that takes its place. The 0.9 phone showed Add URL and Choose quality
-  // stacked for the length of the old one's exit, their texts inside each other.
+  // stacked for the length of the old one's exit, their texts inside each other. Measured
+  // in the real render: AnimatePresence keeps an exiting child's LAST props, so a per-frame
+  // "exit faster" flag never reached the leaving sheet — the whole presence is dropped here.
   const replaced = useMobileUi((s) => s.sheetReplaced);
-  const exitNow = !open && replaced;
 
   // Always scrub any manual drag transform/transition when opening or closing so no ghost offset remains.
   useEffect(() => {
@@ -55,6 +56,10 @@ export function BottomSheet({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  // A sheet that was replaced is gone from this frame on: no exit, no scrim, nothing for the
+  // new sheet to sit on. (All hooks above have run; this is after them.)
+  if (!open && replaced) return null;
+
   const sheet = (
     <AnimatePresence>
       {open ? (
@@ -63,8 +68,8 @@ export function BottomSheet({
           className="m-sheet-scrim"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={exitNow ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0 }}
-          transition={exitNow ? { duration: 0 } : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
@@ -77,8 +82,8 @@ export function BottomSheet({
             aria-label={title}
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
-            exit={exitNow ? { y: "100%", transition: { duration: 0 } } : { y: "100%" }}
-            transition={exitNow ? { duration: 0 } : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            exit={{ y: "100%" }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
           >
             <div

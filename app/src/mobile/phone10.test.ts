@@ -18,6 +18,7 @@ import {
   initialVideo,
   reduceVideo,
   runFigures,
+  splitFileLabel,
   type VideoState,
 } from "./videoStore";
 import type { VideoChoice, VideoInfo } from "../lib/api";
@@ -26,6 +27,11 @@ import type { DownloadItem } from "../lib/types";
 declare const process: { getBuiltinModule(id: "node:fs"): { readFileSync(path: URL, encoding: "utf8"): string } };
 const read = (rel: string) => () => process.getBuiltinModule("node:fs").readFileSync(new URL(rel, import.meta.url), "utf8");
 const css = read("./mobile.css");
+/** The body of the FIRST rule whose selector is exactly `selector`. */
+const rule = (selector: string) => {
+  const m = new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(css());
+  return m ? m[1] : "";
+};
 const store = read("./mobileStore.ts");
 const sheet = read("./BottomSheet.tsx");
 
@@ -176,14 +182,20 @@ describe("1.0 · bug 8 — the format note belongs to its format alone", () => {
       expect(n.includes("\n"), f).toBe(false);
     }
   });
+
+  it("the four chips stay in two rows on a narrow phone, the note above the footer", () => {
+    // Seen in the real render at 320×640: the chips stacked one per row, the fourth chip and
+    // the note slid under the fixed footer. The Convert row has no size column (its chips take
+    // the whole width), and on a narrow phone the chips are compact.
+    expect(rule("div.vid-row")).toMatch(/grid-template-columns:\s*auto 1fr/);
+    // …inside the one width query the sheet already has (0.9: nothing above 340 px changes).
+    const narrow = css().slice(css().indexOf("@media (max-width: 340px)"));
+    expect(narrow.slice(0, narrow.indexOf("\n}\n"))).toMatch(/\.vid-chip\s*\{[^}]*padding:\s*4px 8px/);
+    expect(css().match(/@media \(max-width:/g)?.length).toBe(1);
+  });
 });
 
 describe("1.0 · bug 10 — a one-line header and clean RTL", () => {
-  const rule = (selector: string) => {
-    const m = new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(css());
-    return m ? m[1] : "";
-  };
-
   it("the header's summary stays on one line", () => {
     const sub = rule(".m-topbar__sub");
     expect(sub).toMatch(/white-space:\s*nowrap/);
@@ -193,7 +205,8 @@ describe("1.0 · bug 10 — a one-line header and clean RTL", () => {
 
   it("a title with an emoji and an extension keeps its order in RTL", () => {
     for (const sel of [".m-card__name", ".vid-card__title", ".upd-status__name"]) {
-      expect(rule(sel), sel).toMatch(/unicode-bidi:\s*plaintext/);
+      // One direction for the whole name (from `dir="auto"`), never one per line.
+      expect(rule(sel), sel).toMatch(/unicode-bidi:\s*isolate/);
     }
   });
 
@@ -202,15 +215,59 @@ describe("1.0 · bug 10 — a one-line header and clean RTL", () => {
     expect(sub).toMatch(/flex-wrap:\s*wrap/);
     expect(sub).not.toMatch(/overflow:\s*hidden/);
   });
+
+  it("a number with a Latin unit keeps its own order in RTL", () => {
+    // Seen in the real render: "MB 37.8", "MB/s 4.0", a chip's "MB 94.2" — the unit jumped in
+    // front of the number in Persian. Every figure reads left to right, on its own.
+    for (const sel of [".m-card__stats > span", ".m-card__stat-chip", ".m-card__speed", ".m-card__pct", ".m-speed-pill .m-tnum"]) {
+      expect(rule(sel), sel).toMatch(/unicode-bidi:\s*isolate/);
+      expect(rule(sel), sel).toMatch(/direction:\s*ltr/);
+    }
+    // The chip's size sits in a span of its own, direction fixed by its container rule.
+    expect(css()).toMatch(/\.vid-chip \.m-chip__n[^{]*\{[^}]*direction:\s*ltr/);
+  });
+
+  it("a file name takes one direction for the whole name", () => {
+    // Seen in the real render: a Persian name broke as "… | m4a.[KE-bpKQ]" — the second line
+    // started on the Latin id and was laid out on its own. The name is one `dir="auto"` run.
+    const card = read("./DownloadCard.tsx")();
+    expect(card).toMatch(/className="m-card__name m-clamp2" dir="auto"/);
+  });
+
+  it("a file name breaks between words, never inside its id or extension", () => {
+    // Seen in the real render: "[aqz-KE-bpKQ].m4a" was cut mid-id across the two lines and the
+    // pieces took directions of their own ("… | m4a.[KE-bpKQ]"). A word only breaks when it is
+    // longer than a whole line.
+    const clamp = rule(".m-clamp2");
+    expect(clamp).not.toMatch(/word-break:\s*break-(word|all)/);
+    expect(clamp).toMatch(/overflow-wrap:\s*break-word/);
+  });
+
+  it("the id and the extension of a file name are one unbreakable piece", () => {
+    // The 0.9 phone: a Persian title came out as "… | m4a.]KE-bpKQ[" — the id was cut at a
+    // hyphen across two lines and its brackets mirrored.
+    expect(splitFileLabel("آهنگ 🎵 تست تبدیل صدا [aqz-KE-bpKQ].m4a")).toEqual({ head: "آهنگ 🎵 تست تبدیل صدا", tail: "[aqz-KE-bpKQ].m4a" });
+    expect(splitFileLabel("Big Buck Bunny [aqz-KE-bpKQ].mp3")).toEqual({ head: "Big Buck Bunny", tail: "[aqz-KE-bpKQ].mp3" });
+    expect(splitFileLabel("Lecture (1m23s–2m45s).mp4")).toEqual({ head: "Lecture", tail: "(1m23s–2m45s).mp4" });
+    expect(splitFileLabel("01 - Song.flac")).toEqual({ head: "01 -", tail: "Song.flac" });
+    // One Latin word: nothing to re-order.
+    expect(splitFileLabel("Lecture.mp4")).toEqual({ head: "Lecture.mp4", tail: "" });
+    // No extension (a stream saved under a bare name): one piece, nothing invented.
+    expect(splitFileLabel("https://example.com/watch?v=1")).toEqual({ head: "https://example.com/watch?v=1", tail: "" });
+    expect(splitFileLabel(".hidden")).toEqual({ head: ".hidden", tail: "" });
+  });
 });
 
 describe("1.0 · bug 5 — one sheet at a time", () => {
   it("a sheet that is replaced leaves at once: no exit animation beside the new one", () => {
     // Two sheets stacked on the phone: the old one played its 200 ms exit while the new one
-    // entered. A replaced sheet renders nothing from the moment it is replaced.
+    // entered. AnimatePresence keeps an exiting child's last props, so a faster exit could
+    // not reach the leaving sheet (measured in the real render: two sheets for ~200 ms). A
+    // replaced sheet now renders nothing at all from the moment it is replaced.
     expect(sheet()).toMatch(/useMobileUi\(\(s\) => s\.sheetReplaced\)/);
-    // Both the scrim and the sheet leave with a zero-length exit when they were replaced.
-    expect(sheet().match(/exitNow \? \{[^}]*transition: \{ duration: 0 \} \}/g)?.length).toBe(2);
+    expect(sheet()).toMatch(/if \(!open && replaced\) return null;/);
+    // …and it comes after every hook (React's rules of hooks).
+    expect(sheet().indexOf("if (!open && replaced) return null;")).toBeGreaterThan(sheet().lastIndexOf("useEffect("));
   });
 
   it("opening a sheet while another is open marks the swap", () => {
