@@ -107,6 +107,9 @@ export type UpdaterAction =
   /** The download broke off; what arrived is kept and the next attempt resumes from it. */
   | { type: "download_paused"; reason: string }
   | { type: "resume" }
+  /** 1.2 (bug 2): the device reports a download that was paused and is still on disk (its
+   *  `.part`), for a page whose memory does not know about it. */
+  | { type: "resume_state"; version: string; received: number; total: number }
   | { type: "install" }
   /** The installer was launched: the system dialog is on screen. */
   | { type: "installer_open" }
@@ -172,6 +175,10 @@ function readLater(): string | null {
 export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
   switch (a.type) {
     case "check":
+      // 1.2 (bug 2): a check never comes over an update that is in hand — a download in
+      // flight or paused. It used to turn a paused download into "checking" and then
+      // "available": the Resume was gone and the user was left on Settings.
+      if (s.step === "downloading" || s.step === "verifying" || s.step === "paused" || s.step === "installing" || s.step === "awaiting") return s;
       return { ...s, step: "checking", error: null, manual: a.manual, open: a.manual || s.open };
     case "check_failed":
       // Quiet for an automatic check (offline is normal); said, with a way forward, for a
@@ -205,10 +212,40 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
         checkedAt: Date.now(),
       };
     }
-    case "download":
+    case "download": {
       // A retry after a break-off resumes: the numbers start at what is already on disk, and
-      // the first progress event will say where that is.
-      return { ...s, step: "downloading", progress: null, received: 0, total: s.info?.size ?? 0, speed: 0, eta: 0, error: null };
+      // the first progress event will say where that is. 1.2 (bug 2): what is on disk is
+      // KNOWN when the store is paused — it is kept, so the sheet never reads 0 % for the
+      // 94 % that are already there while the device answers.
+      const resuming = s.step === "paused" && s.received > 0 && s.progress != null;
+      return {
+        ...s,
+        step: "downloading",
+        progress: resuming ? s.progress : null,
+        received: resuming ? s.received : 0,
+        total: resuming && s.total > 0 ? s.total : (s.info?.size ?? 0),
+        speed: 0,
+        eta: 0,
+        error: null,
+      };
+    }
+    case "resume_state":
+      // The device has a paused download on disk and this page's memory does not: the same
+      // calm state a pause leaves, with the percent and the size as they really are.
+      return {
+        ...s,
+        step: "paused",
+        info: s.info ?? { version: a.version, current: "", notes: null, size: a.total, publishedAt: null, canInstall: true },
+        received: a.received,
+        total: a.total,
+        progress: a.total > 0 ? Math.min(1, a.received / a.total) : null,
+        speed: 0,
+        eta: 0,
+        error: "download_paused",
+        open: true,
+        banner: false,
+        manual: false,
+      };
     case "progress": {
       if (s.step !== "downloading" && s.step !== "verifying") return s;
       const progress = a.total > 0 ? Math.min(1, a.received / a.total) : null;
@@ -279,7 +316,7 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
       saveLater(s.info?.version ?? null);
       return { ...s, step: "idle", open: false, banner: false, later: s.info?.version ?? null };
     case "open_sheet":
-      return s.step === "idle" || s.step === "up_to_date" ? s : { ...s, open: true, banner: false };
+      return s.step === "idle" || s.step === "up_to_date" ? s : { ...s, open: true, banner: false, manual: s.step === "checking" || s.step === "error" ? s.manual : s.manual };
     case "close":
       // A download in flight goes on; the banner shows it. A paused one waits on the banner too.
       return s.step === "downloading" || s.step === "verifying" || s.step === "installing" || s.step === "awaiting" || s.step === "paused"

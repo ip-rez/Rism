@@ -299,6 +299,10 @@ export const api = {
   pauseUpdate: () => invoke<void>("pause_update"),
   /** Android: forgets the downloaded update and deletes its file. */
   discardUpdate: () => invoke<void>("discard_update"),
+  /** Android (1.2): a download that was paused and is still on disk as this process knows it
+   *  (its `.part` and the release it belongs to); `null` when there is none. Asked before a
+   *  check, so a page whose memory was rebuilt finds the paused update instead of checking. */
+  updateState: () => invoke<{ version: string; received: number; total: number } | null>("update_state"),
   /** The folder to pick in the browser's "Load unpacked" dialog. */
   extensionFolder: (firefox: boolean) => invoke<string | null>("extension_folder", { firefox }),
   /** Starts (or focuses) the browser. It can't be sent to `chrome://extensions` directly. */
