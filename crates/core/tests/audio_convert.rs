@@ -35,7 +35,16 @@ fn which(exe: &str) -> Option<PathBuf> {
 /// A REAL AAC track in an `.m4a` shell — the file the phone actually downloaded — made by the
 /// host ffmpeg: a 440 Hz tone, mono, 44.1 kHz, 128 kbps, with a little silence at the end so
 /// the length is exact.
+/// The ffmpeg that MAKES the tests' inputs. 1.2: when CI re-runs the conversion tests
+/// against the minimal build the APK ships (it is put first on PATH), that build has no
+/// `lavfi`/`sine` and cannot make the source — so CI names the host ffmpeg here.
+fn fixture_ffmpeg(default: &Path) -> PathBuf {
+    std::env::var_os("RISM_FIXTURE_FFMPEG").map(PathBuf::from).unwrap_or_else(|| default.to_path_buf())
+}
+
 fn make_m4a(ffmpeg: &Path, dir: &Path) -> Vec<u8> {
+    let host = fixture_ffmpeg(ffmpeg);
+    let ffmpeg = &host;
     let out = dir.join("source.m4a");
     let st = std::process::Command::new(ffmpeg)
         .args([
@@ -448,7 +457,7 @@ async fn a_cancelled_conversion_leaves_no_half_file() {
     // A LONG track (an hour): the encoder is still writing when the cancel lands, even on a
     // slow runner (a 20 s tone encodes to FLAC in well under a second).
     let long = tmp.path().join("long.m4a");
-    let st = std::process::Command::new(&ffmpeg)
+    let st = std::process::Command::new(fixture_ffmpeg(&ffmpeg))
         .args([
             "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
             "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=3600",

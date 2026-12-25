@@ -253,9 +253,12 @@ jobs:
           bash .github/scripts/build-ffmpeg.sh "${{ runner.temp }}/ffmpeg-build" "$JNI"
 
       - name: 1.2 — the conversion tests against the MINIMAL ffmpeg the APK ships
-        working-directory: app
+        working-directory: .
         run: |
           set -euo pipefail
+          # The tests make their AAC source with lavfi/sine, which the minimal build does not
+          # have: they are told to make it with the host ffmpeg (the one before PATH changes).
+          export RISM_FIXTURE_FFMPEG="$(command -v ffmpeg)"
           # The host ffmpeg accepts `-f opus` by extension guess, so the conversion tests
           # above were green while the 1.1 phone refused it (bug 4). This runs the same tests
           # — the four chips to real files, and the timing — on the proof build with the
