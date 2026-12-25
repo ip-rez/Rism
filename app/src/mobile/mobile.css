@@ -220,8 +220,11 @@ button {
 .m-topbar__titles {
   flex: 1;
   /* 0.9 (measured: the title had 42 px at 360 and 2 px at 320): the title has a floor — "Rism"
-     always fits — and the speed pill is what gives way on a narrow phone. */
-  min-width: 56px;
+     always fits — and the speed pill is what gives way on a narrow phone. The floor is the
+     title's own width (`fit-content`, the subtitle left out by its `contain` below), so on a tab
+     without the search button the title still gets all of it: "دسته‌بندی‌ها" had 111 of 123 px
+     at 375, "Categories" 96 of 105 at 360. */
+  min-width: max(56px, fit-content);
   display: flex;
   flex-direction: column;
 }
@@ -251,6 +254,10 @@ button {
   overflow-wrap: anywhere;
   /* Each run takes its own direction (Persian words, Latin digits): no re-ordered counts. */
   unicode-bidi: plaintext;
+  /* 0.9: the summary wraps inside the space the title leaves; it never widens the title's box
+     (without this the intrinsic width of `.m-topbar__titles` was the summary's, 140 px, and the
+     speed pill had nothing left). */
+  contain: inline-size;
 }
 
 .m-speed-pill {
@@ -266,12 +273,23 @@ button {
   font-weight: 600;
   color: var(--m-text-2);
   /* 0.9: when the title's floor leaves too little room, the pill shrinks and truncates its
-     own label (the number stays; the unit goes) — the title never does. */
-  flex-shrink: 1;
+     own label — the title never does. It shrinks first and most (flex-shrink: 999 against the
+     title's 1), so on a tab without the search button the title still gets its full width
+     (measured: "دسته‌بندی‌ها" 111 of 123 px at 375 before this). The pill's own box stays
+     left-to-right whatever the page's direction: the number is first and the unit — the part
+     an ellipsis gives up — is last. */
+  flex-shrink: 999;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
+  direction: ltr;
   transition: transform 140ms var(--m-ease), border-color 180ms, background 180ms;
+}
+.m-speed-pill .m-tnum {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .m-speed-pill:active { transform: scale(0.95); }
 .m-speed-pill--active {
@@ -283,6 +301,21 @@ button {
   background: rgb(var(--m-warning-rgb) / 0.15);
   border-color: rgb(var(--m-warning-rgb) / 0.36);
   color: var(--m-warning);
+}
+
+/* 0.9 (measured at 320×568, Downloads): the pill's own chrome — a 7 px dot, two 7 px gaps, a
+   15 px icon, 24 px of padding — left its label 25 px while the number alone needs 27.6, so
+   "70.6 MB/s" came out as "7…": the one part the pill is for, cut. Nothing else gives on that
+   width, so the bar's padding and gaps tighten below 340 px (16 px back to the label); at 360
+   the label already had 58 px, so 340 and up are untouched. */
+@media (max-width: 340px) {
+  .m-topbar {
+    padding: calc(var(--m-sat) + 14px) 12px 10px;
+    gap: 8px;
+  }
+  .m-speed-pill {
+    padding: 0 8px;
+  }
 }
 
 .m-pulse-dot {
@@ -2099,8 +2132,11 @@ button {
      scrolls under the fixed footer (`.upd-scrolls` fades its last lines). */
   height: min(62dvh, 540px);
   /* `flex: 0 0 auto`, or the sheet column's `flex: 1` on every body grows this box straight
-     back to the content's height (measured: the fixed height alone changed nothing). */
-  flex: 0 0 auto;
+     back to the content's height (measured: the fixed height alone changed nothing).
+     0.9 (independent review): `0 1 auto` — it may still SHRINK, and only when the sheet is
+     shorter than body + footer (a 360×640 phone with a 48 px navigation bar put the footer's
+     buttons 22.8 px under the bar); on a tall phone the fixed height is what is used. */
+  flex: 0 1 auto;
   min-height: 0;
 }
 .m-sheet__body.upd-scrolls {
