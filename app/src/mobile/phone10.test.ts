@@ -10,6 +10,7 @@ import { detailText, videoTitle } from "./VideoSheet";
 import {
   CONVERT_FORMATS,
   aggregateRun,
+  applyRunReading,
   chipEstimate,
   chipNeedsNoConversion,
   detailPercent,
@@ -92,7 +93,8 @@ describe("1.0 · a Converting stage, said in its own words", () => {
   it("the core's converting line names the stage and its percent", () => {
     expect(detailPercent("Converting 45%")).toBeCloseTo(0.45);
     expect(detailPercent("Converting 100%")).toBe(1);
-    expect(detailPercent("Converting")).toBeNull();
+    // The core's first line names the stage before the converter reports a percent: 0, not null.
+    expect(detailPercent("Converting")).toBe(0);
     expect(detailPercent("Muxing with ffmpeg")).toBeNull();
     expect(detailText("Converting 45%")).toBe("Converting");
     expect(detailText("Moving file")).toBe("Finishing up");
@@ -117,6 +119,28 @@ describe("1.0 · a Converting stage, said in its own words", () => {
     s = reduceVideo(s, { type: "detail", text: "Converting 45%" });
     expect(s.step).toBe("paused");
   });
+
+  it("stays converting through the events the core really sends (the sheet's own reading)", () => {
+    // The reviewer's finding: the core mutates the item's status to `processing` while it
+    // converts and a webview-lag resync re-sends the WHOLE list with that status; the sheet
+    // used to move back to "merging" and stop reading the converter's line and the bytes.
+    const item = (status: string): DownloadItem => ({ id: "new-1", status, url: YT, fileName: "x.mp3", downloaded: 39_636_480, size: 39_636_480, kind: "video" }) as unknown as DownloadItem;
+    const live = { "new-1": { id: "new-1", status: "processing", downloaded: 39_636_480, size: 39_636_480, speed: 0, etaSecs: null, detail: "Converting 45%" } } as never;
+    let s = running();
+    // 1. The core's FIRST line names the stage with no percent yet.
+    s = applyRunReading(s, [item("downloading")], { "new-1": { id: "new-1", status: "downloading", downloaded: 39_636_480, size: 39_636_480, speed: 0, etaSecs: null, detail: "Converting" } } as never);
+    expect(s.step).toBe("converting");
+    expect(s.convertProgress).toBe(0);
+    // 2. The resync: the whole list arrives with the item `processing`.
+    s = applyRunReading(s, [item("processing")], live);
+    expect(s.step, "a resync must not move the sheet back to merging").toBe("converting");
+    expect(s.convertProgress).toBeCloseTo(0.45);
+    // 3. An item update with an active status (the core re-announces the item).
+    s = reduceVideo(s, { type: "item", itemId: "new-1", status: "active" });
+    expect(s.step).toBe("converting");
+    // 4. The bytes are still read while converting.
+    expect(s.received).toBe(39_636_480);
+  });
 });
 
 describe("1.0 · bug 3 — the sheet follows the items the core started, never a guess", () => {
@@ -128,6 +152,16 @@ describe("1.0 · bug 3 — the sheet follows the items the core started, never a
     s = reduceVideo(s, { type: "item", itemId: "new-1", status: "completed", path: "/Music/New.mp3", fileName: "New.mp3" });
     expect(s.step).toBe("done");
     expect(s.doneName).toBe("New.mp3");
+  });
+
+  it("before the core answers (itemIds empty), a foreign item is ignored", () => {
+    // While the sheet is in `starting` (itemIds = []), an event for another download must not
+    // move this sheet to `done`.
+    const starting = reduceVideo(ready(), { type: "start", duplicateOf: null });
+    expect(starting.itemIds).toEqual([]);
+    const after = reduceVideo(starting, { type: "item", itemId: "other", status: "completed", path: "/x", fileName: "Other.m4a" });
+    expect(after.step).toBe("starting");
+    expect(after.doneName).toBeNull();
   });
 
   it("a started sheet begins at no percent, not at a fake zero", () => {
@@ -305,5 +339,20 @@ describe("1.0 · bug 6 — a repeated download is asked about", () => {
     expect(s.duplicateOf).toBeNull();
     s = reduceVideo(ready(), { type: "start", duplicateOf: null });
     expect(s.step).toBe("starting");
+  });
+
+  it("a failed download of the same page is not a duplicate: it can be retried", () => {
+    // The sheet's own failed item stays in the list; Retry must not be told "already downloaded".
+    const failed = old("f", YT, { status: "failed", addedAt: 5 });
+    expect(findDuplicate({ f: failed }, YT)).toBeNull();
+    const idle = old("i", YT, { status: "idle", addedAt: 6 });
+    expect(findDuplicate({ i: idle }, YT)).toBeNull();
+  });
+
+  it("changing the quality after the duplicate prompt asks again for the new choice", () => {
+    let s = reduceVideo(ready(), { type: "start", duplicateOf: "b" });
+    s = reduceVideo(s, { type: "pickConvert", fmt: "flac" });
+    expect(s.duplicateOf).toBeNull();
+    expect(s.convertFormat).toBe("flac");
   });
 });

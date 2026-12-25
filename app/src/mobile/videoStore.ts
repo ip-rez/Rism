@@ -323,7 +323,9 @@ export function chipEstimate(
  *  is not a converting one or carries no percent yet. */
 export function detailPercent(detail: string | null | undefined): number | null {
   const m = /^Converting\s+(\d+(?:\.\d+)?)%\s*$/i.exec((detail ?? "").trim());
-  return m ? Math.min(1, Number(m[1]) / 100) : null;
+  if (m) return Math.min(1, Number(m[1]) / 100);
+  // The core's first line names the stage before the converter reports a percent.
+  return /^Converting\s*$/i.test((detail ?? "").trim()) ? 0 : null;
 }
 
 /** The one-line note under the chips, for the SELECTED chip only (1.0: the FLAC note used to
@@ -361,14 +363,60 @@ export function runFigures(s: Pick<VideoState, "progress" | "received" | "total"
 /** The download already in the list for this page (1.0, bug 6): the newest one that is not
  *  in Trash, by the page link the job filed it under. A person who taps Download three times
  *  used to get three same-name copies; the sheet asks instead. */
-export function findDuplicate(items: Record<string, Pick<DownloadItem, "id" | "media" | "trashed" | "addedAt" | "url"> | undefined>, pageUrl: string): DownloadItem | null {
+export function findDuplicate(items: Record<string, Pick<DownloadItem, "id" | "media" | "trashed" | "addedAt" | "url" | "status"> | undefined>, pageUrl: string): DownloadItem | null {
   let best: DownloadItem | null = null;
   for (const i of Object.values(items)) {
     if (!i || i.trashed) continue;
+    // A download that failed or never started is not "already downloaded": it can be retried.
+    if (i.status === "failed" || i.status === "idle") continue;
     if (i.media?.pageUrl !== pageUrl && i.url !== pageUrl) continue;
     if (!best || (i.addedAt ?? 0) > (best.addedAt ?? 0)) best = i as DownloadItem;
   }
   return best;
+}
+
+/** ONE reading of the sheet's own downloads, from the items and their live progress (1.0).
+ *  The sheet's effect calls this on every store change; it is pure, so the order of what
+ *  it says is tested. The converter's line and the bytes are read BEFORE the "processing"
+ *  branch returns: the core marks an item `processing` while it converts, and a resync
+ *  re-sends the whole list with that status — the sheet used to fall back to "Finishing up"
+ *  and stop reading the converter's percent and the bytes for the rest of the conversion. */
+export function applyRunReading(
+  s: VideoState,
+  list: DownloadItem[],
+  progress: Record<string, Pick<Progress, "id" | "downloaded" | "size" | "speed" | "etaSecs" | "detail"> | undefined>,
+): VideoState {
+  if (list.length === 0 || s.step === "done" || s.step === "error") return s;
+  const failed = list.find((i) => i.status === "failed");
+  if (failed) return reduceVideo(s, { type: "item", itemId: failed.id, status: "error", message: failed.error ?? "" });
+  if (list.every((i) => i.status === "completed")) {
+    const last = list[list.length - 1];
+    return reduceVideo(s, { type: "item", itemId: last.id, status: "completed", path: itemPath(last), fileName: last.fileName });
+  }
+  const allPaused = list.every((i) => i.status === "paused");
+  if (allPaused) return reduceVideo(s, { type: "item", itemId: list[0].id, status: "paused" });
+  // The core's own line for the item ("Converting 45%", "Getting the video ready…"): first,
+  // whatever the item's status says.
+  const first = list[0];
+  const detailNow = progress?.[first.id]?.detail ?? null;
+  let next = detailNow && detailNow.trim() ? reduceVideo(s, { type: "detail", text: detailNow }) : s;
+  const agg = aggregateRun(
+    list.map((i) => i.id),
+    Object.fromEntries(list.map((i) => [i.id, i])),
+    progress,
+  );
+  next = reduceVideo(next, { type: "progress", itemId: first.id, received: agg.received, total: agg.total, speed: agg.speed, eta: agg.eta });
+  // The item is processing and nothing said "Converting" yet: the finishing stage.
+  if (list.some((i) => i.status === "processing") && next.step !== "converting") {
+    next = reduceVideo(next, { type: "phase", step: "merging" });
+  }
+  return next;
+}
+
+/** Where a finished item says its file is (its folder, or the name alone). */
+function itemPath(i: DownloadItem): string {
+  const dir = i.saveDir?.replace(/[\\/]+$/, "");
+  return dir ? `${dir}/${i.fileName}` : i.fileName;
 }
 
 /** A file name in the two pieces a Persian reader needs it in (1.0, bug 10): the title, and
@@ -600,7 +648,8 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
       // armed: 144p then showed "Download MP3".) Tapping a chip re-arms it; its format stays
       // in Settings for the next sound-only sheet.
       if (s.step !== "ready" && s.step !== "preparing") return s;
-      return { ...s, choice: a.choice, convertFormat: null, category: categoryOf(a.choice) };
+      // 1.0: another choice is another download — the duplicate prompt is asked again for it.
+      return { ...s, choice: a.choice, convertFormat: null, duplicateOf: null, category: categoryOf(a.choice) };
     case "pickConvert":
       if (s.step !== "ready" && s.step !== "preparing") return s;
       // 0.8: a chip is a sound-only choice; it selects the sound (the Original row's track).
@@ -608,6 +657,7 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
       return {
         ...s,
         convertFormat: a.fmt,
+        duplicateOf: null,
         choice: sound ?? s.choice,
         // The category follows the pick, as everywhere (a page with no sound row keeps its
         // video pick and its Video category — never a video labelled Music).
@@ -650,18 +700,23 @@ export function reduceVideo(s: VideoState, a: VideoAction): VideoState {
     case "item":
       // 1.0: only the items THIS sheet started. An event for another download of the same
       // link (a person who tapped Download twice) used to finish the sheet with that file.
-      if (a.itemId && s.itemIds.length > 0 && !s.itemIds.includes(a.itemId)) return s;
+      // An allow-list: before the core answers (no ids yet) nothing is this sheet's.
+      if (!s.itemIds.includes(a.itemId)) return s;
       if (a.status === "completed") {
         return { ...s, step: "done", progress: 1, convertProgress: null, donePath: a.path ?? null, doneName: a.fileName ?? null, detail: null };
       }
       if (a.status === "error") {
         const err = explainVideoError(a.message ?? "", false);
-        return { ...s, step: "error", error: err, errorKind: err.kind, detail: null };
+        return { ...s, step: "error", error: err, errorKind: err.kind, detail: null, convertProgress: null };
       }
+      // A conversion keeps its stage through the core's own re-announcements of the item.
+      if (s.step === "converting" && a.status !== "paused") return { ...s, step: "converting" };
       return { ...s, step: a.status === "paused" ? "paused" : "downloading" };
     case "phase":
       // "Finishing up" (the item is processing) and back; only while a download is in flight.
       if (s.step !== "downloading" && s.step !== "paused" && s.step !== "merging" && s.step !== "converting") return s;
+      // …and never out of the converting stage (a resync re-sends the item as `processing`).
+      if (s.step === "converting") return s;
       return a.step === "merging" ? { ...s, step: "merging" } : s;
     case "detail":
       // The download's own one line ("Preparing the video…"): only while it runs. The

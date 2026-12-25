@@ -17,7 +17,7 @@ import { haptic } from "./haptics";
 import { openDownloadedFile } from "./openFile";
 import {
   ANDROID_LIMITS,
-  aggregateRun,
+  applyRunReading,
   CONVERT_FORMATS,
   audioTwoRows,
   audioSelection,
@@ -172,48 +172,14 @@ export function VideoSheet({ open, initialUrl, onClose }: { open: boolean; initi
     };
   }, []);
 
-  // The downloads' life, read from the shared store (the home screen's own source of truth).
+  // The downloads' life, read from the shared store (the home screen's own source of truth)
+  // through ONE pure reading — `applyRunReading` — so what the sheet says, and in which
+  // order, is tested without a device.
   useEffect(() => {
-    if (s.itemIds.length === 0 || s.step === "done" || s.step === "error") return;
+    if (s.itemIds.length === 0) return;
     const list = s.itemIds.map((id) => items[id]).filter((i): i is DownloadItem => !!i);
-    if (list.length === 0) return;
-    const failed = list.find((i) => i.status === "failed");
-    if (failed) {
-      dispatchVideo({ type: "item", itemId: failed.id, status: "error", message: failed.error ?? "" });
-      return;
-    }
-    if (list.every((i) => i.status === "completed")) {
-      const last = list[list.length - 1];
-      dispatchVideo({ type: "item", itemId: last.id, status: "completed", path: itemPath(last), fileName: last.fileName });
-      return;
-    }
-    if (list.some((i) => i.status === "processing")) {
-      dispatchVideo({ type: "phase", step: "merging" });
-      return;
-    }
-    if (list.every((i) => i.status === "paused")) {
-      dispatchVideo({ type: "item", itemId: list[0].id, status: "paused" });
-      return;
-    }
-    // The core's own line for the item ("Preparing the video…" while a quick menu's whole
-    // answer is waited for): shown under the progress bar.
-    const detailNow = liveDetail(list, progress);
-    if (detailNow !== s.detail) dispatchVideo({ type: "detail", text: detailNow });
-    // 0.8 (bug 4): one reading of the items and their live progress (the size is on the
-    // progress for a video item) — the same numbers the card shows.
-    const agg = aggregateRun(
-      list.map((i) => i.id),
-      Object.fromEntries(list.map((i) => [i.id, i])),
-      progress,
-    );
-    dispatchVideo({
-      type: "progress",
-      itemId: list[0].id,
-      received: agg.received,
-      total: agg.total,
-      speed: agg.speed,
-      eta: agg.eta,
-    });
+    const next = applyRunReading(useVideo.getState(), list, progress);
+    if (next !== useVideo.getState()) useVideo.setState(next);
   }, [s.itemIds, items, progress, s.step]);
 
   // 0.8 (bug 6): "Getting the video ready…" does not stay for ever. The whole answer behind
@@ -359,18 +325,6 @@ export function detailText(detail: string): string {
   return "";
 }
 
-/** What the core says about the items right now, as one line (the first item's). */
-function liveDetail(list: DownloadItem[], progress: Record<string, { detail?: string | null } | undefined>): string | null {
-  const first = list[0];
-  const d = first ? (progress[first.id]?.detail ?? null) : null;
-  return d && d.trim() ? d : null;
-}
-
-function itemPath(i: DownloadItem): string {
-  const dir = i.saveDir?.replace(/[\\/]+$/, "");
-  return dir ? `${dir}/${i.fileName}` : i.fileName;
-}
-
 async function openDone(s: State) {
   const item = useApp.getState().items[s.itemIds[0] ?? ""];
   if (item) await openDownloadedFile(item);
@@ -420,8 +374,9 @@ function Actions({
                 and every video quality say "Download". 1.0 (bug 9): the label lives in a box
                 as wide as its longest text, so a chip change re-flows nothing. */}
             <span className="vid-dl-label">{(() => {
-              if (s.duplicateOf) return t("Download again");
+              // The duplicate prompt is open: the action says "again" AND still names the chip.
               const sel = audioSelection(s, s.info);
+              if (s.duplicateOf) return sel.buttonFormat ? t("Download {fmt} again", { fmt: sel.buttonFormat.toUpperCase() }) : t("Download again");
               return sel.buttonFormat ? t("Download {fmt}", { fmt: sel.buttonFormat.toUpperCase() }) : t("Download");
             })()}</span>
           </button>
