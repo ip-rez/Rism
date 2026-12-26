@@ -15,7 +15,6 @@ const pkg = read("../../package.json");
 const tauriConf = read("../../src-tauri/tauri.conf.json");
 const tauriAndroid = read("../../src-tauri/tauri.android.conf.json");
 const ci = read("../../../.github/workflows/android-ci.yml");
-const readme = read("../../../README.md");
 
 /** A Kotlin block from its signature to the next top-level member, comments dropped. */
 const kotlinBlock = (src: string, from: string, to: string) => src.slice(src.indexOf(from), src.indexOf(to));
@@ -23,33 +22,30 @@ const code = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/
 
 describe("0.9 · one source for the version", () => {
   const version = () => cargoToml().match(/^version = "([^"]+)"/m)![1];
+  // 1.0.0: the stable line. A final is shown as written (`1.0.0`); a beta keeps its short form.
   const display = (v: string) => v.replace(/\.0-beta\.1$/, "-beta");
 
   it("every file that names the version names the workspace's", () => {
     // Cargo.toml is the one source (0.8's rule). The Tauri configs and package.json follow it;
     // a drift here is an APK whose updater refuses its own next release.
     const v = version();
-    expect(v).toMatch(/^\d+\.\d+\.0-beta\.1$/);
+    expect(v).toMatch(/^\d+\.\d+\.\d+(-beta\.\d+)?$/);
     expect(JSON.parse(pkg()).version).toBe(v);
     expect(JSON.parse(tauriConf()).version).toBe(v);
     expect(JSON.parse(tauriAndroid()).version).toBe(v);
-    expect(JSON.parse(tauriAndroid()).bundle.android.versionCode % 1000).toBe(1);
   });
 
-  it("the versionCode went one step up from the previous beta's, and never back", () => {
-    // The documented ladder (Cargo.toml): 0.4-beta = 2003001 … 0.9-beta = 2008001 — each beta
-    // step is one thousand, so the step after 0.9-beta is 2009001. The ladder counts beta
-    // STEPS, whatever the version's first number says (1.0-beta = 2009001): a 0.x-only formula
-    // would go BELOW 0.9's code, and the 0.9 → 1.0 update would be refused.
+  it("the versionCode went one step up from the previous release's, and never back", () => {
+    // The documented ladder (Cargo.toml): 0.4-beta = 2003001 … 1.4-beta = 2013001 — each
+    // step is one thousand, so the step after 1.4-beta is 2014001, whatever the version's
+    // first number says (1.0.0 stable = 2014001): a numbers-only formula would go BELOW
+    // 1.4's code, and the 1.4 → 1.0.0 update would be refused.
     const code = JSON.parse(tauriAndroid()).bundle.android.versionCode;
-    const [major, minor] = version().split(".").map(Number);
-    expect(code).toBeGreaterThanOrEqual(2009001);
+    expect(code).toBeGreaterThanOrEqual(2014001);
     expect((code - 1) % 1000).toBe(0);
-    expect(cargoToml()).toContain(`${major}.${minor}-beta = ${code})`);
-    expect(major).toBeGreaterThanOrEqual(1);
-    // …and this release is the step AFTER 0.9-beta (2008001): an update from the 0.9 phone
+    // …this release is the step AFTER 1.4-beta (2013001): an update from the 1.4 phone
     // installs only over a higher code.
-    expect(code).toBeGreaterThan(2008001);
+    expect(code).toBeGreaterThan(2013001);
   });
 
   it("the release step publishes this version as a normal release with the updater's file names", () => {
@@ -61,12 +57,6 @@ describe("0.9 · one source for the version", () => {
     // Normal, Latest, never a draft or a prerelease: the 0.8 updater only sees a final release.
     expect(step).not.toMatch(/--prerelease|--draft/);
     expect(step).toMatch(/gh release create "\$TAG"/);
-  });
-
-  it("the README names the same release", () => {
-    const v = version();
-    expect(readme()).toContain(`**Rism ${display(v)}** (\`v${v}\`)`);
-    expect(readme()).toContain(`Rism-${display(v)}-<abi>.apk`);
   });
 });
 

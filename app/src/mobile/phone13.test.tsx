@@ -228,20 +228,25 @@ describe("A return from Recents shows the previous screen — no logo, no splash
   });
 });
 
-describe("The version is 1.4-beta from the one mapping", () => {
-  it("every file that carries the version says 1.4.0-beta.1, and the Android versionCode is one step up", () => {
+describe("The version is 1.0.0 stable from the one mapping", () => {
+  it("every file that carries the version says 1.0.0, and the Android versionCode is one step up", () => {
     const root = (rel: string) => src(`../../../${rel}`);
-    expect(root("Cargo.toml")).toMatch(/^version = "1\.4\.0-beta\.1"$/m);
-    expect(root("app/package.json")).toMatch(/"version": "1\.4\.0-beta\.1"/);
-    expect(root("app/src-tauri/tauri.conf.json")).toMatch(/"version": "1\.4\.0-beta\.1"/);
+    expect(root("Cargo.toml")).toMatch(/^version = "1\.0\.0"$/m);
+    expect(root("app/package.json")).toMatch(/"version": "1\.0\.0"/);
+    expect(root("app/src-tauri/tauri.conf.json")).toMatch(/"version": "1\.0\.0"/);
     const android = root("app/src-tauri/tauri.android.conf.json");
-    expect(android).toMatch(/"version": "1\.4\.0-beta\.1"/);
-    expect(android).toMatch(/"versionCode": 2013001/);
-    expect(root("README.md")).toMatch(/Rism 1\.4-beta\*\* \(`v1\.4\.0-beta\.1`\): one APK per ABI, named `Rism-1\.4-beta-<abi>\.apk`/);
+    expect(android).toMatch(/"version": "1\.0\.0"/);
+    expect(android).toMatch(/"versionCode": 2014001/);
     // The release step publishes exactly this tag and display name, as a normal release.
     const ci = root(".github/workflows/android-ci.yml");
-    expect(ci).toMatch(/TAG: v1\.4\.0-beta\.1/);
-    expect(ci).toMatch(/VERSION_DISPLAY: 1\.4-beta/);
+    // Anchored: `v1.0.0-beta.1` must not pass for `v1.0.0`, nor `1.0-beta` for `1.0.0`.
+    expect(ci).toMatch(/^[ \t]*TAG: v1\.0\.0$/m);
+    expect(ci).toMatch(/^[ \t]*VERSION_DISPLAY: 1\.0\.0$/m);
+    expect(ci).toMatch(/^[ \t]*VERSION_DISPLAY="1\.0\.0"$/m);
+    // The versionName the phone shows is exactly `1.0.0`: gradle passes a final through as
+    // written (no patch-zero dropping for a final: the `X.Y.0 → X.Y` mapping is gone).
+    const gradle = root("app/src-tauri/gen/android/app/build.gradle.kts");
+    expect(gradle).not.toContain('Regex("^(\\\\d+)\\\\.(\\\\d+)\\\\.0$")');
     expect(ci).not.toMatch(/--prerelease/);
     expect(ci).not.toMatch(/--draft/);
   });

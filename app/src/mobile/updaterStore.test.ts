@@ -199,6 +199,19 @@ describe("updater state machine", () => {
     expect(androidVersionNewer("v1.3.4-android.88", "1.3.4-android.87")).toBe(true);
   });
 
+  it("1.0.0 stable outranks every beta whatever their numbers say, and no beta ever follows it", () => {
+    // The 1.4 → 1.0.0 update: the installed `1.4-beta` reads as the HIGHER number, but a
+    // final outranks a beta — so 1.0.0 is offered to it, and the welcome after the install
+    // (which asks exactly this) is shown.
+    for (const beta of ["1.4-beta", "1.4.0-beta.1", "1.3-beta", "1.2-beta", "1.0-beta", "0.9-beta", "0.1-beta"]) {
+      expect(androidVersionNewer("1.0.0", beta), `${beta} → 1.0.0`).toBe(true);
+      expect(androidVersionNewer(beta, "1.0.0"), `never 1.0.0 → ${beta}`).toBe(false);
+    }
+    // Up to date on itself, in both shapes a device may report.
+    expect(androidVersionNewer("1.0.0", "1.0.0")).toBe(false);
+    expect(androidVersionNewer("1.0", "1.0.0")).toBe(false);
+  });
+
   it("the beta line outranks the ended legacy line, and betas grow along their own line", () => {
     // The phase's core guarantee: the first beta is newer than the last legacy release.
     expect(androidVersionNewer("0.1.0-beta.1", "1.3.4-android.87")).toBe(true);

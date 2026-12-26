@@ -1014,6 +1014,47 @@ mod tests {
     }
 
     #[test]
+    fn the_final_1_0_0_is_offered_to_every_beta_and_never_the_other_way() {
+        // 1.0.0 stable: the release named `Rism-1.0.0-<abi>.apk`, a normal (not pre-)release.
+        let dl = |f: &str| format!("https://github.com/ip-rez/Rism/releases/download/v1.0.0/{f}");
+        let stable = release(
+            "v1.0.0",
+            vec![
+                asset("Rism-1.0.0-arm64-v8a.apk", &dl("Rism-1.0.0-arm64-v8a.apk")),
+                asset("Rism-1.0.0-armeabi-v7a.apk", &dl("Rism-1.0.0-armeabi-v7a.apk")),
+                asset("Rism-1.0.0-x86_64.apk", &dl("Rism-1.0.0-x86_64.apk")),
+            ],
+        );
+        // A final outranks a beta whatever the core numbers say: a `1.4-beta` install (whose
+        // version reads as the HIGHER number) is offered `1.0.0`, on every ABI, and so is
+        // every earlier beta and the legacy line.
+        assert!(Version::parse("1.0.0").unwrap() > Version::parse("1.4-beta").unwrap());
+        for (abi, name) in [
+            (Abi::Arm64, "Rism-1.0.0-arm64-v8a.apk"),
+            (Abi::ArmV7, "Rism-1.0.0-armeabi-v7a.apk"),
+            (Abi::X86_64, "Rism-1.0.0-x86_64.apk"),
+        ] {
+            for current in ["1.4-beta", "1.4.0-beta.1", "1.3-beta", "1.2-beta", "1.0-beta", "0.9-beta", "0.1-beta", "1.3.4-android.87"] {
+                let u = find_update(&stable, current, abi)
+                    .unwrap_or_else(|| panic!("1.0.0 offered to a {current} install on {name}"));
+                assert_eq!(u.version, "1.0.0");
+                assert_eq!(u.asset.name, name, "each device gets its own APK");
+            }
+        }
+        // Up to date on itself, both forms — and no beta is ever offered back to it.
+        for same in ["1.0.0", "1.0"] {
+            assert!(find_update(&stable, same, Abi::Arm64).is_none(), "the same version is no update");
+        }
+        let beta_14 = release(
+            "v1.4.0-beta.1",
+            vec![asset("Rism-1.4-beta-arm64-v8a.apk", "https://github.com/ip-rez/Rism/releases/download/v1.4.0-beta.1/Rism-1.4-beta-arm64-v8a.apk")],
+        );
+        for current in ["1.0.0", "1.0"] {
+            assert!(find_update(&beta_14, current, Abi::Arm64).is_none(), "never a beta to a {current} install");
+        }
+    }
+
+    #[test]
     fn drafts_prereleases_and_releases_without_this_abi_are_no_update() {
         let mut r = release("v1.3.5-android.90", vec![asset("Rism-v1.3.5-android.90-arm64-release.apk", URL)]);
         r.draft = Some(true);

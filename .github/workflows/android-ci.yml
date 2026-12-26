@@ -425,14 +425,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_DIR: ${{ runner.temp }}/release
-          TAG: v1.4.0-beta.1
-          VERSION_DISPLAY: 1.4-beta
+          TAG: v1.0.0
+          VERSION_DISPLAY: 1.0.0
         run: |
           mkdir -p "$RELEASE_DIR"
           # Each verified APK is copied under the name the in-app updater parses:
-          # `Rism-<version>-<abi>.apk` (Rism-1.4-beta-arm64-v8a.apk for this beta line).
+          # `Rism-<version>-<abi>.apk` (Rism-1.0.0-arm64-v8a.apk for the stable line).
           # Sizes go into the release notes (`abi<TAB>MB` per line). apks.tsv is written in app/.
-          VERSION_DISPLAY="1.4-beta"
+          VERSION_DISPLAY="1.0.0"
           : > "$RELEASE_DIR/sizes.tsv"
           while IFS=$'\t' read -r abi bytes path; do
             cp "$path" "$RELEASE_DIR/Rism-${VERSION_DISPLAY}-${abi}.apk"
@@ -444,16 +444,16 @@ jobs:
           # The sizes go to the build log (the report reads them from there), not to the note.
           sizes = [l.split("\t") for l in pathlib.Path(os.environ["RELEASE_DIR"], "sizes.tsv").read_text().splitlines() if l]
           print("APK sizes (MB): " + ", ".join(f"{abi}={mb}" for abi, mb in sizes))
-          # What is new in this release (1.4): in the user's words, short, and nothing a person
+          # What is new in this release (1.0.0): in the user's words, short, and nothing a person
           # cannot act on — no commit, build, package or size talk in this part (the updater
           # sheet shows exactly this section). Truthful: what changed in the code, and no claim
           # about a phone it has not been tried on.
           whats_new = (
               "## What's new\n\n"
-              "- **An update is never lost.** If you tap **Not now** on a new version, App "
-              "updates finds it again the next time you open it — as many times as you like.\n"
-              "- **Converted files finish properly.** A track saved as FLAC (or any other "
-              "format) no longer shows \"Failed\" when the file is actually fine.\n\n"
+              "- **Rism 1.0 is here.** The stable release: everything from the beta line, now "
+              "final.\n"
+              "- **Install it over your current version.** Your downloads and settings stay as "
+              "they are.\n\n"
           )
           # The note IS the What's new. The 0.8 updater on a phone shows this whole body under
           # its "Show all", so there is no commit, build, package or size talk anywhere in it:

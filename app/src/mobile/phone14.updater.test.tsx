@@ -6,8 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 import { initialUpdater, reduceUpdater, useUpdater, type UpdaterState } from "./updaterStore";
 
 const INFO = {
-  version: "1.4.0-beta.1",
-  current: "1.3.0-beta.1",
+  version: "1.0.0",
+  current: "1.4.0-beta.1",
   notes: "- **Not now** keeps the update: App updates finds it again.",
   size: 29_000_000,
   publishedAt: "2026-12-26T08:00:00Z",
@@ -125,7 +125,7 @@ describe("1.4 · the meaning of Not now: later again, never gone", () => {
     let s = reduceUpdater(fresh(), { type: "update_available", info: INFO });
     s = reduceUpdater(s, { type: "later" });
     s = reduceUpdater(s, { type: "check", manual: false });
-    s = reduceUpdater(s, { type: "update_available", info: { ...INFO, version: "1.4.0-beta.2" } });
+    s = reduceUpdater(s, { type: "update_available", info: { ...INFO, version: "1.0.1" } });
     expect(s.step).toBe("available");
     expect(s.banner).toBe(true);
     expect(s.open).toBe(false);

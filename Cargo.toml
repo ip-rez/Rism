@@ -14,16 +14,17 @@ exclude = ["vendor/drag"]
 [workspace.package]
 # Version mapping (the ONE documented place): SemVer here = the release line.
 # Display version (Android versionName, README, Settings) drops the trailing ".1" of the
-# beta counter: 1.0.0-beta.1 displays as `1.0-beta`; 1.0.0-beta.2 → `1.0-beta.2`;
-# tag `v1.0.0-beta.1`. A future final line is e.g. 1.0.0 → display `1.0`.
+# beta counter: 1.4.0-beta.1 displayed as `1.4-beta`; 1.4.0-beta.2 → `1.4-beta.2`;
+# tag `v1.4.0-beta.1`. A final is shown as written: 1.0.0 → `1.0.0`, tag `v1.0.0`.
 # Each beta step raises the Android versionCode by at least 1000 (0.2-beta = 2001001,
 # 0.4-beta = 2003001, 0.5-beta = 2004001, 0.6-beta = 2005001, 0.7-beta = 2006001, 0.8-beta = 2007001,
 # 0.9-beta = 2008001, 1.0-beta = 2009001, 1.1-beta = 2010001, 1.2-beta = 2011001,
-# 1.3-beta = 2012001, 1.4-beta = 2013001) so fixes in between have room
+# 1.3-beta = 2012001, 1.4-beta = 2013001, 1.0.0 stable = 2014001) so fixes in between have room
 # and the order never turns back. The ladder counts beta STEPS: the step after 0.9-beta is
 # 2009001 whatever the version's first number says (a 0.x-only formula would go BELOW 0.9's
-# code and the 0.9 → 1.0 update would be refused).
-version = "1.4.0-beta.1"
+# code and the 0.9 → 1.0 update would be refused). The stable 1.0.0 is the step after 1.4-beta
+# for the same reason: its code must be ABOVE 1.4's or the 1.4 → 1.0.0 update is refused.
+version = "1.0.0"
 edition = "2024"
 license-file = "LICENSE"
 publish = false
