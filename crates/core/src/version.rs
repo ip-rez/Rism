@@ -59,14 +59,15 @@ mod tests {
         assert_eq!(display("0.5.0-beta.1"), "0.5-beta");
         assert_eq!(display("0.6.0-beta.1"), "0.6-beta", "this phase's own mapping");
         assert_eq!(display("1.2.0-beta.1"), "1.2-beta");
-        assert_eq!(display("1.3.0-beta.1"), "1.3-beta", "this phase's own mapping");
+        assert_eq!(display("1.3.0-beta.1"), "1.3-beta");
+        assert_eq!(display("1.4.0-beta.1"), "1.4-beta", "this phase's own mapping");
     }
 
     #[test]
-    fn the_build_is_1_3() {
-        // 1.3: the version lives in ONE place (the workspace package version) and reaches
+    fn the_build_is_1_4() {
+        // 1.4: the version lives in ONE place (the workspace package version) and reaches
         // every other file from there; a stale one is a release with the wrong name.
-        assert_eq!(SEMVER, "1.3.0-beta.1");
-        assert_eq!(current_display(), "1.3-beta");
+        assert_eq!(SEMVER, "1.4.0-beta.1");
+        assert_eq!(current_display(), "1.4-beta");
     }
 }
