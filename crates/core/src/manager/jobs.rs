@@ -3632,7 +3632,8 @@ mod tests {
             let p = job.progress(&item);
             let want = pct / 100.0;
             assert!((p.fraction.unwrap_or(-1.0) - want).abs() < 1e-9, "at {pct} % the share is {want}, got {:?}", p.fraction);
-            assert_eq!(p.detail.as_deref(), Some(&format!("Converting {pct:.0}%")));
+            let text = format!("Converting {pct:.0}%");
+            assert_eq!(p.detail.as_deref(), Some(text.as_str()));
             // The download is whole: the bytes line reads the whole file, never "0 B".
             assert_eq!((p.downloaded, p.size), (37_626_060, None), "the bytes are the whole file and the bar follows the share");
         }
