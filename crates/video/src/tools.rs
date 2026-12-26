@@ -757,6 +757,14 @@ fn make_executable(path: &Path) -> std::io::Result<()> {
 /// replaced but can be renamed, so fall back to moving the old file aside.
 pub(crate) fn atomic_replace(tmp: &Path, dest: &Path) -> std::io::Result<()> {
     make_executable(tmp)?;
+    move_into_place(tmp, dest)
+}
+
+/// Move a FINISHED FILE (a converted track) over `dest`, as it was written. Unlike
+/// [`atomic_replace`] this never touches the file's mode: that chmod is for tools (a binary
+/// must be executable), and on Android's shared storage it is refused with EPERM — which
+/// turned a finished conversion into a Failed card in 1.3 (the file itself was whole).
+pub(crate) fn move_into_place(tmp: &Path, dest: &Path) -> std::io::Result<()> {
     match std::fs::rename(tmp, dest) {
         Ok(()) => Ok(()),
         Err(e) if dest.exists() => {
@@ -1676,6 +1684,42 @@ mod tests {
         let tmp = temp_path(dir.path(), "tool");
         std::fs::write(&tmp, b"new").unwrap();
         atomic_replace(&tmp, &dest).unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), b"new");
+        assert!(!tmp.exists());
+    }
+
+    /// 1.4 (the FLAC phone bug): a converted sound file is moved into place AS IT WAS WRITTEN.
+    /// The tools' `atomic_replace` makes its file executable — right for a downloaded yt-dlp,
+    /// wrong for a song: on the phone's shared storage (`/storage/emulated/0`, through FUSE)
+    /// that chmod is refused with EPERM, the conversion was called Failed, and the finished
+    /// file stayed behind as `<name>.rismtmp.flac`.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_moved_into_place_keeps_the_mode_it_was_written_with() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        for written in [0o644u32, 0o600, 0o444] {
+            let dest = dir.path().join(format!("song-{written:o}.flac"));
+            let tmp = dir.path().join(format!("song-{written:o}.rismtmp.flac"));
+            std::fs::write(&tmp, b"fLaC").unwrap();
+            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(written)).unwrap();
+            move_into_place(&tmp, &dest).unwrap();
+            let mode = std::fs::metadata(&dest).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, written, "the file arrives as it was written, never made executable");
+            assert!(!tmp.exists(), "the temp name is gone");
+        }
+    }
+
+    /// A file that appeared under the name meanwhile is replaced all the same (a download
+    /// asked for again): the same overwrite the tools' move gives, without the chmod.
+    #[test]
+    fn a_file_moved_into_place_overwrites_one_that_appeared_meanwhile() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("song.mp3");
+        std::fs::write(&dest, b"old").unwrap();
+        let tmp = dir.path().join("song.rismtmp.mp3");
+        std::fs::write(&tmp, b"new").unwrap();
+        move_into_place(&tmp, &dest).unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), b"new");
         assert!(!tmp.exists());
     }

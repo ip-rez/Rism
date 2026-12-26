@@ -442,8 +442,8 @@ jobs:
               "## What's new\n\n"
               "- **An update is never lost.** If you tap **Not now** on a new version, App "
               "updates finds it again the next time you open it — as many times as you like.\n"
-              "- **Everything else stays as it was.** Downloads, conversion and the rest are "
-              "unchanged from 1.3.\n\n"
+              "- **Converted files finish properly.** A track saved as FLAC (or any other "
+              "format) no longer shows \"Failed\" when the file is actually fine.\n\n"
           )
           # The note IS the What's new. The 0.8 updater on a phone shows this whole body under
           # its "Show all", so there is no commit, build, package or size talk anywhere in it:

@@ -497,7 +497,10 @@ pub async fn bundled_convert(
                 .into(),
         ));
     }
-    crate::tools::atomic_replace(&out_tmp, &job.output_path)?;
+    // 1.4: as it was written — never executable. The tools' `atomic_replace` chmods its
+    // file to 0755, which Android's shared storage refuses (EPERM): a whole FLAC came out
+    // "Failed" with "Operation not permitted" and stayed behind as `.rismtmp.flac`.
+    crate::tools::move_into_place(&out_tmp, &job.output_path)?;
     for t in &temps {
         let _ = tokio::fs::remove_file(t).await;
     }
