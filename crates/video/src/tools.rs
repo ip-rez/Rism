@@ -1707,6 +1707,9 @@ mod tests {
             let mode = std::fs::metadata(&dest).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, written, "the file arrives as it was written, never made executable");
             assert!(!tmp.exists(), "the temp name is gone");
+            // The line CI greps for (the same proof the audio-convert tests give): cargo calls a
+            // filter that matches nothing a success, so the test must say that it ran.
+            eprintln!("1.4 move-into-place {written:o}: mode kept {mode:o}");
         }
     }
 
@@ -1722,6 +1725,7 @@ mod tests {
         move_into_place(&tmp, &dest).unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), b"new");
         assert!(!tmp.exists());
+        eprintln!("1.4 move-into-place overwrite: the new file is in place");
     }
 
     #[test]

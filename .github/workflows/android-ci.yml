@@ -143,6 +143,16 @@ jobs:
           cargo test --manifest-path Cargo.toml -p rism-core --lib settings::tests::the_phone_file_name_drops_the_raw_video_id -- --nocapture
           # The archive extraction and the no-ffmpeg post path of the bundled Android runtime.
           cargo test --manifest-path Cargo.toml -p rism-video --lib embedded:: -- --nocapture
+          # 1.4 (the FLAC phone bug): the converted file is moved into place with the mode it
+          # was written with, never chmodded. These live in `tools`, which no line above ran:
+          # a regression test that never runs is not green.
+          cargo test --manifest-path Cargo.toml -p rism-video --lib tools::tests::a_file_moved_into_place -- --nocapture 2>&1 | tee /tmp/move-into-place.log
+          # "running 0 tests" is a success for cargo: the tests must say that they ran (the
+          # same proof the audio-convert gates below ask for).
+          for m in 644 600 444; do
+            grep -q "1.4 move-into-place $m: mode kept $m" /tmp/move-into-place.log || { echo "FAIL: a converted file written $m was not moved into place with its mode kept"; cat /tmp/move-into-place.log; exit 1; }
+          done
+          grep -q "1.4 move-into-place overwrite: the new file is in place" /tmp/move-into-place.log || { echo "FAIL: the converted-file overwrite test did not run"; cat /tmp/move-into-place.log; exit 1; }
           # End to end: a video lands in Video and sound only in Music, with the title and the
           # real extension, whatever the address (a stand-in yt-dlp and a local server).
           cargo test --manifest-path Cargo.toml -p rism-core --test media_filing -- --nocapture
