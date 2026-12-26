@@ -35,8 +35,10 @@ export function statusView(item: DownloadItem, progress?: Progress | null): Stat
   const base = STATUS[status] ?? STATUS.idle;
   // 1.3: while the core reports a conversion's share, the stage IS a conversion — the card
   // says so, as the sheet does. (The 1.2 phone: "Processing" over a 0.0 % bar while the sheet
-  // said "Converting 22 %".) Any other finishing work keeps its own label.
-  const converting = status === "processing" && progress?.fraction != null;
+  // said "Converting 22 %".) The core's first line names the stage before the encoder has a
+  // percent (and a source of unknown length never gets one): "Converting" alone counts too —
+  // the same rule the sheet reads the line by. Any other finishing work keeps its own label.
+  const converting = status === "processing" && isConverting(progress);
   const label = t(converting ? "Converting" : base.label);
   let detail = label;
   if (status === "failed" && item.error) detail = item.error;
@@ -44,6 +46,13 @@ export function statusView(item: DownloadItem, progress?: Progress | null): Stat
   else if (status === "retrying" && progress?.detail) detail = progress.detail;
   else if (status === "connecting") detail = t("Connecting…");
   return { ...base, label, detail };
+}
+
+/** Whether a live progress reading is a conversion in progress: the share is there, or the
+ *  core's line names the stage. The sheet parses the same line (`detailPercent`). */
+export function isConverting(progress?: Progress | null | undefined): boolean {
+  if (!progress) return false;
+  return progress.fraction != null || /^Converting\b/i.test((progress.detail ?? "").trim());
 }
 
 /** Title-row status filter, applied on top of the sidebar view. */
@@ -95,6 +104,8 @@ export function formatPct(pct: number | null): string {
 export function bytesLine(item: DownloadItem, progress?: Progress | null): string {
   const { done, total } = progressOf(item, progress);
   if (item.status === "completed") return formatBytes(total ?? done);
+  // A conversion reads the whole file: the download is done, the bar follows the conversion.
+  if (isConverting(progress)) return formatBytes(done);
   if (!total) return done ? formatBytes(done) : "";
   return `${formatBytes(done)} / ${formatBytes(total)}`;
 }

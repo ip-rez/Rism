@@ -8,7 +8,7 @@ import { api } from "../lib/api";
 import { formatSpeed } from "../lib/format";
 import { t } from "../lib/i18n";
 import { canPause, canResume, matchesFilter } from "../lib/present";
-import { counts, isActive, useApp } from "../lib/store";
+import { counts, isActive, progressStatuses, useApp } from "../lib/store";
 import type { DownloadItem } from "../lib/types";
 import { attempt } from "../lib/ui";
 import { DownloadCard, type DownloadCardActions } from "./DownloadCard";
@@ -36,7 +36,8 @@ export function DownloadsPage({
   onOpenMenuAction: (action: "resumeAll" | "pauseAll" | "removeCompleted") => void;
 }) {
   const itemsMap = useApp((s) => s.items);
-  const progressMap = useApp((s) => s.progress);
+  // 1.3: statuses only — the bytes/speed are read by each card (see `progressStatuses`).
+  const statusMap = useApp(progressStatuses);
   const categories = useApp((s) => s.categories);
   const search = useApp((s) => s.search);
   const settings = useApp((s) => s.settings);
@@ -83,7 +84,7 @@ export function DownloadsPage({
     let completedFromActive = false;
     for (const item of Object.values(itemsMap)) {
       if (item.trashed) continue;
-      const st = progressMap[item.id]?.status ?? item.status;
+      const st = statusMap[item.id] ?? item.status;
       if (isActive(st)) {
         currentActive.add(item.id);
       } else if (item.status === "completed" && prevActiveIdsRef.current.has(item.id)) {
@@ -94,7 +95,7 @@ export function DownloadsPage({
     if (completedFromActive && filterStatus === "active") {
       setFilterStatus("all");
     }
-  }, [itemsMap, progressMap, filterStatus, setFilterStatus]);
+  }, [itemsMap, statusMap, filterStatus, setFilterStatus]);
 
   const c = useMemo(() => counts({ items: itemsMap } as Parameters<typeof counts>[0]), [itemsMap]);
 
@@ -105,11 +106,11 @@ export function DownloadsPage({
       if (filterCategoryId && item.category !== filterCategoryId) return false;
       if (filterQueueId && item.queueId !== filterQueueId) return false;
       if (filterStatus === "active") {
-        if (!matchesFilter(progressMap[item.id]?.status ?? item.status, "active")) return false;
+        if (!matchesFilter(statusMap[item.id] ?? item.status, "active")) return false;
       } else if (filterStatus === "completed") {
         if (item.status !== "completed") return false;
       } else if (filterStatus === "paused") {
-        const s = progressMap[item.id]?.status ?? item.status;
+        const s = statusMap[item.id] ?? item.status;
         if (s !== "paused" && s !== "idle" && s !== "queued") return false;
       } else if (filterStatus === "failed") {
         if (item.status !== "failed") return false;
@@ -122,20 +123,20 @@ export function DownloadsPage({
     });
     return list.sort((a, b) => {
       if (filterStatus === "all") {
-        const aa = isActive(progressMap[a.id]?.status ?? a.status) ? 1 : 0;
-        const bb = isActive(progressMap[b.id]?.status ?? b.status) ? 1 : 0;
+        const aa = isActive(statusMap[a.id] ?? a.status) ? 1 : 0;
+        const bb = isActive(statusMap[b.id] ?? b.status) ? 1 : 0;
         if (aa !== bb) return bb - aa;
       }
       if (filterQueueId) return a.position - b.position;
       return b.addedAt - a.addedAt;
     });
-  }, [itemsMap, progressMap, filterCategoryId, filterQueueId, filterStatus, search]);
+  }, [itemsMap, statusMap, filterCategoryId, filterQueueId, filterStatus, search]);
 
   const cardActions: DownloadCardActions = {
     onOpenDetails: (item) => onOpenDetails(item),
     onToggleRun: (item) => {
       haptic("light");
-      const s = progressMap[item.id]?.status ?? item.status;
+      const s = statusMap[item.id] ?? item.status;
       if (canPause(s)) {
         void attempt(api.pauseItems([item.id]), t("Could not stop downloads"));
       } else if (canResume(item.status)) {
@@ -170,7 +171,7 @@ export function DownloadsPage({
         return c.finished;
       case "paused":
         return Object.values(itemsMap).filter(
-          (i) => !i.trashed && ["paused", "idle", "queued"].includes(progressMap[i.id]?.status ?? i.status),
+          (i) => !i.trashed && ["paused", "idle", "queued"].includes(statusMap[i.id] ?? i.status),
         ).length;
       case "failed":
         return c.failed;
@@ -318,7 +319,6 @@ export function DownloadsPage({
                 <DownloadCard
                   key={item.id}
                   item={item}
-                  progress={progressMap[item.id]}
                   categories={categories}
                   highlighted={highlightId === item.id}
                   actions={cardActions}
