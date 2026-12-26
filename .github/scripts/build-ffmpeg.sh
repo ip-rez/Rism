@@ -278,7 +278,7 @@ host_proof() { # host_proof <codec-opt> <dir>
       --enable-libmp3lame --enable-libopus --enable-libvorbis \
       --extra-cflags="-Os -I$prefix/include" \
       --extra-ldflags="-L$prefix/lib -Wl,--gc-sections" \
-      --extra-libs="-lmp3lame -lopus -lvorbis -logg"
+      --extra-libs="-lmp3lame -lopus -lvorbis -logg -lm"
     run_step make make -j"$(nproc)"
     run_step install make install
   )
