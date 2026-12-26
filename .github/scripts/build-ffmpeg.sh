@@ -216,11 +216,21 @@ host_proof() { # host_proof <codec-opt> <dir>
   # of compiler warnings: configure and make print their real errors on stdout, which was
   # /dev/null.) Same commands as before — only the output is kept.
   local proof_step="?"
-  _proof_fail() { echo "FAIL: host proof ($opt), step '$proof_step' — last lines of its log:"; tail -n 60 "$PROOF/logs/last.log" 2>/dev/null; exit 1; }
+  _proof_fail() {
+    echo "FAIL: host proof ($opt), step '$proof_step' — last lines of its log:"
+    tail -n 60 "$PROOF/logs/last.log" 2>/dev/null
+    if [ -f "$PROOF/src/ffmpeg/ffbuild/config.log" ] && [ "$PROOF_NAME" = ffmpeg ]; then
+      echo "---- ffbuild/config.log: the last failed check ----"
+      grep -n -B2 -A14 'BEGIN /tmp/ffconf' "$PROOF/src/ffmpeg/ffbuild/config.log" | tail -n 40
+    fi
+    exit 1
+  }
   # run_step <label> <command…>: output → $PROOF/logs/<lib>-<label>.log (and last.log)
   run_step() { local label="$1"; shift; proof_step="$PROOF_NAME $label"; "$@" > "$PROOF/logs/$PROOF_NAME-$label.log" 2>&1 || { cp "$PROOF/logs/$PROOF_NAME-$label.log" "$PROOF/logs/last.log"; _proof_fail; }; }
-  # Reported once: the subshell's own trap prints the step and the log; the parent only exits.
-  trap '[ -f "$PROOF/logs/last.log" ] || _proof_fail; exit 1' ERR
+  # Reported once: a failure inside a subshell is reported by the subshell's own trap, which
+  # copies the step's log to logs/last.log first; the parent's trap stays quiet when that file
+  # exists and only speaks for a failure in the parent itself (fetch/extract).
+  trap '[ -f "$PROOF/logs/last.log" ] && exit 1; _proof_fail' ERR
   for name in ogg vorbis opus lame flac; do
     read -r url _ < <(src_of "$name")
     PROOF_NAME="$name"; proof_step="fetch $name"
@@ -250,10 +260,11 @@ host_proof() { # host_proof <codec-opt> <dir>
   tb="$PROOF/ffmpeg$(ext_of "$url")"; fetch_src ffmpeg "$tb"
   proof_step="extract ffmpeg"
   extract_src ffmpeg "$tb" "$PROOF/src/ffmpeg"
-  # What ffmpeg's configure asks pkg-config for — printed, so "… not found using pkg-config"
-  # (run 51889536335) says whether the .pc files were installed at all.
+  # What ffmpeg's configure will see — printed, never fatal (run 51892237648: this probe asked
+  # pkg-config for libmp3lame, which ships no .pc file, and with `set -e` the probe itself killed
+  # the script before ffmpeg's configure ran). LAME is linked by name (--extra-libs), not by .pc.
   echo "  host proof ($opt): $prefix/lib/pkgconfig:"; ls -l "$prefix/lib/pkgconfig" 2>&1 | sed 's/^/    /'
-  PKG_CONFIG_PATH="$prefix/lib/pkgconfig" pkg-config --static --cflags --libs vorbisenc opus libmp3lame 2>&1 | sed 's/^/    pkg-config says: /'
+  { PKG_CONFIG_PATH="$prefix/lib/pkgconfig" pkg-config --cflags --libs vorbisenc || echo "(pkg-config could not resolve vorbisenc)"; } 2>&1 | sed 's/^/    pkg-config vorbisenc: /'
   (
     cd "$PROOF/src/ffmpeg"
     export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
