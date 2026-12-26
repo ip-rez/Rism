@@ -672,20 +672,21 @@ fn the_four_chips_conversion_timing_with_the_apps_own_argv() {
     eprintln!("1.2 timing mp3 bitrate: {kbps} kb/s (ffprobe)");
 }
 
-/// 1.3: the conversion path profiled end to end, on a source like a real one. The 1.2 timing
-/// test uses a 20 s MONO tone — its whole encode takes ~115 ms, which says nothing about the
-/// 41-minute stereo track of the phone ("MP3 is slower than FLAC"). This one is 3 minutes of
-/// STEREO (a different tone per ear, so both channels carry work) and splits the time:
+/// 1.3: the conversion timed end to end, on a source like a real one. The 1.2 timing test uses
+/// a 20 s MONO tone — its whole encode takes ~115 ms, which says nothing about the 41-minute
+/// stereo track of the phone ("MP3 is slower than FLAC"). This one is 3 minutes of STEREO (a
+/// different tone per ear, so both channels carry work) and times the WHOLE command the phone
+/// runs per chip (the app's own argv: `-progress pipe:1`, the demuxer, the decoder, the
+/// encoder, the muxer) — exactly what a person waits for.
 ///
-/// * `whole`  — the app's own argv, the command the phone runs (`-progress pipe:1` and all);
-/// * `decode` — the same source decoded to `-f null -` (no encoder): what the demuxer, the AAC
-///   decoder and the resampler cost on their own;
-/// * `encode` — `whole − decode`, the encoder's share: the only part `-O2` on the codec
-///   libraries can change.
+/// (A separate decode-only run would have split the encoder's share out, but the minimal build
+/// has no `null` muxer (`--disable-everything` + five muxers, build-ffmpeg.sh:91) and adding one
+/// to the shipped binary for a measurement is not worth it. The whole command is the honest
+/// number; `-O2` on the codec libraries shows in it.)
 ///
-/// Prints `1.3 profile <chip>: whole <ms> decode <ms> encode <ms> size <bytes>`; CI requires a
-/// line per chip, for the `-Os` build (the 1.2 converter) and the `-O2` one, in the same run
-/// on the same runner and file. The numbers are RELATIVE (a runner is not a phone).
+/// Prints `1.3 profile <chip>: whole <ms> size <bytes>`; CI requires a line per chip, for the
+/// `-Os` build (the 1.2 converter) and the `-O2` one, in the same run on the same runner and
+/// file. The numbers are RELATIVE (a runner is not a phone).
 #[test]
 fn the_conversion_path_profiled_on_a_stereo_source() {
     let ffmpeg = match which("ffmpeg") {
@@ -752,27 +753,24 @@ fn the_conversion_path_profiled_on_a_stereo_source() {
     fn best_ms(cmd: &Path, args: &[String]) -> u128 {
         let mut best = u128::MAX;
         let mut ok = false;
+        let mut stderr = String::new();
         for _ in 0..3 {
             let t = std::time::Instant::now();
-            let status = std::process::Command::new(cmd)
+            // stderr is captured, not dropped: a failed command then says why (run 51897787413
+            // printed only the argv of a decode run the minimal build cannot do).
+            let out = std::process::Command::new(cmd)
                 .args(args)
                 .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status()
+                .stderr(std::process::Stdio::piped())
+                .output()
                 .unwrap();
             best = best.min(t.elapsed().as_millis());
-            ok = status.success();
+            ok = out.status.success();
+            stderr = String::from_utf8_lossy(&out.stderr).into_owned();
         }
-        assert!(ok, "the command failed: {args:?}");
+        assert!(ok, "the command failed: {args:?}\n{}", stderr.lines().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n"));
         best
     }
-
-    // What the source costs to decode on its own (the demuxer, AAC, the resampler).
-    let decode = [
-        "-hide_banner".to_string(), "-nostdin".into(), "-y".into(), "-loglevel".into(), "error".into(),
-        "-nostats".into(), "-i".into(), src.to_string_lossy().into_owned(), "-f".into(), "null".into(), "-".into(),
-    ];
-    let decode_ms = best_ms(&ffmpeg, &decode);
 
     // (chip, the format, its bitrate, what ffprobe calls the OUTPUT container)
     for (chip, fmt, kbps, container) in [
@@ -786,8 +784,7 @@ fn the_conversion_path_profiled_on_a_stereo_source() {
         let whole_ms = best_ms(&ffmpeg, &args);
         assert!(out.is_file() && std::fs::metadata(&out).unwrap().len() > 10_000, "{chip}: a real file");
         let size = std::fs::metadata(&out).unwrap().len();
-        let encode_ms = whole_ms.saturating_sub(decode_ms);
-        eprintln!("1.3 profile {chip}: whole {whole_ms} decode {decode_ms} encode {encode_ms} size {size}");
+        eprintln!("1.3 profile {chip}: whole {whole_ms} size {size}");
         // The output is what it says it is: ffprobe names its container and its whole duration.
         let (fmt_name, dur) = ffprobe_info(&ffprobe, &out);
         assert!(fmt_name.contains(container), "{chip}: ffprobe says `{fmt_name}`");
