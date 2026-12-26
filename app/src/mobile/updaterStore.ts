@@ -93,6 +93,9 @@ export interface UpdaterState {
   installNote: string | null;
   /** The last check was asked for by the user (says why it failed; opens the sheet). */
   manual: boolean;
+  /** 1.0.0: which download is the one in flight. Every Download/Resume is a new one; an
+   *  answer that names another (`attempt`) is from a download that is over. */
+  attempt: number;
 }
 
 export type UpdaterAction =
@@ -102,10 +105,11 @@ export type UpdaterAction =
   | { type: "update_available"; info: UpdateInfo; current?: string }
   | { type: "download" }
   | { type: "progress"; received: number; total: number; speed?: number; eta?: number }
-  | { type: "downloaded"; path: string }
-  | { type: "download_failed"; reason: string }
+  /** `attempt` is the download the answer belongs to (`state.attempt` when it was asked). */
+  | { type: "downloaded"; path: string; attempt?: number }
+  | { type: "download_failed"; reason: string; attempt?: number }
   /** The download broke off; what arrived is kept and the next attempt resumes from it. */
-  | { type: "download_paused"; reason: string }
+  | { type: "download_paused"; reason: string; attempt?: number }
   | { type: "resume" }
   /** 1.2 (bug 2): the device reports a download that was paused and is still on disk (its
    *  `.part`), for a page whose memory does not know about it. */
@@ -152,6 +156,7 @@ export function initialUpdater(): UpdaterState {
     later: readLater(),
     installNote: null,
     manual: false,
+    attempt: 0,
   };
 }
 
@@ -249,6 +254,7 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
         speed: 0,
         eta: 0,
         error: null,
+        attempt: s.attempt + 1,
       };
     }
     case "resume_state":
@@ -285,12 +291,20 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
       // the APK is verified (`downloaded`). The sheet reads "verifying" off the progress.
       return next;
     }
+    // 1.0.0 (the phone): an answer belongs to the download it was asked of. One that was
+    // cancelled (its sheet closed) answers later anyway — "paused" (Cancel presses the pause
+    // switch), "cancelled", a failure, even "downloaded" — and used to reopen the closed sheet
+    // on it, or land on the download that came after it. Only the download in flight has an
+    // answer to hear, and an answer that names another download is not this one's.
     case "downloaded":
+      if (s.step !== "downloading" || (a.attempt != null && a.attempt !== s.attempt)) return s;
       // The core verified the APK (this app, signed alike) before saying so: it is ready.
       return { ...s, step: "ready", progress: 1, received: s.total, speed: 0, eta: 0, readyPath: a.path };
     case "download_failed":
+      if (s.step !== "downloading" || (a.attempt != null && a.attempt !== s.attempt)) return s;
       return { ...s, step: "error", error: a.reason, readyPath: null, progress: null, speed: 0, eta: 0, open: true, banner: false };
     case "download_paused":
+      if (s.step !== "downloading" || (a.attempt != null && a.attempt !== s.attempt)) return s;
       // The connection broke but what arrived is kept (the core resumes from it): a calm
       // state with the reason and a Resume, not a red error.
       return { ...s, step: "paused", error: a.reason, speed: 0, eta: 0, open: true, banner: false };

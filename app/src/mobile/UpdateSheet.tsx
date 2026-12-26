@@ -225,17 +225,7 @@ export function UpdateSheet({ open, onClose }: { open: boolean; onClose: () => v
 
   const download = async () => {
     coalesce.current?.restart();
-    dispatch({ type: "download" });
-    try {
-      const path = await api.downloadUpdate();
-      dispatch({ type: "downloaded", path });
-      haptic("success");
-    } catch (e) {
-      const message = String(e);
-      // A pause is not a failure: the bytes that arrived are kept and the sheet says so.
-      if (message.includes("download_paused")) dispatch({ type: "download_paused", reason: message });
-      else dispatch({ type: "download_failed", reason: message });
-    }
+    await askDownload();
   };
 
   const pause = async () => {
@@ -382,16 +372,24 @@ function retryFor(view: UpdaterView): void {
       .catch((e) => dispatch({ type: "check_failed", reason: String(e) }));
     return;
   }
-  dispatch({ type: "retry" });
-  void (async () => {
-    try {
-      const path = await api.downloadUpdate();
-      dispatch({ type: "downloaded", path });
-      haptic("success");
-    } catch (e) {
-      const message = String(e);
-      if (message.includes("download_paused")) dispatch({ type: "download_paused", reason: message });
-      else dispatch({ type: "download_failed", reason: message });
-    }
-  })();
+  void askDownload("retry");
+}
+
+/** Asks the device for the update and brings its answer back (1.0.0). The answer belongs to
+ *  the download this call started and to no other: the download's number is read right after
+ *  the dispatch that starts it — before it, it would be the last download's, and the answer
+ *  to this one would be thrown away (the sheet sat on "downloading" for good). */
+export async function askDownload(start: "download" | "retry" = "download"): Promise<void> {
+  dispatch({ type: start });
+  const attempt = useUpdater.getState().attempt;
+  try {
+    const path = await api.downloadUpdate();
+    dispatch({ type: "downloaded", path, attempt });
+    haptic("success");
+  } catch (e) {
+    const message = String(e);
+    // A pause is not a failure: the bytes that arrived are kept and the sheet says so.
+    if (message.includes("download_paused")) dispatch({ type: "download_paused", reason: message, attempt });
+    else dispatch({ type: "download_failed", reason: message, attempt });
+  }
 }

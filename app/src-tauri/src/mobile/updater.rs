@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use rism_core::updater::{self, Abi, Cache, Check, Update};
+use rism_core::updater::{self, Abi, Cache, Check, PauseSwitch, Update};
 use rism_core::manager::Core;
 
 use crate::mobile::commands::CmdResult;
@@ -48,19 +48,20 @@ pub struct UpdaterState {
     paused_update: Mutex<Option<Update>>,
     /// Set by `pause` and cleared when a download starts: while it is set, the download in
     /// flight ends at once and its part stays on disk for the resume. (A watch, not a notify:
-    /// a pause pressed with nothing in flight must not pause the NEXT download.)
-    paused: tokio::sync::watch::Sender<bool>,
+    /// a pause pressed with nothing in flight must not pause the NEXT download.) 1.0.0: the
+    /// clear used to be `Sender::send`, which writes nothing with no receiver left — so a
+    /// pause stayed set for good and every Resume came back "paused" (`PauseSwitch`).
+    paused: PauseSwitch,
 }
 
 impl UpdaterState {
     /// The state with its pause channel open (nothing is paused).
     pub fn new() -> Self {
-        let (paused, _) = tokio::sync::watch::channel(false);
         Self {
             pending: Mutex::new(None),
             ready: Mutex::new(None),
             generation: Mutex::new(0),
-            paused,
+            paused: PauseSwitch::new(),
             paused_update: Mutex::new(None),
         }
     }
@@ -201,8 +202,8 @@ pub async fn download(app: AppHandle) -> CmdResult<String> {
     // A pause ends the wait here; the download future is dropped, and the part it wrote stays
     // for the resume (the core never deletes it on an interrupted attempt). A pause left over
     // from an earlier download is cleared first, so it cannot stop this one.
-    let _ = UpdaterState::state(&app).paused.send(false);
-    let mut is_paused = UpdaterState::state(&app).paused.subscribe();
+    let paused = UpdaterState::state(&app).paused.clone();
+    let mut is_paused = paused.clear_before_download();
     let download = updater::download(&client, &update, &dest, progress);
     tokio::pin!(download);
     let path = tokio::select! {
@@ -234,7 +235,7 @@ pub async fn download(app: AppHandle) -> CmdResult<String> {
 /// Ends the download in flight and keeps what arrived: the sheet shows "paused", and its
 /// Resume calls [`download`] again, which asks the server for the rest.
 pub fn pause(app: &AppHandle) {
-    let _ = UpdaterState::state(app).paused.send(true);
+    UpdaterState::state(app).paused.press();
 }
 
 /// A download this process paused, as far as the disk knows it (1.2, bug 2). The UI's memory
@@ -298,6 +299,10 @@ pub fn ready_apk(app: &AppHandle) -> Option<PathBuf> {
 
 /// Drops what was downloaded: a cancelled or finished update leaves nothing behind.
 pub fn discard(app: &AppHandle) {
+    // 1.0.0: a download still in flight ends here and now (it is about to have its folder
+    // removed from under it). With nothing in flight the press is not remembered, and the
+    // next download clears the switch first either way.
+    UpdaterState::state(app).paused.press();
     if let Some(path) = UpdaterState::state(app).ready.lock().unwrap().take() {
         let _ = std::fs::remove_file(path);
     }

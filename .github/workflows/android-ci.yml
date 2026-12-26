@@ -101,7 +101,25 @@ jobs:
         run: npm ci
 
       - name: Typecheck, test & build Android mobile frontend
-        run: npm run typecheck && npm test && npx vite build --config vite.android.config.ts
+        run: |
+          set -o pipefail
+          npm run typecheck
+          # 1.0.0 (the phone): the updater's Pause/Resume/Cancel regressions must really RUN —
+          # vitest is green on a file that is gone, skipped, or run alone, so the suite count
+          # is read and the sequences are looked for by name among the PASSED tests.
+          npx vitest run --reporter=verbose 2>&1 | tee /tmp/vitest.log
+          grep -qE "^\s*Tests\s+[0-9]+ passed" /tmp/vitest.log || { echo "FAIL: vitest did not report a passed count"; cat /tmp/vitest.log | tail -30; exit 1; }
+          for name in \
+            "every Resume is a download in progress, never back on paused at once" \
+            "a late answer from the cancelled download never reopens the sheet" \
+            "the cancelled download's answer does not land on the download that came after it" \
+            "the part on disk after a restart opens the sheet on Resume" \
+            "the sheet answers only the download it asked for"; do
+            # Anchored on vitest's PASS glyph: a skipped test prints `↓` with the same name
+            # and vitest still exits 0.
+            grep -qE "^ ✓ src/mobile/phone100\.updater\.test\.tsx > .*$name" /tmp/vitest.log || { echo "FAIL: the 1.0.0 updater regression did not run (or did not pass): $name"; exit 1; }
+          done
+          npx vite build --config vite.android.config.ts
 
       - name: Install host ffmpeg, ffprobe and codec dev packages
         run: |
@@ -220,6 +238,19 @@ jobs:
           # The engine muxer the merge rides on.
           cargo test --manifest-path Cargo.toml -p rism-engine --test mp4mux -- --nocapture
           cargo test --manifest-path Cargo.toml -p rism-core --lib updater:: -- --nocapture
+          # 1.0.0 (Reza's phone): Pause, then Resume — which came back "paused" at once, and
+          # Cancel did not help. The pause is a `watch`, and `Sender::send` writes nothing
+          # with no receiver left, so the clear before a download was a no-op. These run the
+          # real download against a local server: Pause→Resume three times, Pause→Cancel→
+          # Download, a part found after a restart, Cancel while downloading. "running 0
+          # tests" is a success for cargo, so the counts are read.
+          cargo test --manifest-path Cargo.toml -p rism-core --test updater_pause -- --nocapture 2>&1 | tee /tmp/updater-pause.log
+          grep -q "pause_then_resume_really_resumes_three_times_in_a_row \.\.\. ok" /tmp/updater-pause.log || { echo "FAIL: Pause→Resume×3 did not run (or failed)"; cat /tmp/updater-pause.log; exit 1; }
+          grep -q "pause_cancel_then_download_starts_clean \.\.\. ok" /tmp/updater-pause.log || { echo "FAIL: Pause→Cancel→Download did not run (or failed)"; cat /tmp/updater-pause.log; exit 1; }
+          grep -q "a_part_left_on_disk_is_resumed_by_a_switch_that_is_not_paused \.\.\. ok" /tmp/updater-pause.log || { echo "FAIL: the part found after a restart did not run (or failed)"; cat /tmp/updater-pause.log; exit 1; }
+          grep -q "cancel_while_downloading_ends_it_at_once_and_the_next_download_is_clean \.\.\. ok" /tmp/updater-pause.log || { echo "FAIL: Cancel while downloading did not run (or failed)"; cat /tmp/updater-pause.log; exit 1; }
+          cargo test --manifest-path Cargo.toml -p rism-core --lib updater::pause_switch_tests:: -- --nocapture 2>&1 | tee /tmp/pause-switch.log
+          grep -q "test result: ok. 3 passed" /tmp/pause-switch.log || { echo "FAIL: the PauseSwitch rules did not all run"; cat /tmp/pause-switch.log; exit 1; }
           cargo test --manifest-path Cargo.toml -p rism-core --lib version:: -- --nocapture
           # The 0.5 TLS fix (`http::client::tests::` above is this same module, run once more
           # here by name so the gate reads as what it is): the app's TLS config builds from many

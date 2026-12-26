@@ -637,6 +637,39 @@ pub fn paused_on_disk(update: Option<&Update>, dir: &std::path::Path) -> Option<
     })
 }
 
+/// The updater's Pause, as one switch the shell sets and reads (1.0.0, the phone's
+/// Pause/Resume bug). It is a `watch` channel: a download in flight waits on it and ends the
+/// moment it is set, keeping its part for the resume.
+///
+/// The rule that was wrong on the phone: `watch::Sender::send` writes NOTHING while no
+/// receiver is left, and a download that ended (paused) takes its receiver with it. So "clear
+/// the pause before the next download" was a silent no-op, the pause stayed set for good, and
+/// every Resume came back "paused" at once — Cancel too, until the app's data was cleared and
+/// the process with it. [`PauseSwitch::clear_before_download`] writes the value whether
+/// anyone is listening or not.
+#[derive(Debug, Clone)]
+pub struct PauseSwitch(tokio::sync::watch::Sender<bool>);
+
+impl PauseSwitch {
+    /// A switch that is not paused.
+    pub fn new() -> Self {
+        Self(tokio::sync::watch::channel(false).0)
+    }
+
+    /// The user pressed Pause: the download in flight, if any, ends and keeps its part. A
+    /// press with nothing in flight is not remembered (it must not pause the NEXT download).
+    pub fn press(&self) {
+        let _ = self.0.send(true);
+    }
+
+    /// Clears a pause left over from an earlier download (so it cannot stop this one), and
+    /// gives what the download waits on: resolved as soon as the user pauses.
+    pub fn clear_before_download(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.0.send_replace(false);
+        self.0.subscribe()
+    }
+}
+
 /// How often the download's progress crosses the bridge to the UI (1.2, performance).
 pub const PROGRESS_EVERY_MS: u64 = 100;
 
@@ -1307,5 +1340,59 @@ mod disk_state_tests {
     fn the_sweep_of_a_missing_folder_is_quiet() {
         let root = tempfile::tempdir().unwrap();
         assert_eq!(sweep_updates_dir(&root.path().join("nope")), 0);
+    }
+}
+
+#[cfg(test)]
+mod pause_switch_tests {
+    use super::PauseSwitch;
+
+    /// `true` once the download would be ended as paused; `false` while it goes on.
+    async fn paused_on_next_poll(switch: &PauseSwitch) -> bool {
+        let mut rx = switch.clear_before_download();
+        // One poll of the `select!` the shell runs: the download itself is not due yet
+        // (it is not polled here at all), so this is the pause branch alone.
+        tokio::select! {
+            p = rx.wait_for(|p| *p) => p.is_ok(),
+            _ = tokio::task::yield_now() => false,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_pause_ends_the_download_in_flight_and_is_cleared_before_the_next_one() {
+        // The phone (1.0.0): Pause, then Resume — which came back "paused" at once.
+        let switch = PauseSwitch::new();
+        assert!(!paused_on_next_poll(&switch).await, "a fresh switch is not paused");
+        // A download is in flight (it holds a receiver); the user presses Pause.
+        let mut in_flight = switch.clear_before_download();
+        switch.press();
+        assert!(in_flight.wait_for(|p| *p).await.is_ok(), "the download in flight ends as paused");
+        // It ends — and its receiver goes with it. The next download clears the pause first.
+        drop(in_flight);
+        assert!(
+            !paused_on_next_poll(&switch).await,
+            "a Resume after a Pause really downloads: the pause left by the last download is cleared, with nobody listening"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_pause_pressed_with_nothing_in_flight_does_not_pause_the_next_download() {
+        // The rule the switch had from the start (a watch, not a notify).
+        let switch = PauseSwitch::new();
+        switch.press();
+        assert!(!paused_on_next_poll(&switch).await);
+    }
+
+    #[tokio::test]
+    async fn a_paused_download_ends_however_many_times_it_is_resumed() {
+        // Pause → Resume → Pause → Resume → …, each Resume on the same switch.
+        let switch = PauseSwitch::new();
+        for round in 1..=4 {
+            let mut in_flight = switch.clear_before_download();
+            switch.press();
+            assert!(in_flight.wait_for(|p| *p).await.is_ok(), "round {round}: paused");
+            drop(in_flight);
+            assert!(!paused_on_next_poll(&switch).await, "round {round}: the Resume downloads");
+        }
     }
 }
