@@ -18,13 +18,24 @@
   <a href="https://github.com/ip-rez/Rism/releases/latest"><img alt="Download Rism for Android" src="docs/assets/button-download.webp" width="300" /></a>
 </p>
 
-**[Install](#download-and-install) · [Screenshots](#screenshots) · [Features](#features) · [YouTube & Instagram](#youtube-and-instagram-downloads) · [Compare](#comparison) · [FAQ](#faq)**
+**[Install](#download-and-install) · [Screenshots](#screenshots) · [Features](#features) · [YouTube & Instagram](#youtube-and-instagram-downloads) · [Compare](#comparison) · [FAQ](#faq) · [فارسی](#ریسم-دانلود-منیجر-اندروید)**
+
+<sub>Free · No ads · No account · No trackers · Android 7.0+ · 17 languages</sub>
 
 </div>
 
 ---
 
-## Why Rism?
+<table>
+<tr>
+<td align="center" width="25%"><strong>32 connections</strong><br/><sub>Parallel byte ranges with segment rebalancing</sub></td>
+<td align="center" width="25%"><strong>Pause & resume</strong><br/><sub>Survives app closure and phone restart</sub></td>
+<td align="center" width="25%"><strong>Every link type</strong><br/><sub>Files, torrent, magnet, HLS/DASH, YouTube, Instagram</sub></td>
+<td align="center" width="25%"><strong>Audio conversion</strong><br/><sub>MP3, FLAC, Opus and M4A on the phone</sub></td>
+</tr>
+</table>
+
+## Why Rism? The Android download manager built for speed
 
 Most Android browsers download a file over one connection. When a server limits that connection, the whole file waits. Rism splits supported downloads into byte ranges, fetches them in parallel, and rebalances slow segments. Your progress is checkpointed on disk, so pause, resume and recovery keep working after the app closes or the phone restarts.
 
@@ -170,6 +181,40 @@ Choose <strong>arm64-v8a</strong> for most modern phones, <strong>armeabi-v7a</s
 Notifications on Android 13+, and install permission only when you choose to open an APK from Rism. On Android 10+, downloads use the system Downloads collection; a custom folder uses Android's folder picker instead of all-files access.
 </details>
 
+<details>
+<summary><strong>What is the best free download manager for Android?</strong></summary>
+<br/>
+If you want multi-connection acceleration without ads, Rism combines up to 32 connections, torrent and magnet downloads, HLS/DASH streams, YouTube and Instagram link downloads, audio conversion and automatic categories in one free Android app.
+</details>
+
+<details>
+<summary><strong>Can Rism replace ADM or 1DM?</strong></summary>
+<br/>
+Rism covers the core download-manager workflow of ADM and 1DM, adds more connections per file and built-in MP3, FLAC, Opus and M4A conversion, and shows no ads. It does not include a built-in browser; share or paste links instead.
+</details>
+
+<details>
+<summary><strong>Does Rism work in the background with the screen off?</strong></summary>
+<br/>
+Yes. A foreground service with a live notification keeps downloads running with speed, progress and time remaining while the screen is off.
+</details>
+
+<div dir="rtl" align="right">
+
+## ریسم؛ دانلود منیجر اندروید
+
+**ریسم یک دانلود منیجر و شتاب‌دهنده دانلود رایگان و بدون تبلیغ برای اندروید است.** فایل‌ها را با حداکثر **۳۲ اتصال هم‌زمان** دانلود می‌کند، توقف و ادامه دانلود حتی بعد از بستن برنامه یا ری‌استارت گوشی حفظ می‌شود و از لینک مستقیم، تورنت و مگنت، استریم HLS و DASH و لینک‌های یوتیوب و اینستاگرام پشتیبانی می‌کند.
+
+- دانلود سریع‌تر با اتصال‌های موازی و جابه‌جایی بخش‌های کند
+- تبدیل صدا روی گوشی به MP3، FLAC، Opus و M4A
+- دسته‌بندی خودکار فایل‌ها در پوشه‌های APK، ویدیو، موسیقی و اسناد
+- دانلود در پس‌زمینه با صفحه خاموش و اعلان زنده
+- رابط فارسی و راست‌چین کامل، بدون تبلیغ، بدون حساب کاربری و بدون ردیاب
+
+برای نصب، آخرین نسخه را از بخش Releases گیت‌هاب دانلود کنید؛ برای بیشتر گوشی‌های امروزی نسخه **arm64-v8a** مناسب است.
+
+</div>
+
 ## Roadmap
 
 - More granular stream output options
@@ -185,6 +230,12 @@ If Rism saves you time, a GitHub star helps other Android users discover it.
 </p>
 
 Found a bug or want to improve a translation? Read [CONTRIBUTING.md](CONTRIBUTING.md) and open an issue. Security reports go through [SECURITY.md](SECURITY.md), not a public issue.
+
+<p align="center">
+  <a href="https://github.com/ip-rez/Rism/releases/latest"><img alt="Download the latest Rism APK for Android" src="docs/assets/button-download.webp" width="300" /></a>
+  <br/>
+  <sub><strong>Rism</strong> — the free, ad-free Android download manager and accelerator.</sub>
+</p>
 
 ## License
 
