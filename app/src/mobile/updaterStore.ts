@@ -184,7 +184,10 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
       // latest version · Checked today" — a sheet nobody asked for.
       if (s.step === "installed" && !a.manual) return s;
       // An automatic check never opens anything: what it finds is the banner's to say.
-      if (!a.manual) return { ...s, step: s.open ? s.step : "checking", error: null, manual: false, open: s.open };
+      // 1.4 (review): while the sheet is open on a check the USER asked for, an automatic
+      // check (the 5 s launch one, on a slow line) must not take it over — its answer then
+      // read as nobody's and the sheet went blank. The manual flag stays with an open sheet.
+      if (!a.manual) return { ...s, step: s.open ? s.step : "checking", error: null, manual: s.manual, open: s.open };
       return { ...s, step: "checking", error: null, manual: true, open: true };
     case "check_failed":
       // Quiet for an automatic check (offline is normal); said, with a way forward, for a
@@ -212,6 +215,9 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
       // "Checking…" and then nothing, for as long as that release was the latest, and only
       // Clear data brought the sheet back.
       if (!s.manual && s.later === a.info.version) {
+        // 1.4 (review): a LATE automatic answer must not close a download sheet the user
+        // opened — only a release nobody is looking at goes quiet.
+        if (s.step === "available") return { ...s, checkedAt: Date.now() };
         return { ...s, step: "idle", banner: false, manual: false };
       }
       return {
