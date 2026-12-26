@@ -209,35 +209,49 @@ done
 # and `-O2` (what the APK ships now); CI times both on the same runner and file.
 host_proof() { # host_proof <codec-opt> <dir>
   local opt="$1" PROOF="$2"
-  rm -rf "$PROOF"; mkdir -p "$PROOF/src" "$PROOF/prefix"
+  rm -rf "$PROOF"; mkdir -p "$PROOF/src" "$PROOF/prefix" "$PROOF/logs"
   local prefix; prefix="$PROOF/prefix"
+  # Every step's output goes to a log file, and a failed step says WHICH step it was and prints
+  # the tail of that log. (The first 1.3 run on this script died with "exit code 1" after a wall
+  # of compiler warnings: configure and make print their real errors on stdout, which was
+  # /dev/null.) Same commands as before — only the output is kept.
+  local proof_step="?"
+  _proof_fail() { echo "FAIL: host proof ($opt), step '$proof_step' — last lines of its log:"; tail -n 60 "$PROOF/logs/last.log" 2>/dev/null; exit 1; }
+  # run_step <label> <command…>: output → $PROOF/logs/<lib>-<label>.log (and last.log)
+  run_step() { local label="$1"; shift; proof_step="$PROOF_NAME $label"; "$@" > "$PROOF/logs/$PROOF_NAME-$label.log" 2>&1 || { cp "$PROOF/logs/$PROOF_NAME-$label.log" "$PROOF/logs/last.log"; _proof_fail; }; }
+  trap '_proof_fail' ERR
   for name in ogg vorbis opus lame flac; do
     read -r url _ < <(src_of "$name")
+    PROOF_NAME="$name"; proof_step="fetch $name"
     tb="$PROOF/$name$(ext_of "$url")"; fetch_src "$name" "$tb"
+    proof_step="extract $name"
     src="$PROOF/src/$name"; extract_src "$name" "$tb" "$src"
     (
       export CFLAGS="$opt -ffunction-sections -fdata-sections -fPIC"
       export LDFLAGS="-Wl,--gc-sections"
       cd "$src"
       case "$name" in
-        ogg)    ./configure --prefix="$prefix" --disable-shared --enable-static --disable-programs --disable-docs --disable-curl >/dev/null ;;
+        ogg)    run_step configure ./configure --prefix="$prefix" --disable-shared --enable-static --disable-programs --disable-docs --disable-curl ;;
         vorbis) OGG_CFLAGS="-I$prefix/include" OGG_LIBS="-L$prefix/lib -logg" \
-                  ./configure --prefix="$prefix" --disable-shared --enable-static --disable-programs --disable-docs >/dev/null ;;
-        opus)   ./configure --prefix="$prefix" --disable-shared --enable-static --disable-extra-programs --disable-doc >/dev/null ;;
-        lame)   ./configure --prefix="$prefix" --disable-shared --enable-static --disable-decoder --disable-gtktest --disable-frontend --disable-analyzer-hooks >/dev/null ;;
-        flac)   ./configure --prefix="$prefix" --disable-shared --enable-static --disable-oggtest --disable-vorbistest --disable-programs --disable-doxygen-docs --with-ogg="$prefix" >/dev/null ;;
+                  run_step configure ./configure --prefix="$prefix" --disable-shared --enable-static --disable-programs --disable-docs ;;
+        opus)   run_step configure ./configure --prefix="$prefix" --disable-shared --enable-static --disable-extra-programs --disable-doc ;;
+        lame)   run_step configure ./configure --prefix="$prefix" --disable-shared --enable-static --disable-decoder --disable-gtktest --disable-frontend --disable-analyzer-hooks ;;
+        flac)   run_step configure ./configure --prefix="$prefix" --disable-shared --enable-static --disable-oggtest --disable-vorbistest --disable-programs --disable-doxygen-docs --with-ogg="$prefix" ;;
       esac
-      make -j"$(nproc)" >/dev/null
-      make install >/dev/null
+      run_step make make -j"$(nproc)"
+      run_step install make install
     )
+    echo "  host proof ($opt): $name ok"
   done
   read -r url _ < <(src_of ffmpeg)
+  PROOF_NAME="ffmpeg"; proof_step="fetch ffmpeg"
   tb="$PROOF/ffmpeg$(ext_of "$url")"; fetch_src ffmpeg "$tb"
+  proof_step="extract ffmpeg"
   extract_src ffmpeg "$tb" "$PROOF/src/ffmpeg"
   (
     cd "$PROOF/src/ffmpeg"
     export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
-    ./configure \
+    run_step configure ./configure \
       --target-os=linux --arch=x86_64 \
       --prefix="$PROOF/install" \
       --enable-static --disable-shared --enable-small --disable-debug --disable-doc \
@@ -247,12 +261,12 @@ host_proof() { # host_proof <codec-opt> <dir>
       --enable-libmp3lame --enable-libopus --enable-libvorbis \
       --extra-cflags="-Os -I$prefix/include" \
       --extra-ldflags="-L$prefix/lib -Wl,--gc-sections" \
-      --extra-libs="-lmp3lame -lopus -lvorbis -logg" \
-      >/dev/null
-    make -j"$(nproc)" >/dev/null
-    make install >/dev/null
+      --extra-libs="-lmp3lame -lopus -lvorbis -logg"
+    run_step make make -j"$(nproc)"
+    run_step install make install
   )
-  echo "  host proof ($opt): $(du -h "$PROOF/install/bin/ffmpeg" | cut -f1)"
+  trap - ERR
+  echo "  host proof ($opt): ffmpeg ok ($(du -h "$PROOF/install/bin/ffmpeg" | cut -f1))"
 }
 
 echo "== host argv proof: the app's argv against all four chips =="
