@@ -82,6 +82,34 @@ describe("1.4 · Not now, then App updates — the download sheet comes back, ev
 });
 
 describe("1.4 · the meaning of Not now: later again, never gone", () => {
+  it("App updates tapped inside the first 5 seconds: the launch check must not answer for the user", () => {
+    // The automatic check fires 5 s after launch (MobileApp). A user who taps App updates
+    // before that has a manual check in flight; the automatic one used to overwrite
+    // `manual`, so the USER's answer was treated as the automatic check's and dropped —
+    // the 1.3 symptom again.
+    let s = reduceUpdater({ ...fresh(), later: INFO.version }, { type: "check", manual: true });
+    expect(s.open).toBe(true);
+    s = reduceUpdater(s, { type: "check", manual: false });
+    expect(s.step).toBe("checking");
+    expect(s.manual, "a check the user asked for stays theirs").toBe(true);
+    s = reduceUpdater(s, { type: "update_available", info: INFO });
+    expect(s.step).toBe("available");
+    expect(s.open).toBe(true);
+  });
+
+  it("a late automatic answer never closes a download sheet the user opened", () => {
+    // Two checks in flight (the launch check on a slow line, then App updates): the first
+    // answer opens the sheet; the second must not shut it.
+    let s = reduceUpdater({ ...fresh(), later: INFO.version }, { type: "check", manual: false });
+    s = reduceUpdater(s, { type: "check", manual: true });
+    s = reduceUpdater(s, { type: "update_available", info: INFO });
+    expect(s.step).toBe("available");
+    const again = reduceUpdater(s, { type: "update_available", info: INFO });
+    expect(again.step, "the sheet the user opened stays").toBe("available");
+    expect(again.open).toBe(true);
+    expect(again.info?.notes).toContain("Not now");
+  });
+
   it("an automatic check after Not now does not bring the banner back for that release", () => {
     let s = reduceUpdater(fresh(), { type: "update_available", info: INFO });
     s = reduceUpdater(s, { type: "later" });
@@ -90,6 +118,7 @@ describe("1.4 · the meaning of Not now: later again, never gone", () => {
     expect(s.step, "quiet for the release that was put off").toBe("idle");
     expect(s.banner).toBe(false);
     expect(s.open, "never a sheet nobody asked for").toBe(false);
+    expect(s.open, "and nothing is left half open").toBe(false);
   });
 
   it("a newer release is news: the banner may say so after an older one was put off", () => {
@@ -117,7 +146,11 @@ describe("1.4 · the meaning of Not now: later again, never gone", () => {
     let s = reduceUpdater(fresh(), { type: "update_available", info: INFO });
     s = reduceUpdater(s, { type: "later" });
     s = reduceUpdater(s, { type: "check", manual: true });
+    expect(s.step).toBe("checking");
     s = reduceUpdater(s, { type: "update_available", info: INFO });
+    // The sheet really came back first — otherwise the next lines prove nothing.
+    expect(s.step).toBe("available");
+    expect(s.open).toBe(true);
     s = reduceUpdater(s, { type: "later" });
     expect(s.step).toBe("idle");
     expect(s.open).toBe(false);
@@ -159,7 +192,7 @@ describe("1.4 · what Not now must not touch", () => {
     expect(paused.banner).toBe(true);
   });
 
-  it("a paused download keeps its bytes and resumes from them, around a later", () => {
+  it("a paused download keeps its bytes and resumes from them", () => {
     let s = reduceUpdater(fresh(), { type: "update_available", info: INFO });
     s = reduceUpdater(s, { type: "download" });
     s = reduceUpdater(s, { type: "progress", received: 27_636_000, total: 29_000_000, speed: 1_000_000, eta: 2 });
@@ -172,9 +205,13 @@ describe("1.4 · what Not now must not touch", () => {
     expect(resumed.received, "the bytes on disk are the starting point").toBe(27_636_000);
   });
 
-  it("a check never comes over an update in hand (downloading, paused, ready) — not after Not now either", () => {
+  it("a check never comes over an update in hand (downloading, paused) — not after Not now either", () => {
     for (const end of ["downloading", "paused"] as const) {
       let s = reduceUpdater(fresh(), { type: "update_available", info: INFO });
+      // …after a Not now and a manual check found it again:
+      s = reduceUpdater(s, { type: "later" });
+      s = reduceUpdater(s, { type: "check", manual: true });
+      s = reduceUpdater(s, { type: "update_available", info: INFO });
       s = reduceUpdater(s, { type: "download" });
       if (end === "paused") s = reduceUpdater(s, { type: "download_paused", reason: "download_paused" });
       const after = reduceUpdater(s, { type: "check", manual: true });
