@@ -1,6 +1,6 @@
 # Third-party components
 
-Rism (Copyright (c) 2026 Rez (ip-rez), proprietary — see [LICENSE](LICENSE)) is built on the
+Rism (Copyright (c) 2026 Rez (ip-rez), open source under the Rism License — see [LICENSE](LICENSE)) is built on the
 open-source components listed below. All are under permissive licenses, or weak-copyleft
 (MPL-2.0) licenses that allow redistribution in binary form, and every one of them retains its
 copyright notice here and in its source repository. These licenses apply to the components

@@ -1,8 +1,7 @@
 # Contributing
 
-Rism is a standalone Android download manager developed by Rez (ip-rez). The
-source is published for transparency; this is not an open-contribution project —
-the license reserves modification and redistribution. See [LICENSE](LICENSE).
+Rism is an open-source Android download manager developed by Rez (ip-rez) and
+released under the Rism License. See [LICENSE](LICENSE).
 
 ## Questions, bugs, security
 

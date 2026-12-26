@@ -1,34 +1,34 @@
-Rism — proprietary license
+Rism License
 
-Copyright (c) 2026 Rez (ip-rez). All rights reserved.
+Copyright (c) 2026 Rez (ip-rez)
 
-This is Rism, the Android download manager by Rez (ip-rez). The source code and
-the official APKs in this repository are made public so that users can inspect
-what they install. They are not open-source software.
+Rism is open-source software, released by Rez (ip-rez) under this license --
+the Rism License, written for this project. It is not MIT-licensed, and no
+other project's license applies to Rism's own code.
 
-You may:
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
 
-  * install and use the official Rism APKs published by this repository,
-  * read the source in this repository.
+  * The copyright notice above and this license notice shall be included in
+    all copies or substantial portions of the Software.
+  * Modified versions must be clearly marked as modified, and must not claim
+    to be the official Rism release or be published under the Rism name,
+    logo, or branding without Rez's prior written permission. This license
+    grants no rights to the Rism name, logo, or other trademarks.
 
-You may NOT, without Rez's prior written permission:
-
-  * copy, modify, merge, or create derivative works of this source code,
-  * distribute, redistribute, sublicense, or sell the source code or the APKs,
-  * publish builds of this code under any other name or repository,
-  * use this code to train models or to build a competing download manager.
-
-No warranty. Rism is provided "as is", without warranty of any kind, express or
-implied, including but not limited to the warranties of merchantability, fitness
-for a particular purpose and non-infringement. In no event shall Rez be liable
-for any claim, damages or other liability arising from, out of or in connection
-with Rism or its use.
-
-Requests for permission: contact Rez (ip-rez) through this repository.
+No warranty. The Software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties of
+merchantability, fitness for a particular purpose and non-infringement. In no
+event shall Rez be liable for any claim, damages or other liability arising
+from, out of or in connection with the Software or the use or other dealings
+in the Software.
 
 Third-party software
 
-Rism depends on third-party software that keeps its own licenses. Those licenses
-are unaffected by this one, remain fully in force, and are documented in
-THIRD_PARTY.md (with full notices where a dependency requires them). Nothing in
-this license takes any right away from those projects.
+Rism depends on third-party software that keeps its own licenses. Those
+licenses are unaffected by this one, remain fully in force, and are documented
+in THIRD_PARTY.md (with full notices where a dependency requires them).
+Nothing in this license takes any right away from those projects.

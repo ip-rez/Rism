@@ -4,14 +4,14 @@
 
 # Rism — Android Download Manager & Download Accelerator
 
-**Download files faster on Android.** Rism is a free, ad-free download manager with a Rust engine, up to **32 connections per file**, pause and resume that survive a reboot, **torrent and magnet** support, **HLS/DASH** streams, **YouTube and Instagram** link downloads, and built-in **MP3, FLAC, Opus and M4A** audio conversion.
+**Download files faster on Android.** Rism is a free, open-source, ad-free download manager with a Rust engine, up to **32 connections per file**, pause and resume that survive a reboot, **torrent and magnet** support, **HLS/DASH** streams, **YouTube and Instagram** link downloads, and built-in **MP3, FLAC, Opus and M4A** audio conversion.
 
 <p>
   <a href="https://github.com/ip-rez/Rism/releases/latest"><img alt="Latest Rism release" src="https://img.shields.io/github/v/release/ip-rez/Rism?display_name=tag&sort=semver&style=flat-square&labelColor=151822&color=7c6cff" /></a>
   <a href="https://github.com/ip-rez/Rism/releases/latest"><img alt="Download Rism APK for Android" src="https://img.shields.io/badge/Download-APK-2fcbe6?style=flat-square&logo=android&logoColor=white&labelColor=151822" /></a>
   <img alt="Android 7.0 and newer" src="https://img.shields.io/badge/Android-7.0%2B-5cc8f0?style=flat-square&labelColor=151822" />
   <img alt="17 languages including Persian and Arabic RTL" src="https://img.shields.io/badge/17%20languages-incl.%20RTL-a78bfa?style=flat-square&labelColor=151822" />
-  <a href="LICENSE"><img alt="License: all rights reserved" src="https://img.shields.io/badge/license-All%20rights%20reserved-f87171?style=flat-square&labelColor=151822" /></a>
+  <a href="LICENSE"><img alt="License: Rism License" src="https://img.shields.io/badge/license-Rism%20License-7c6cff?style=flat-square&labelColor=151822" /></a>
 </p>
 
 <p>
@@ -20,7 +20,7 @@
 
 **[Install](#download-and-install) · [Screenshots](#screenshots) · [Features](#features) · [YouTube & Instagram](#youtube-and-instagram-downloads) · [Compare](#comparison) · [FAQ](#faq) · [فارسی](#ریسم-دانلود-منیجر-اندروید)**
 
-<sub>Free · No ads · No account · No trackers · Android 7.0+ · 17 languages</sub>
+<sub>Free · Open source · No ads · No account · No trackers · Android 7.0+ · 17 languages</sub>
 
 </div>
 
@@ -116,7 +116,7 @@ Multi-connection acceleration cannot exceed your internet connection, the server
 | Automatic categories | **8 + custom** | Yes | Yes | Yes |
 | Built-in browser | No | Yes | Yes | Browser integration |
 | Languages | **17, incl. RTL** | Many | Many | 20+ |
-| License | All rights reserved | Proprietary | Proprietary | GPL-3.0 |
+| License | Open source (Rism License) | Proprietary | Proprietary | GPL-3.0 |
 
 Comparison based on each product's public documentation and store listing. Features can change between releases.
 
@@ -144,7 +144,13 @@ English · فارسی · العربية · 简体中文 · 日本語 · Deutsch 
 <details>
 <summary><strong>Is Rism free?</strong></summary>
 <br/>
-Yes. Rism is free to download and use from GitHub Releases. There is no paid tier and no advertising. The source is published for inspection, but copying, modifying or redistributing the code or APKs requires prior written permission; see <a href="LICENSE">LICENSE</a>.
+Yes. Rism is free to download and use from GitHub Releases. There is no paid tier and no advertising.
+</details>
+
+<details>
+<summary><strong>Is Rism open source?</strong></summary>
+<br/>
+Yes. Rism is open source, released by Rez (ip-rez) under the <a href="LICENSE">Rism License</a> — its own license, written for this project. You may use, copy, modify and redistribute the source code under that license, keeping the copyright and license notice. It is not MIT-licensed.
 </details>
 
 <details>
@@ -205,7 +211,7 @@ Yes. A foreground service with a live notification keeps downloads running with 
 
 ## ریسم؛ دانلود منیجر اندروید
 
-**ریسم یک دانلود منیجر و شتاب‌دهنده دانلود رایگان و بدون تبلیغ برای اندروید است.** فایل‌ها را با حداکثر **۳۲ اتصال هم‌زمان** دانلود می‌کند، توقف و ادامه دانلود حتی بعد از بستن برنامه یا ری‌استارت گوشی حفظ می‌شود و از لینک مستقیم، تورنت و مگنت، استریم HLS و DASH و لینک‌های یوتیوب و اینستاگرام پشتیبانی می‌کند.
+**ریسم یک دانلود منیجر و شتاب‌دهنده دانلود رایگان، متن‌باز و بدون تبلیغ برای اندروید است** که با لایسنس اختصاصی خودش (Rism License) و به نام Rez منتشر می‌شود. فایل‌ها را با حداکثر **۳۲ اتصال هم‌زمان** دانلود می‌کند، توقف و ادامه دانلود حتی بعد از بستن برنامه یا ری‌استارت گوشی حفظ می‌شود و از لینک مستقیم، تورنت و مگنت، استریم HLS و DASH و لینک‌های یوتیوب و اینستاگرام پشتیبانی می‌کند.
 
 - دانلود سریع‌تر با اتصال‌های موازی و جابه‌جایی بخش‌های کند
 - تبدیل صدا روی گوشی به MP3، FLAC، Opus و M4A
@@ -241,4 +247,4 @@ Found a bug or want to improve a translation? Read [CONTRIBUTING.md](CONTRIBUTIN
 
 ## License
 
-Rism is © 2026 Rez (ip-rez). It is free to download and use; copying, modifying or redistributing the code or APKs needs prior written permission — see [LICENSE](LICENSE). Third-party components keep their own licenses, documented in [THIRD_PARTY.md](THIRD_PARTY.md).
+Rism is open source, © 2026 Rez (ip-rez), released under the [Rism License](LICENSE) — the project's own license, not MIT. You may use, copy, modify and redistribute the source code under that license, as long as the copyright and license notice stay with it. Third-party components keep their own licenses, documented in [THIRD_PARTY.md](THIRD_PARTY.md).
