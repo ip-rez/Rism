@@ -264,7 +264,7 @@ jobs:
           # — the four chips to real files, and the timing — on the proof build with the
           # IDENTICAL enable set to the APK's converter: only `ogg`, no guesses. This is the
           # phone's converter as close as CI gets.
-          MIN="${{ runner.temp }}/ffmpeg-build/host-argv-proof/install/bin"
+          MIN="${{ runner.temp }}/ffmpeg-build/host-argv-proof/o2/install/bin"
           test -x "$MIN/ffmpeg" || { echo "FAIL: the minimal proof ffmpeg is not at $MIN"; exit 1; }
           export PATH="$MIN:$PATH"
           echo "minimal ffmpeg: $(command -v ffmpeg)"
@@ -281,6 +281,66 @@ jobs:
           done
           ! grep -qi "skipping" /tmp/audio-timing-minimal.log || { echo "FAIL: the minimal timing test skipped itself"; exit 1; }
           echo "1.2 conversion timing (MINIMAL ffmpeg = the APK's converter):"; grep "1.2 timing" /tmp/audio-timing-minimal.log | sed 's/ (args:.*//'
+
+      - name: 1.3 — conversion speed, measured before and after on the same runner (codec libraries -Os → -O2)
+        working-directory: .
+        run: |
+          set -euo pipefail
+          # Rez (1.2): "MP3 is still slower than FLAC". The 1.2 converter compiled every encoder
+          # library with -Os (size); these are DSP-heavy number crunchers. The proof script now
+          # builds the SAME pinned codec sources twice — `os` = the 1.2 converter (the baseline),
+          # `o2` = what the APK ships in 1.3 — and this step times the app's own argv on both,
+          # on the same runner and the same 3-minute stereo file, so the gain is a number and not
+          # a guess. A runner is not a phone: the numbers are RELATIVE.
+          export RISM_FIXTURE_FFMPEG="$(command -v ffmpeg)"
+          PROFILE="cargo test --manifest-path Cargo.toml -p rism-core --test audio_convert the_conversion_path_profiled_on_a_stereo_source -- --exact --nocapture"
+          OS="${{ runner.temp }}/ffmpeg-build/host-argv-proof/os/install/bin"
+          O2="${{ runner.temp }}/ffmpeg-build/host-argv-proof/o2/install/bin"
+          test -x "$OS/ffmpeg" && test -x "$O2/ffmpeg" || { echo "FAIL: the two proof builds are not both there"; ls -R "${{ runner.temp }}/ffmpeg-build/host-argv-proof" | head -20; exit 1; }
+          PATH="$OS:$PATH" $PROFILE 2>&1 | tee /tmp/profile-os.log
+          PATH="$O2:$PATH" $PROFILE 2>&1 | tee /tmp/profile-o2.log
+          for chip in mp3 flac opus m4a; do
+            grep -q "1.3 profile $chip:" /tmp/profile-os.log || { echo "FAIL: no -Os profile for $chip"; cat /tmp/profile-os.log; exit 1; }
+            grep -q "1.3 profile $chip:" /tmp/profile-o2.log || { echo "FAIL: no -O2 profile for $chip"; cat /tmp/profile-o2.log; exit 1; }
+          done
+          ! grep -qi "skipping" /tmp/profile-os.log /tmp/profile-o2.log || { echo "FAIL: a profile run skipped itself"; exit 1; }
+          echo "1.3 conversion profile — BEFORE (codec libs -Os, the 1.2 converter):"; grep "1.3 profile" /tmp/profile-os.log
+          echo "1.3 conversion profile — AFTER  (codec libs -O2, the 1.3 converter):"; grep "1.3 profile" /tmp/profile-o2.log
+          # The gate: the release note says conversion is quicker, so it must BE quicker — the
+          # encoder's share for MP3 (the chip Rez named) at least 10 % smaller with -O2, and no
+          # chip's encode slower. A build that cannot show it stops here, before anything is
+          # published, and the note is corrected instead.
+          python3 - << 'PY'
+          import re, sys
+          def load(path):
+              out = {}
+              for line in open(path):
+                  m = re.match(r"1\.3 profile (\w+): whole (\d+) decode (\d+) encode (\d+) size (\d+)", line)
+                  if m:
+                      out[m.group(1)] = tuple(int(x) for x in m.groups()[1:])
+              return out
+          before, after = load("/tmp/profile-os.log"), load("/tmp/profile-o2.log")
+          print("1.3 codec-opt gate (encode ms, -Os → -O2, gain):")
+          bad = []
+          for chip in ("mp3", "flac", "opus", "m4a"):
+              # The encoder's share; a runner's noise can make it read 0, then the whole command stands in.
+              b = before[chip][2] or before[chip][0]
+              a = after[chip][2] or after[chip][0]
+              gain = (b - a) / b * 100 if b else 0.0
+              print(f"  {chip:5s} {b:6d} → {a:6d}  {gain:+.1f} %")
+              if a > b:
+                  bad.append(f"{chip}: slower with -O2 ({b} → {a} ms)")
+          b3 = before["mp3"][2] or before["mp3"][0]
+          a3 = after["mp3"][2] or after["mp3"][0]
+          mp3 = (b3 - a3) / b3 * 100 if b3 else 0.0
+          if mp3 < 10:
+              bad.append(f"mp3: the -O2 gain is {mp3:.1f} %, under the 10 % the release note claims")
+          if bad:
+              print("FAIL: the codec optimisation is not proven: " + "; ".join(bad)); sys.exit(1)
+          print("  gate: the faster conversion is measured")
+          PY
+          # The MP3 is still 320 kbps in the shipped build.
+          grep -q "1.2 timing mp3 bitrate: 3[12][0-9] kb/s" /tmp/audio-timing-minimal.log || { echo "FAIL: the MP3 is not 320 kbps any more"; grep "mp3 bitrate" /tmp/audio-timing-minimal.log; exit 1; }
 
       - name: Build release APKs (arm64-v8a, armeabi-v7a, x86_64)
         env:
@@ -353,14 +413,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_DIR: ${{ runner.temp }}/release
-          TAG: v1.2.0-beta.1
-          VERSION_DISPLAY: 1.2-beta
+          TAG: v1.3.0-beta.1
+          VERSION_DISPLAY: 1.3-beta
         run: |
           mkdir -p "$RELEASE_DIR"
           # Each verified APK is copied under the name the in-app updater parses:
-          # `Rism-<version>-<abi>.apk` (Rism-1.2-beta-arm64-v8a.apk for this beta line).
+          # `Rism-<version>-<abi>.apk` (Rism-1.3-beta-arm64-v8a.apk for this beta line).
           # Sizes go into the release notes (`abi<TAB>MB` per line). apks.tsv is written in app/.
-          VERSION_DISPLAY="1.2-beta"
+          VERSION_DISPLAY="1.3-beta"
           : > "$RELEASE_DIR/sizes.tsv"
           while IFS=$'\t' read -r abi bytes path; do
             cp "$path" "$RELEASE_DIR/Rism-${VERSION_DISPLAY}-${abi}.apk"
@@ -372,20 +432,20 @@ jobs:
           # The sizes go to the build log (the report reads them from there), not to the note.
           sizes = [l.split("\t") for l in pathlib.Path(os.environ["RELEASE_DIR"], "sizes.tsv").read_text().splitlines() if l]
           print("APK sizes (MB): " + ", ".join(f"{abi}={mb}" for abi, mb in sizes))
-          # What is new in this release (1.2): in the user's words, short, and nothing a person
+          # What is new in this release (1.3): in the user's words, short, and nothing a person
           # cannot act on — no commit, build, package or size talk in this part (the updater
           # sheet shows exactly this section). Truthful: what changed in the code, and no claim
           # about a phone it has not been tried on.
           whats_new = (
               "## What's new\n\n"
-              "- **The update sheet's text stays steady.** Starting, percent, size and speed "
-              "now update in place instead of overlapping the previous text.\n"
-              "- **A paused update is found again.** Closing the sheet after Pause and opening "
-              "App updates again now takes you straight back to Resume.\n"
-              "- **Only What's new after an update.** The latest-version sheet now opens only "
-              "when you check for updates yourself.\n"
-              "- **Opus conversion works.** A failed conversion now shows a short message instead "
-              "of raw technical text, and the finished update file is removed after installation.\n\n"
+              "- **Rism feels smoother.** The list no longer redraws everything on every bit of "
+              "progress, so it answers faster while files download.\n"
+              "- **Conversion is quicker, and you can see it.** A file being converted now shows "
+              "\"Converting\" and its percent right on its card, the same number the sheet shows.\n"
+              "- **One speed indicator.** The speed stays on the file's own card; the header is "
+              "cleaner.\n"
+              "- **Back to where you were.** Coming back to Rism from another app shows your "
+              "screen at once, with no loading logo.\n\n"
           )
           # The note IS the What's new. The 0.8 updater on a phone shows this whole body under
           # its "Show all", so there is no commit, build, package or size talk anywhere in it:
