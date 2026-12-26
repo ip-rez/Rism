@@ -207,7 +207,11 @@ export function reduceUpdater(s: UpdaterState, a: UpdaterAction): UpdaterState {
       if (!androidVersionNewer(a.info.version, current)) {
         return { ...s, step: s.manual ? "up_to_date" : "idle", manual: false };
       }
-      if (s.later === a.info.version) {
+      // 1.4: "Not now" puts a release off for the automatic check (the banner stays quiet
+      // for it). A check the USER asked for is always answered: App updates used to say
+      // "Checking…" and then nothing, for as long as that release was the latest, and only
+      // Clear data brought the sheet back.
+      if (!s.manual && s.later === a.info.version) {
         return { ...s, step: "idle", banner: false, manual: false };
       }
       return {
