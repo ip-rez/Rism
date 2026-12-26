@@ -51,6 +51,15 @@ describe("A converting download is one reading for the card and the sheet", () =
     expect(bytesLine(ITEM, merging)).toBe("35.9 MB / 35.9 MB");
   });
 
+  it("before the encoder's first percent the card already says Converting — the core's first line names the stage", () => {
+    // The core's first report of the finishing stage has no percent yet (and a source with no
+    // known duration never gets one): `detail = "Converting"`, no fraction. The card must not
+    // say "Processing" over a full bar then — the stage is named, so the label follows it.
+    const first: Progress = { id: "c1", status: "processing", downloaded: SIZE, speed: 0, connections: 0, detail: "Converting" };
+    expect(statusView(ITEM, first).label).toBe("Converting");
+    expect(bytesLine(ITEM, first)).toBe("35.9 MB");
+  });
+
   it("the sheet reads the same share the card does", () => {
     const s = applyRunReading(running(), [ITEM], { c1: converting(22) });
     expect(s.step).toBe("converting");
@@ -101,6 +110,18 @@ describe("One speed indicator: the card's, not the header's", () => {
     expect(app).not.toMatch(/useApp\(\(s\) => s\.progress\)/);
   });
 
+  it("the Downloads page does not re-render on every progress tick either — each card reads only its own live progress", () => {
+    // Measured (1.3 review, the real store): with the page subscribed to the WHOLE progress map,
+    // a downloading tick cost 17 React commits (the page: filter tabs, chips, every card). The
+    // page needs only each item's STATUS (filtering, ordering); the bytes/speed belong to the
+    // card, which subscribes to its own entry and nothing else.
+    const page = src("./DownloadsPage.tsx");
+    expect(page).not.toMatch(/useApp\(\(s\) => s\.progress\)/);
+    expect(page).toMatch(/useApp\(progressStatuses\)/);
+    const card = src("./DownloadCard.tsx");
+    expect(card).toMatch(/useApp\(\(s\) => s\.progress\?\.\[item\.id\]\)/);
+  });
+
   it("the search button is there whenever the tab has one, whatever the speeds", () => {
     expect(chrome).toMatch(/showSearchButton \? \(/);
     expect(chrome.match(/aria-label=\{t\("Search"\)\}/g)?.length).toBe(1);
@@ -123,8 +144,12 @@ describe("A return from Recents shows the previous screen — no logo, no splash
   const themeNight = android("res/values-night/themes.xml");
   const manifest = android("AndroidManifest.xml");
   const contract = android("java/app/rism/manager/WebViewContract.kt");
-  /** The code without its comments: the guards are about what RUNS, not what a comment recalls. */
-  const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  // The code without its strings and comments: the guards are about what RUNS, not what a
+  // comment recalls or a literal contains (MainActivity.kt holds a literal star-slash-star).
+  // Strings are removed first, so a comment opener inside one can neither open a comment nor
+  // hide the code after it.
+  const code = (s: string) =>
+    s.replace(/"(?:\\.|[^"\\\n])*"/g, '""').replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
   it("the window behind the page is a flat colour in both themes — never the branded splash", () => {
     for (const [name, theme] of [["day", themeDay], ["night", themeNight]] as const) {
@@ -161,8 +186,20 @@ describe("A return from Recents shows the previous screen — no logo, no splash
     expect(activity).toMatch(/override fun onRenderProcessGone\(view: WebView, detail: RenderProcessGoneDetail\): Boolean/);
     expect(activity).toMatch(/onGone\(detail\.didCrash\(\)\)\s+return true/);
     expect(contract).toContain("fun recreateAfterRendererGone(didCrash: Boolean): Boolean = true");
-    // wry's client is kept, not replaced: the wrapper forwards the callbacks wry implements.
-    expect(activity).toMatch(/webView\.webViewClient = RendererGuard\(webView\.webViewClient\)/);
+    // The guard is installed AFTER wry's own client, and only around it. `onWebViewCreate` runs
+    // from the middle of wry's `create_webview`, before it calls setWebViewClient(RustWebViewClient)
+    // — a guard set right there wraps Android's empty default client and is replaced a moment
+    // later (the 1.3 review found exactly that: the fix was silently inert on the phone). So:
+    // the install waits for wry's class, and never happens inline in onWebViewCreate.
+    const onCreate = activity.slice(activity.indexOf("override fun onWebViewCreate("), activity.indexOf("override fun onNewIntent("));
+    expect(onCreate).not.toMatch(/webView\.webViewClient = RendererGuard\(/);
+    expect(onCreate).toMatch(/installRendererGuard\(webView, attempts = 0\)/);
+    const install = activity.slice(activity.indexOf("private fun installRendererGuard("), activity.indexOf("fun takePendingShare("));
+    expect(install.length, "the installRendererGuard body is found").toBeGreaterThan(200);
+    expect(install).toMatch(/val current = webView\.webViewClient/);
+    expect(install).toMatch(/if \(current is RustWebViewClient\)/);
+    expect(install).toMatch(/webView\.webViewClient = RendererGuard\(current\) \{ crashed ->/);
+    expect(install).toMatch(/RendererGuard not installed/);
     for (const cb of ["shouldInterceptRequest", "shouldOverrideUrlLoading", "onPageStarted", "onPageFinished", "onReceivedError"]) {
       expect(activity, cb).toMatch(new RegExp(`inner\\.${cb}\\(`));
     }
@@ -170,6 +207,7 @@ describe("A return from Recents shows the previous screen — no logo, no splash
 
   it("nothing recreates the activity on a plain resume, and no splash-screen API is used", () => {
     const onResume = activity.slice(activity.indexOf("override fun onResume("), activity.indexOf("override fun onWindowFocusChanged("));
+    expect(onResume.length, "the onResume body is found").toBeGreaterThan(200);
     expect(onResume).not.toMatch(/recreate\(\)/);
     expect(onResume).not.toMatch(/loadUrl\(/);
     expect(activity).not.toMatch(/installSplashScreen|androidx\.core\.splashscreen/);
@@ -180,6 +218,13 @@ describe("A return from Recents shows the previous screen — no logo, no splash
   it("the 0.9 viewport rule stays: no initial page scale anywhere", () => {
     expect(code(activity)).not.toMatch(/setInitialScale/);
     expect(code(contract)).not.toMatch(/setInitialScale/);
+    // The stripper itself. A `//` inside a string (a URL) is not a comment: the code after it stays.
+    expect(code('val u = "https://a.b/x"; setInitialScale(100)')).toMatch(/setInitialScale/);
+    // A comment opener inside a string is not a comment either (it used to swallow the rest).
+    expect(code('x = "/*"; setInitialScale(100)')).toMatch(/setInitialScale/);
+    // A real line comment and a real block comment are removed, with the code inside them.
+    expect(code('// setInitialScale(100)\nfoo()')).not.toMatch(/setInitialScale/);
+    expect(code('/* setInitialScale(100) */ foo()')).not.toMatch(/setInitialScale/);
   });
 });
 

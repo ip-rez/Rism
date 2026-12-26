@@ -1159,6 +1159,37 @@ class MainActivity : TauriActivity() {
       return true
     }
 
+    /**
+     * 1.3: wrap wry's WebView client with [RendererGuard] — only once wry's client is really
+     * there. `onWebViewCreate` runs from the middle of wry's `create_webview`, BEFORE it sets
+     * `RustWebViewClient`; at that moment `webViewClient` is Android's empty default. Wrapping
+     * that would be a no-op replaced moments later (the 1.3 review found exactly this), so the
+     * install waits for the class wry sets and gives up — loudly, in the crash log — if it
+     * never appears (a future wry that renamed its client).
+     */
+    private fun installRendererGuard(webView: WebView, attempts: Int) {
+      val current = webView.webViewClient
+      // wry's Kotlin is generated into THIS app's package (MainActivity uses TauriActivity with
+      // no import), so the client is a sibling class here: no package prefix.
+      if (current is RustWebViewClient) {
+        webView.webViewClient = RendererGuard(current) { crashed ->
+          webViewRef = null
+          insetsScriptHandle = null
+          insetsScriptFor = null
+          if (WebViewContract.recreateAfterRendererGone(crashed)) {
+            recordCrashLog(appContextRef?.get(), TAG_CRASH, "WebView renderer went (crash=$crashed); rebuilding the page", null)
+            mainHandler.post { activityRef?.get()?.recreate() }
+          }
+        }
+        return
+      }
+      if (attempts >= 10) {
+        recordCrashLog(appContextRef?.get(), TAG_CRASH, "RendererGuard not installed: the WebView client is ${current?.javaClass?.name}, not wry's", null)
+        return
+      }
+      webView.postDelayed({ installRendererGuard(webView, attempts + 1) }, 50L)
+    }
+
     @JvmStatic
     fun takePendingShare(): String? = pendingShares.poll()
 
@@ -1454,15 +1485,14 @@ class MainActivity : TauriActivity() {
           WebView.RENDERER_PRIORITY_IMPORTANT,
           WebViewContract.RENDERER_WAIVED_WHEN_NOT_VISIBLE
         )
-        webView.webViewClient = RendererGuard(webView.webViewClient) { crashed ->
-          webViewRef = null
-          insetsScriptHandle = null
-          insetsScriptFor = null
-          if (WebViewContract.recreateAfterRendererGone(crashed)) {
-            recordCrashLog(this, TAG_CRASH, "WebView renderer went (crash=$crashed); rebuilding the page", null)
-            mainHandler.post { recreate() }
-          }
-        }
+        // Not here, not now: wry installs its own client AFTER this callback returns (its
+        // create_webview calls setWebView — which is what calls onWebViewCreate — and only then
+        // setWebViewClient(RustWebViewClient)); a guard set here would wrap Android's empty
+        // default client and be replaced a moment later (found by the 1.3 review). It is posted
+        // to the back of the main looper's queue, by which time create_webview has returned and
+        // wry's client is in place — and it is installed only around THAT client, never around
+        // the empty default.
+        installRendererGuard(webView, attempts = 0)
       }
       // A script registered on the previous WebView died with it: the new one registers its own.
       insetsScriptHandle = null
