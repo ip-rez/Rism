@@ -15,7 +15,7 @@ import {
   progressOf,
   statusView,
 } from "../lib/present";
-import { isActive } from "../lib/store";
+import { isActive, useApp } from "../lib/store";
 import type { Category, DownloadItem, Progress } from "../lib/types";
 import { haptic } from "./haptics";
 import {
@@ -38,6 +38,8 @@ export interface DownloadCardActions {
 
 interface Props {
   item: DownloadItem;
+  /** The item's live progress. Left out, the card reads its own entry from the store (1.3: a
+   *  card re-renders on ITS ticks, not on every download's). */
   progress?: Progress;
   categories: Category[];
   highlighted?: boolean;
@@ -46,11 +48,13 @@ interface Props {
 
 export const DownloadCard = memo(function DownloadCard({
   item,
-  progress,
+  progress: progressProp,
   categories,
   highlighted,
   actions,
 }: Props) {
+  const ownProgress = useApp((s) => s.progress?.[item.id]);
+  const progress = progressProp ?? ownProgress;
   const st = statusView(item, progress);
   const active = isActive(progress?.status ?? item.status);
   const pausable = canPause(progress?.status ?? item.status);

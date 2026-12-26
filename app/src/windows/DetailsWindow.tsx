@@ -118,7 +118,7 @@ export default function DetailsWindow({ id, simple }: { id: string; simple?: boo
             <small>%</small>
           </div>
           <div className="of tnum">
-            {tr("{done} of {total}", { done: <b>{formatBytes(p.done)}</b>, total: formatBytes(p.total) })}
+            {tr("{done} of {total}", { done: <b>{formatBytes(p.done)}</b>, total: formatBytes(p.total ?? item.size) })}
           </div>
           <div className="kpis">
             <div>

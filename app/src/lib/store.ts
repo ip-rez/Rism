@@ -83,6 +83,23 @@ export function isReducedMotion(resolved: "full" | "reduced"): boolean {
  * details and under file names. Downloads still get one, for their folder. */
 export const useCategoriesShown = (): boolean => useApp((s) => s.settings?.appearance.showCategories ?? true);
 
+/** Each item's LIVE status, and nothing else (1.3). The list filters and orders by status; it
+ *  does not need the bytes or the speed, which change several times a second. Subscribed to the
+ *  whole `progress` map it re-rendered on every tick (measured: 17 commits per event, the page
+ *  and all its cards); this reading changes only when a status does. The object is kept while
+ *  the statuses are the same, so zustand's equality check lets the tick pass. */
+let statusesSeen = "";
+let statusesValue: Record<string, Status> = {};
+export function progressStatuses(s: AppState): Record<string, Status> {
+  let key = "";
+  for (const id in s.progress) key += id + "\u0000" + (s.progress[id]?.status ?? "") + "\u0001";
+  if (key !== statusesSeen) {
+    statusesSeen = key;
+    statusesValue = Object.fromEntries(Object.entries(s.progress).map(([id, p]) => [id, p?.status]).filter((e): e is [string, Status] => !!e[1]));
+  }
+  return statusesValue;
+}
+
 export const useApp = create<AppState>((set, get) => ({
   ready: false,
   version: "",

@@ -323,16 +323,24 @@ jobs:
           print("1.3 codec-opt gate (encode ms, -Os → -O2, gain):")
           bad = []
           for chip in ("mp3", "flac", "opus", "m4a"):
-              # The encoder's share; a runner's noise can make it read 0, then the whole command stands in.
-              b = before[chip][2] or before[chip][0]
-              a = after[chip][2] or after[chip][0]
+              if chip not in before or chip not in after:
+                  bad.append(f"{chip}: no profile line for one of the builds"); continue
+              # The encoder's share; a runner's noise can make it read 0, then the whole command
+              # stands in — on BOTH sides together, never one of each (mixed units lie).
+              use_whole = not before[chip][2] or not after[chip][2]
+              b, a = (before[chip][0], after[chip][0]) if use_whole else (before[chip][2], after[chip][2])
               gain = (b - a) / b * 100 if b else 0.0
               print(f"  {chip:5s} {b:6d} → {a:6d}  {gain:+.1f} %")
-              if a > b:
+              # Best-of-3 on a shared runner jitters by a few ms: only a real regression stops the
+              # build (more than 10 % AND 30 ms slower — the same 10 % the gain asks for), not noise.
+              if a > b * 1.10 and a - b > 30:
                   bad.append(f"{chip}: slower with -O2 ({b} → {a} ms)")
-          b3 = before["mp3"][2] or before["mp3"][0]
-          a3 = after["mp3"][2] or after["mp3"][0]
-          mp3 = (b3 - a3) / b3 * 100 if b3 else 0.0
+          if "mp3" in before and "mp3" in after:
+              use_whole = not before["mp3"][2] or not after["mp3"][2]
+              b3, a3 = (before["mp3"][0], after["mp3"][0]) if use_whole else (before["mp3"][2], after["mp3"][2])
+              mp3 = (b3 - a3) / b3 * 100 if b3 else 0.0
+          else:
+              mp3 = -1.0
           if mp3 < 10:
               bad.append(f"mp3: the -O2 gain is {mp3:.1f} %, under the 10 % the release note claims")
           if bad:

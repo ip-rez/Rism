@@ -1728,6 +1728,10 @@ impl VideoJob {
             other => {
                 s.status = Status::Processing;
                 s.speed = 0;
+                // 1.3: a share belongs to a download with no size or to a conversion's own
+                // reports; a finishing stage that arrives here (a merge, a move on the
+                // yt-dlp route) must not keep the cut's share behind as a wrong percent.
+                s.fraction = None;
                 s.detail = Some(stage_label(other).into());
             }
         });

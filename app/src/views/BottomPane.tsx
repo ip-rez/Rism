@@ -175,7 +175,7 @@ function InfoTab({ id }: { id: string }) {
       ? ([[t("Part of the video"), `${ltr(formatRange(item.media.section))} · ${formatClock(item.media.section.end - item.media.section.start)}`]] as [string, ReactNode][])
       : []),
     [t("Status"), statusView(item, progress).detail],
-    [t("Size"), t("{done} of {total}", { done: formatBytes(p.done), total: formatBytes(p.total) })],
+    [t("Size"), t("{done} of {total}", { done: formatBytes(p.done), total: formatBytes(p.total ?? item.size) })],
     [t("Resume"), item.resumable === false ? t("Not supported — restarts from zero") : item.resumable ? t("Supported") : t("Unknown")],
     ...(showCats ? ([[t("Category"), displayName(cat ?? item.category)]] as [string, ReactNode][]) : []),
     [t("Queue"), queue ? displayName(queue) : "—"],
