@@ -219,7 +219,8 @@ host_proof() { # host_proof <codec-opt> <dir>
   _proof_fail() { echo "FAIL: host proof ($opt), step '$proof_step' — last lines of its log:"; tail -n 60 "$PROOF/logs/last.log" 2>/dev/null; exit 1; }
   # run_step <label> <command…>: output → $PROOF/logs/<lib>-<label>.log (and last.log)
   run_step() { local label="$1"; shift; proof_step="$PROOF_NAME $label"; "$@" > "$PROOF/logs/$PROOF_NAME-$label.log" 2>&1 || { cp "$PROOF/logs/$PROOF_NAME-$label.log" "$PROOF/logs/last.log"; _proof_fail; }; }
-  trap '_proof_fail' ERR
+  # Reported once: the subshell's own trap prints the step and the log; the parent only exits.
+  trap '[ -f "$PROOF/logs/last.log" ] || _proof_fail; exit 1' ERR
   for name in ogg vorbis opus lame flac; do
     read -r url _ < <(src_of "$name")
     PROOF_NAME="$name"; proof_step="fetch $name"
@@ -229,6 +230,7 @@ host_proof() { # host_proof <codec-opt> <dir>
     (
       export CFLAGS="$opt -ffunction-sections -fdata-sections -fPIC"
       export LDFLAGS="-Wl,--gc-sections"
+      export PKG_CONFIG_PATH="$prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
       cd "$src"
       case "$name" in
         ogg)    run_step configure ./configure --prefix="$prefix" --disable-shared --enable-static --disable-programs --disable-docs --disable-curl ;;
@@ -248,6 +250,10 @@ host_proof() { # host_proof <codec-opt> <dir>
   tb="$PROOF/ffmpeg$(ext_of "$url")"; fetch_src ffmpeg "$tb"
   proof_step="extract ffmpeg"
   extract_src ffmpeg "$tb" "$PROOF/src/ffmpeg"
+  # What ffmpeg's configure asks pkg-config for — printed, so "… not found using pkg-config"
+  # (run 51889536335) says whether the .pc files were installed at all.
+  echo "  host proof ($opt): $prefix/lib/pkgconfig:"; ls -l "$prefix/lib/pkgconfig" 2>&1 | sed 's/^/    /'
+  PKG_CONFIG_PATH="$prefix/lib/pkgconfig" pkg-config --static --cflags --libs vorbisenc opus libmp3lame 2>&1 | sed 's/^/    pkg-config says: /'
   (
     cd "$PROOF/src/ffmpeg"
     export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
