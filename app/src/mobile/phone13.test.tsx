@@ -228,20 +228,20 @@ describe("A return from Recents shows the previous screen — no logo, no splash
   });
 });
 
-describe("The version is 1.3-beta from the one mapping", () => {
-  it("every file that carries the version says 1.3.0-beta.1, and the Android versionCode is one step up", () => {
+describe("The version is 1.4-beta from the one mapping", () => {
+  it("every file that carries the version says 1.4.0-beta.1, and the Android versionCode is one step up", () => {
     const root = (rel: string) => src(`../../../${rel}`);
-    expect(root("Cargo.toml")).toMatch(/^version = "1\.3\.0-beta\.1"$/m);
-    expect(root("app/package.json")).toMatch(/"version": "1\.3\.0-beta\.1"/);
-    expect(root("app/src-tauri/tauri.conf.json")).toMatch(/"version": "1\.3\.0-beta\.1"/);
+    expect(root("Cargo.toml")).toMatch(/^version = "1\.4\.0-beta\.1"$/m);
+    expect(root("app/package.json")).toMatch(/"version": "1\.4\.0-beta\.1"/);
+    expect(root("app/src-tauri/tauri.conf.json")).toMatch(/"version": "1\.4\.0-beta\.1"/);
     const android = root("app/src-tauri/tauri.android.conf.json");
-    expect(android).toMatch(/"version": "1\.3\.0-beta\.1"/);
-    expect(android).toMatch(/"versionCode": 2012001/);
-    expect(root("README.md")).toMatch(/Rism 1\.3-beta\*\* \(`v1\.3\.0-beta\.1`\): one APK per ABI, named `Rism-1\.3-beta-<abi>\.apk`/);
+    expect(android).toMatch(/"version": "1\.4\.0-beta\.1"/);
+    expect(android).toMatch(/"versionCode": 2013001/);
+    expect(root("README.md")).toMatch(/Rism 1\.4-beta\*\* \(`v1\.4\.0-beta\.1`\): one APK per ABI, named `Rism-1\.4-beta-<abi>\.apk`/);
     // The release step publishes exactly this tag and display name, as a normal release.
     const ci = root(".github/workflows/android-ci.yml");
-    expect(ci).toMatch(/TAG: v1\.3\.0-beta\.1/);
-    expect(ci).toMatch(/VERSION_DISPLAY: 1\.3-beta/);
+    expect(ci).toMatch(/TAG: v1\.4\.0-beta\.1/);
+    expect(ci).toMatch(/VERSION_DISPLAY: 1\.4-beta/);
     expect(ci).not.toMatch(/--prerelease/);
     expect(ci).not.toMatch(/--draft/);
   });
