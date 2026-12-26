@@ -28,10 +28,12 @@
 
 <table>
 <tr>
-<td align="center" width="25%"><strong>32 connections</strong><br/><sub>Parallel byte ranges with segment rebalancing</sub></td>
-<td align="center" width="25%"><strong>Pause & resume</strong><br/><sub>Survives app closure and phone restart</sub></td>
-<td align="center" width="25%"><strong>Every link type</strong><br/><sub>Files, torrent, magnet, HLS/DASH, YouTube, Instagram</sub></td>
-<td align="center" width="25%"><strong>Audio conversion</strong><br/><sub>MP3, FLAC, Opus and M4A on the phone</sub></td>
+<td align="center" width="50%"><strong>32 connections</strong><br/><sub>Parallel byte ranges with segment rebalancing</sub></td>
+<td align="center" width="50%"><strong>Pause & resume</strong><br/><sub>Survives app closure and phone restart</sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><strong>Every link type</strong><br/><sub>Files, torrent, magnet, HLS/DASH, YouTube, Instagram</sub></td>
+<td align="center" width="50%"><strong>Audio conversion</strong><br/><sub>MP3, FLAC, Opus and M4A on the phone</sub></td>
 </tr>
 </table>
 
