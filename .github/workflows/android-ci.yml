@@ -106,9 +106,12 @@ jobs:
           npm run typecheck
           # 1.0.0 (the phone): the updater's Pause/Resume/Cancel regressions must really RUN —
           # vitest is green on a file that is gone, skipped, or run alone, so the suite count
-          # is read and the sequences are looked for by name among the PASSED tests.
-          npx vitest run --reporter=verbose 2>&1 | tee /tmp/vitest.log
-          grep -qE "^\s*Tests\s+[0-9]+ passed" /tmp/vitest.log || { echo "FAIL: vitest did not report a passed count"; cat /tmp/vitest.log | tail -30; exit 1; }
+          # is read and the sequences are looked for by name among the PASSED tests. On the
+          # runner vitest prints in ANSI colour — the summary AND the per-test lines (CI run
+          # 51993719574 failed on exactly that): the escapes are stripped from the copy the
+          # gates read, which is also what makes them pass locally.
+          npx vitest run --reporter=verbose 2>&1 | sed -u 's/\x1b\[[0-9;]*m//g' | tee /tmp/vitest.log
+          grep -qE "^\s*Tests\s+[0-9]+ passed" /tmp/vitest.log || { echo "FAIL: vitest did not report a passed count"; tail -30 /tmp/vitest.log; exit 1; }
           for name in \
             "every Resume is a download in progress, never back on paused at once" \
             "a late answer from the cancelled download never reopens the sheet" \
