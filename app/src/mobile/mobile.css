@@ -287,16 +287,6 @@ button {
   .vid-dl-label { min-width: 0; }
 }
 
-.m-pulse-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--m-success);
-  box-shadow: 0 0 0 0 rgb(var(--m-success-rgb) / 0.65);
-  animation: m-pulse 1.8s ease-out infinite;
-  flex-shrink: 0;
-}
-
 .m-icon-btn {
   width: 44px;
   height: 44px;
@@ -2075,11 +2065,6 @@ button {
 }
 
 /* ---- Keyframes & Reduced Motion ------------------------------------------ */
-@keyframes m-pulse {
-  0% { box-shadow: 0 0 0 0 rgb(var(--m-success-rgb) / 0.65); }
-  70% { box-shadow: 0 0 0 7px rgb(var(--m-success-rgb) / 0); }
-  100% { box-shadow: 0 0 0 0 rgb(var(--m-success-rgb) / 0); }
-}
 @keyframes m-rotate { to { transform: rotate(360deg); } }
 @keyframes m-indeterminate {
   0% { transform: translate3d(-110%, 0, 0); }

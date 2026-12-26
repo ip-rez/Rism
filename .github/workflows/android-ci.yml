@@ -446,8 +446,8 @@ jobs:
           # about a phone it has not been tried on.
           whats_new = (
               "## What's new\n\n"
-              "- **Rism feels smoother.** The list no longer redraws everything on every bit of "
-              "progress, so it answers faster while files download.\n"
+              "- **Rism feels smoother.** The app no longer keeps redrawing itself in the "
+              "background while downloads run, and each file's card updates on its own.\n"
               "- **Conversion is quicker, and you can see it.** A file being converted now shows "
               "\"Converting\" and its percent right on its card, the same number the sheet shows.\n"
               "- **One speed indicator.** The speed stays on the file's own card; the header is "
