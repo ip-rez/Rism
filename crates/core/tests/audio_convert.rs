@@ -671,3 +671,127 @@ fn the_four_chips_conversion_timing_with_the_apps_own_argv() {
     assert!((314..=326).contains(&kbps), "the MP3 is 320 kbps, ffprobe says {kbps} kb/s");
     eprintln!("1.2 timing mp3 bitrate: {kbps} kb/s (ffprobe)");
 }
+
+/// 1.3: the conversion path profiled end to end, on a source like a real one. The 1.2 timing
+/// test uses a 20 s MONO tone — its whole encode takes ~115 ms, which says nothing about the
+/// 41-minute stereo track of the phone ("MP3 is slower than FLAC"). This one is 3 minutes of
+/// STEREO (a different tone per ear, so both channels carry work) and splits the time:
+///
+/// * `whole`  — the app's own argv, the command the phone runs (`-progress pipe:1` and all);
+/// * `decode` — the same source decoded to `-f null -` (no encoder): what the demuxer, the AAC
+///   decoder and the resampler cost on their own;
+/// * `encode` — `whole − decode`, the encoder's share: the only part `-O2` on the codec
+///   libraries can change.
+///
+/// Prints `1.3 profile <chip>: whole <ms> decode <ms> encode <ms> size <bytes>`; CI requires a
+/// line per chip, for the `-Os` build (the 1.2 converter) and the `-O2` one, in the same run
+/// on the same runner and file. The numbers are RELATIVE (a runner is not a phone).
+#[test]
+fn the_conversion_path_profiled_on_a_stereo_source() {
+    let ffmpeg = match which("ffmpeg") {
+        Some(f) => f,
+        None => {
+            eprintln!("ffmpeg not on PATH, skipping");
+            return;
+        }
+    };
+    let ffprobe = match which("ffprobe") {
+        Some(f) => f,
+        None => {
+            eprintln!("ffprobe not on PATH, skipping");
+            return;
+        }
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    const PROFILE_SECS: u32 = 180;
+    let host = fixture_ffmpeg(&ffmpeg);
+    let src = tmp.path().join("stereo.m4a");
+    // Two tones, L ≠ R, 44.1 kHz, AAC 192 kbps — the shape of a music track YouTube serves.
+    let st = std::process::Command::new(&host)
+        .args([
+            "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
+            "-f", "lavfi", "-i", &format!("sine=frequency=440:sample_rate=44100:duration={PROFILE_SECS}"),
+            "-f", "lavfi", "-i", &format!("sine=frequency=1320:sample_rate=44100:duration={PROFILE_SECS}"),
+            "-filter_complex", "[0:a][1:a]join=inputs=2:channel_layout=stereo[a]",
+            "-map", "[a]", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-f", "ipod",
+        ])
+        .arg(&src)
+        .status()
+        .expect("the host ffmpeg makes the stereo source");
+    assert!(st.success(), "the host ffmpeg makes the stereo AAC source");
+    let src_bytes = std::fs::read(&src).unwrap();
+    assert!(src_bytes.len() > 400_000, "a real 3-minute stereo source ({} bytes)", src_bytes.len());
+
+    let args_for = |out: &Path, fmt: rism_video::AudioFormat, kbps: Option<u32>| -> Vec<String> {
+        let job = rism_video::PostProcess {
+            inputs: vec![],
+            output_path: out.to_path_buf(),
+            container: rism_video::Container::Mp4,
+            audio_conversion: Some(rism_video::AudioConversion { format: fmt, bitrate_kbps: kbps, source_codec: None }),
+            metadata: None,
+            chapters: vec![],
+            embed_subtitles: false,
+            embed_thumbnail: false,
+            embed_chapters: false,
+            write_subtitles: false,
+            subtitle_format: rism_video::SubtitleFiles::Original,
+            write_thumbnail: false,
+            sponsorblock: None,
+            duration: Some(PROFILE_SECS as f64),
+            delete_inputs: false,
+            cut: None,
+        };
+        rism_video::ffmpeg::build_ffmpeg_args(
+            &job,
+            &rism_video::FfmpegInputs { main: src.clone(), ..Default::default() },
+            out,
+        )
+    };
+
+    /// Best of 3 runs of a command, in ms (a shared runner's noise is on the slow side).
+    fn best_ms(cmd: &Path, args: &[String]) -> u128 {
+        let mut best = u128::MAX;
+        let mut ok = false;
+        for _ in 0..3 {
+            let t = std::time::Instant::now();
+            let status = std::process::Command::new(cmd)
+                .args(args)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap();
+            best = best.min(t.elapsed().as_millis());
+            ok = status.success();
+        }
+        assert!(ok, "the command failed: {args:?}");
+        best
+    }
+
+    // What the source costs to decode on its own (the demuxer, AAC, the resampler).
+    let decode = [
+        "-hide_banner".to_string(), "-nostdin".into(), "-y".into(), "-loglevel".into(), "error".into(),
+        "-nostats".into(), "-i".into(), src.to_string_lossy().into_owned(), "-f".into(), "null".into(), "-".into(),
+    ];
+    let decode_ms = best_ms(&ffmpeg, &decode);
+
+    // (chip, the format, its bitrate, what ffprobe calls the OUTPUT container)
+    for (chip, fmt, kbps, container) in [
+        ("mp3", rism_video::AudioFormat::Mp3, Some(320), "mp3"),
+        ("flac", rism_video::AudioFormat::Flac, None, "flac"),
+        ("opus", rism_video::AudioFormat::Opus, Some(160), "ogg"),
+        ("m4a", rism_video::AudioFormat::M4a, Some(256), "mp4"),
+    ] {
+        let out = tmp.path().join(format!("profile.{chip}"));
+        let args = args_for(&out, fmt, kbps);
+        let whole_ms = best_ms(&ffmpeg, &args);
+        assert!(out.is_file() && std::fs::metadata(&out).unwrap().len() > 10_000, "{chip}: a real file");
+        let size = std::fs::metadata(&out).unwrap().len();
+        let encode_ms = whole_ms.saturating_sub(decode_ms);
+        eprintln!("1.3 profile {chip}: whole {whole_ms} decode {decode_ms} encode {encode_ms} size {size}");
+        // The output is what it says it is: ffprobe names its container and its whole duration.
+        let (fmt_name, dur) = ffprobe_info(&ffprobe, &out);
+        assert!(fmt_name.contains(container), "{chip}: ffprobe says `{fmt_name}`");
+        assert!((dur - PROFILE_SECS as f64).abs() < 1.0, "{chip}: duration {dur}");
+    }
+    eprintln!("1.3 profile source: {PROFILE_SECS} s stereo, {} bytes", src_bytes.len());
+}

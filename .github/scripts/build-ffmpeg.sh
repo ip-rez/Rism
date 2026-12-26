@@ -95,6 +95,15 @@ ffmpeg_enable_set() {
     --enable-filter=abuffer,abuffersink,aformat,aresample,anull
 }
 
+# The optimisation the ENCODER libraries are compiled with (1.3). 1.2 built LAME, Opus, FLAC,
+# Vorbis and Ogg with `-Os` (size), the same as ffmpeg's own core — but these are DSP-heavy
+# number crunchers, and `-Os` gives up the vectorisation and inlining they live on. 1.2's phone:
+# "MP3 is slower than FLAC". The encoders are compiled `-O2` and ffmpeg's core stays `-Os` with
+# `--enable-small` (it is the bigger part of the binary). CI measures both on the same runner
+# (`1.3 profile` lines: the `-Os` proof build and the `-O2` one); the APK size is compared with
+# 1.2's in the report.
+CODEC_OPT="${RISM_CODEC_OPT:--O2}"
+
 # A small static library: configure with the Android clang toolchain, fixed flags.
 build_lib() { # build_lib <name> <srcdir> <prefix> <arch> <extra-configure-args...>
   local name="$1" src="$2" prefix="$3" arch="$4"; shift 4
@@ -107,7 +116,7 @@ build_lib() { # build_lib <name> <srcdir> <prefix> <arch> <extra-configure-args.
     # the HOST g++ and build a host-arch library that silently corrupts the link.
     export CXX="$bin/${triple}${api}-clang++"
     export AR="$bin/llvm-ar" RANLIB="$bin/llvm-ranlib"
-    export CFLAGS="-Os -ffunction-sections -fdata-sections -fPIC"
+    export CFLAGS="$CODEC_OPT -ffunction-sections -fdata-sections -fPIC"
     export LDFLAGS="-Wl,--gc-sections"
     cd "$src"
     ./configure --host="$triple" --prefix="$prefix" --disable-shared --enable-static \
@@ -193,29 +202,64 @@ done
 # four chips are converted with exactly the flags the app passes (including
 # `-progress pipe:1` and an ffmetadata input). A set that breaks one chip fails HERE,
 # before the APK is packed.
+#
+# 1.3: the encoder libraries come from the SAME pinned sources as the APK's, built with the
+# same optimisation (`host_proof <opt> <dir>`), so the proof measures the phone's converter
+# and not the runner's distro packages. Two proofs: `-Os` (the 1.2 converter = the baseline)
+# and `-O2` (what the APK ships now); CI times both on the same runner and file.
+host_proof() { # host_proof <codec-opt> <dir>
+  local opt="$1" PROOF="$2"
+  rm -rf "$PROOF"; mkdir -p "$PROOF/src" "$PROOF/prefix"
+  local prefix; prefix="$PROOF/prefix"
+  for name in ogg vorbis opus lame flac; do
+    read -r url _ < <(src_of "$name")
+    tb="$PROOF/$name$(ext_of "$url")"; fetch_src "$name" "$tb"
+    src="$PROOF/src/$name"; extract_src "$name" "$tb" "$src"
+    (
+      export CFLAGS="$opt -ffunction-sections -fdata-sections -fPIC"
+      export LDFLAGS="-Wl,--gc-sections"
+      cd "$src"
+      case "$name" in
+        ogg)    ./configure --prefix="$prefix" --disable-shared --enable-static --disable-programs --disable-docs --disable-curl >/dev/null ;;
+        vorbis) OGG_CFLAGS="-I$prefix/include" OGG_LIBS="-L$prefix/lib -logg" \
+                  ./configure --prefix="$prefix" --disable-shared --enable-static --disable-programs --disable-docs >/dev/null ;;
+        opus)   ./configure --prefix="$prefix" --disable-shared --enable-static --disable-extra-programs --disable-doc >/dev/null ;;
+        lame)   ./configure --prefix="$prefix" --disable-shared --enable-static --disable-decoder --disable-gtktest --disable-frontend --disable-analyzer-hooks >/dev/null ;;
+        flac)   ./configure --prefix="$prefix" --disable-shared --enable-static --disable-oggtest --disable-vorbistest --disable-programs --disable-doxygen-docs --with-ogg="$prefix" >/dev/null ;;
+      esac
+      make -j"$(nproc)" >/dev/null
+      make install >/dev/null
+    )
+  done
+  read -r url _ < <(src_of ffmpeg)
+  tb="$PROOF/ffmpeg$(ext_of "$url")"; fetch_src ffmpeg "$tb"
+  extract_src ffmpeg "$tb" "$PROOF/src/ffmpeg"
+  (
+    cd "$PROOF/src/ffmpeg"
+    export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
+    ./configure \
+      --target-os=linux --arch=x86_64 \
+      --prefix="$PROOF/install" \
+      --enable-static --disable-shared --enable-small --disable-debug --disable-doc \
+      --disable-ffprobe --disable-ffplay --disable-everything --disable-autodetect \
+      --disable-x86asm \
+      $(ffmpeg_enable_set) \
+      --enable-libmp3lame --enable-libopus --enable-libvorbis \
+      --extra-cflags="-Os -I$prefix/include" \
+      --extra-ldflags="-L$prefix/lib -Wl,--gc-sections" \
+      --extra-libs="-lmp3lame -lopus -lvorbis -logg" \
+      >/dev/null
+    make -j"$(nproc)" >/dev/null
+    make install >/dev/null
+  )
+  echo "  host proof ($opt): $(du -h "$PROOF/install/bin/ffmpeg" | cut -f1)"
+}
+
 echo "== host argv proof: the app's argv against all four chips =="
-PROOF="$WORK/host-argv-proof"; rm -rf "$PROOF"; mkdir -p "$PROOF/src"
-read -r url _ < <(src_of ffmpeg)
-tb="$PROOF/ffmpeg$(ext_of "$url")"; fetch_src ffmpeg "$tb"
-extract_src ffmpeg "$tb" "$PROOF/src/ffmpeg"
-(
-  cd "$PROOF/src/ffmpeg"
-  ./configure \
-    --target-os=linux --arch=x86_64 \
-    --prefix="$PROOF/install" \
-    --enable-static --disable-shared --enable-small --disable-debug --disable-doc \
-    --disable-ffprobe --disable-ffplay --disable-everything --disable-autodetect \
-    --disable-x86asm \
-    $(ffmpeg_enable_set) \
-    --enable-libmp3lame --enable-libopus --enable-libvorbis \
-    --extra-cflags="-Os" \
-    --extra-ldflags="-Wl,--gc-sections" \
-    --extra-libs="-lmp3lame -lopus -lvorbis -logg" \
-    >/dev/null
-  make -j"$(nproc)" >/dev/null
-  make install >/dev/null
-)
-FF="$PROOF/install/bin/ffmpeg"
+PROOF="$WORK/host-argv-proof"
+host_proof -Os "$PROOF/os"
+host_proof "$CODEC_OPT" "$PROOF/o2"
+FF="$PROOF/o2/install/bin/ffmpeg"
 T="$PROOF/run"; mkdir -p "$T"; cd "$T"
 # A real 2 s WAV from python's stdlib — no runner-tooling dependency.
 python3 - <<'PY'
