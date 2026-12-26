@@ -251,6 +251,18 @@ async fn convert_with_chip(
     let item = wait_done(&core, &items[0].id).await;
     let path = item.path();
     let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    // 1.4 (the FLAC phone bug): the converted file is moved into place AS IT WAS WRITTEN. The
+    // tools' move makes its file executable (0755) — right for yt-dlp, refused with EPERM on
+    // the phone's shared storage, where the whole FLAC then showed "Failed". A sound file must
+    // never carry an execute bit: this is what turns red if the converter's last step is ever
+    // pointed at the tools' `atomic_replace` again (on this host that chmod succeeds, so only
+    // the mode can tell).
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path).map(|m| m.permissions().mode()).unwrap_or(0);
+        assert_eq!(mode & 0o111, 0, "{chip}: the file arrives as it was written, never executable (mode {mode:o})");
+    }
     let (fmt, duration) = if path.is_file() { ffprobe_info(&ffprobe, &path) } else { (String::new(), 0.0) };
     (tmp, item, path, size, fmt, duration)
 }
