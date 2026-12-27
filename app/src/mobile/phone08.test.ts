@@ -263,7 +263,7 @@ describe("0.8 · bug 11 (review finding) — the Rust gate really runs the phone
   it("the test the CI names sits inside settings.rs's `mod tests`, so the filter matches it", () => {
     // `cargo test --lib settings::tests::<name>` with a filter that matches NOTHING runs an
     // empty suite and exits 0 — a silent false green. The module used to close early (a
-    // stray brace), leaving the last three tests outside it under another path.
+    // stray brace), leaving the last test outside it under another path.
     const rs = process
       .getBuiltinModule("node:fs")
       .readFileSync(new URL("../../../crates/core/src/settings.rs", import.meta.url), "utf8");
@@ -274,7 +274,7 @@ describe("0.8 · bug 11 (review finding) — the Rust gate really runs the phone
     expect(close, "the module closes before the file ends").toBeGreaterThan(0);
     const inside = body.slice(0, close);
     const outside = body.slice(close);
-    for (const name of ["pre_beta_accent_and_sound_ids_map_onto_the_current_names", "pre_beta_database_file_moves_onto_the_current_name", "the_phone_file_name_drops_the_raw_video_id"]) {
+    for (const name of ["the_phone_file_name_drops_the_raw_video_id"]) {
       expect(inside, `${name} is inside mod tests`).toContain(`fn ${name}(`);
       expect(outside, `${name} is not left outside`).not.toContain(`fn ${name}(`);
     }

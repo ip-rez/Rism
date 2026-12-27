@@ -7,8 +7,6 @@
 
 pub mod antivirus;
 pub mod categories;
-// The pre-beta persisted keys and their new names: the one place that reads old, writes new.
-pub mod legacy;
 pub mod updater;
 // The SemVer ↔ display version mapping (the one documented place).
 pub mod version;

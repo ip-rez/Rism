@@ -704,17 +704,6 @@ impl Settings {
         self
     }
 
-    /// Remaps the ids a pre-beta settings file may carry onto their current names, in
-    /// place. Idempotent; called once at load (`manager::Core::start`).
-    pub fn map_accent_and_sound(
-        mut self,
-        map_accent: fn(&str) -> &str,
-        map_sound: fn(&str) -> &str,
-    ) -> Self {
-        self.appearance.accent = map_accent(&self.appearance.accent).to_string();
-        self.sounds.complete_sound = map_sound(&self.sounds.complete_sound).to_string();
-        self
-    }
 }
 
 fn merge_json(target: &mut serde_json::Value, patch: &serde_json::Value) {
@@ -906,36 +895,7 @@ mod tests {
         assert!(!s.downloads.seed_after_complete);
     }
 
-    #[test]
-    fn pre_beta_accent_and_sound_ids_map_onto_the_current_names() {
-        let old: Settings =
-            serde_json::from_str(&format!(
-                r#"{{"appearance":{{"accent":"{}"}},"sounds":{{"completeSound":"{}"}}}}"#,
-                crate::legacy::OLD_ACCENT,
-                crate::legacy::OLD_COMPLETE_SOUND
-            ))
-            .unwrap();
-        let s = old.map_accent_and_sound(crate::legacy::map_accent, crate::legacy::map_complete_sound);
-        assert_eq!(s.appearance.accent, "rism");
-        assert_eq!(s.sounds.complete_sound, "rism");
-        // Idempotent: mapping again changes nothing.
-        let again = s.clone().map_accent_and_sound(crate::legacy::map_accent, crate::legacy::map_complete_sound);
-        assert_eq!(again.appearance.accent, "rism");
-        // Unknown ids pass through untouched (the read side falls back, as always).
-        let other: Settings = serde_json::from_str(r#"{"appearance":{"accent":"cyan"}}"#).unwrap();
-        assert_eq!(
-            other.map_accent_and_sound(crate::legacy::map_accent, crate::legacy::map_complete_sound).appearance.accent,
-            "cyan"
-        );
-    }
 
-    #[test]
-    fn pre_beta_database_file_moves_onto_the_current_name() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join(crate::legacy::LEGACY_DB_FILE), b"db").unwrap();
-        crate::legacy::migrate_db_path(dir.path(), "rism.db").unwrap();
-        assert!(dir.path().join("rism.db").exists());
-    }
 
     #[test]
     fn the_phone_file_name_drops_the_raw_video_id() {

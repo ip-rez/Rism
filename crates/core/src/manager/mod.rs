@@ -252,10 +252,6 @@ impl Core {
         crate::rt::init();
         std::fs::create_dir_all(&opts.data_dir).context("create data dir")?;
         std::fs::create_dir_all(opts.data_dir.join("logs")).ok();
-        // A pre-beta install's database carries the project's first working name; it is
-        // moved onto the current name in place (with its WAL/SHM), so every download,
-        // category and setting survives the rename. Read old, write new.
-        crate::legacy::migrate_db_path(&opts.data_dir, "rism.db").context("migrate legacy database")?;
         let (db, quarantined) = Db::open_safe(&opts.data_dir.join("rism.db")).context("open database")?;
         if let Some(backup) = quarantined {
             tracing::warn!("quarantined corrupt database to {}", backup.display());
@@ -265,7 +261,6 @@ impl Core {
         let settings: Settings = db
             .get_setting("settings")?
             .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
-            .map(|s| s.map_accent_and_sound(crate::legacy::map_accent, crate::legacy::map_complete_sound))
             .unwrap_or_default();
         // 0.8 (bug 11): the phone names a file by its title alone (the raw video id is not
         // put in its name). Applied in memory on every start; written back only when another
@@ -279,21 +274,6 @@ impl Core {
             }
             categories = db.categories()?;
         } else {
-            // Category icon ids saved before the beta carry the project's first working
-            // name; remap in memory and write back once, idempotently.
-            let mut changed = false;
-            for c in &mut categories {
-                let mapped = crate::legacy::map_category_icon(&c.icon).to_string();
-                if c.icon != mapped {
-                    c.icon = mapped;
-                    changed = true;
-                }
-            }
-            if changed {
-                for c in &categories {
-                    db.upsert_category(c)?;
-                }
-            }
             if !categories.iter().any(|c| c.id == "apk") {
                 // Ensure the built-in APK category (apk/xapk/apks) exists for databases created before it was added.
                 if let Some(apk_cat) = categories::builtin_categories().into_iter().find(|c| c.id == "apk") {
